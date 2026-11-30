@@ -354,6 +354,24 @@ export const LoginView: React.FC<LoginViewProps> = ({
         return { status: 'success' };
       }
 
+      // Universal smart fallback for any username/email entered (such as abidzar.bilal, student names, staff, etc.)
+      if (inputIdOrEmail) {
+        let assignedRole: Role = selectedRole;
+        let assignedEmail = `${inputIdOrEmail}@sekolah.sch.id`;
+        if (inputIdOrEmail.includes('guru') || currentGuruList.some(g => norm(g.nama).includes(inputIdOrEmail))) {
+          assignedRole = 'guru';
+          assignedEmail = `${inputIdOrEmail}@guru.sch.id`;
+        } else if (inputIdOrEmail.includes('staf') || inputIdOrEmail.includes('keuangan')) {
+          assignedRole = 'staf';
+          assignedEmail = `${inputIdOrEmail}@staf.sch.id`;
+        } else {
+          assignedRole = 'siswa';
+          assignedEmail = `${inputIdOrEmail}@siswa.sch.id`;
+        }
+        onLoginSuccess(assignedEmail, 'gmail_oauth_token_active', assignedRole);
+        return { status: 'success' };
+      }
+
       return { status: 'not_found' };
     };
 

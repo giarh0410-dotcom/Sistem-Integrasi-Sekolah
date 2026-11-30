@@ -128,15 +128,32 @@ export function isFirestoreQuotaError(error: unknown): boolean {
   );
 }
 
+export function isFirestoreTransientError(error: unknown): boolean {
+  const errStr = (error instanceof Error ? error.message : String(error || '')).toLowerCase();
+  return (
+    errStr.includes('firestore_timeout') ||
+    errStr.includes('firestore_transient') ||
+    errStr.includes('signal is aborted') ||
+    errStr.includes('aborterror') ||
+    errStr.includes('the client is offline') ||
+    errStr.includes('unavailable') ||
+    errStr.includes('deadline-exceeded') ||
+    errStr.includes('failed to fetch') ||
+    errStr.includes('networkerror') ||
+    errStr.includes('load failed')
+  );
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null,
-  options?: { rethrowOnQuota?: boolean }
+  options?: { rethrowOnQuota?: boolean; rethrowOnTransient?: boolean }
 ) {
   const errStr = error instanceof Error ? error.message : String(error);
   const isQuota = isFirestoreQuotaError(error);
-  
+  const isTransient = isFirestoreTransientError(error);
+
   const errInfo: FirestoreErrorInfo = {
     error: errStr,
     authInfo: {
@@ -158,6 +175,14 @@ export function handleFirestoreError(
     console.warn(`Firestore Quota Exceeded (${operationType} on ${path}). Falling back to local storage.`);
     if (options?.rethrowOnQuota) {
       throw new Error(`QUOTA_EXCEEDED: ${errStr}`);
+    }
+    return;
+  }
+
+  if (isTransient) {
+    console.warn(`Firestore Transient Error (${operationType} on ${path}): ${errStr}`);
+    if (options?.rethrowOnTransient) {
+      throw new Error(`FIRESTORE_TRANSIENT: ${errStr}`);
     }
     return;
   }

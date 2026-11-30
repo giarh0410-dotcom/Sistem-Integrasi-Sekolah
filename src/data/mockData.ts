@@ -21,7 +21,8 @@ import {
   EkstrakurikulerItem,
   GajiPembayaran,
   RaporSiswa,
-  RaporTahfidzSiswa
+  RaporTahfidzSiswa,
+  TujuanPembelajaranRapor
 } from '../types/school';
 import { DEFAULT_SAS_BANK_SOAL } from './defaultBankSoal';
 
@@ -1080,7 +1081,7 @@ export const INITIAL_SCHOOL_SETTINGS: SchoolSettings = {
   teleponKepsek: '082129152188',
   tahunAjaran: '2025/2026',
   semesterAktif: 'Genap',
-  logoUrl: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><g transform="translate(100,100)"><polygon points="0,-85 24,-60 60,-60 60,-24 85,0 60,24 60,60 24,60 0,85 -24,60 -60,60 -60,24 -85,0 -60,-24 -60,-60 -24,-60" fill="%23ffffff" stroke="%230f766e" stroke-width="8"/><circle cx="0" cy="0" r="55" fill="%230f766e"/><path d="M-30 10 Q0 -25 30 10 L20 20 Q0 -5 -20 20 Z" fill="%23fbbf24"/><circle cx="0" cy="-8" r="4" fill="%23fbbf24"/><path d="M-35 22 Q0 35 35 22 L35 28 Q0 42 -35 28 Z" fill="%23ffffff"/><text x="0" y="42" font-size="9" font-family="sans-serif" font-weight="bold" fill="%23ffffff" text-anchor="middle">SMP ISLAM MODERN</text><text x="0" y="55" font-size="13" font-family="sans-serif" font-weight="extrabold" fill="%23fbbf24" text-anchor="middle">AL FAKHİR</text></g></svg>',
+  logoUrl: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><g transform="translate(100,100)"><polygon points="0,-88 25.7,-62 62,-62 62,-25.7 88,0 62,25.7 62,62 25.7,62 0,88 -25.7,62 -62,62 -62,25.7 -88,0 -62,-25.7 -62,-62 -25.7,-62" fill="%23ffffff" stroke="%230d9488" stroke-width="5" stroke-linejoin="round"/><circle cx="0" cy="0" r="58" fill="%230f766e" stroke="%23fbbf24" stroke-width="2.5"/><circle cx="0" cy="-26" r="3.5" fill="%23fbbf24"/><path d="M-24 -2 Q0 -26 24 -2 L15 5 Q0 -12 -15 5 Z" fill="%23fbbf24"/><path d="M-28 5 Q0 15 28 5 L28 11 Q0 21 -28 11 Z" fill="%23ffffff"/><text x="0" y="27" font-size="6.5" font-family="Arial, sans-serif" font-weight="bold" fill="%23ffffff" text-anchor="middle" letter-spacing="0.4">SMP ISLAM MODERN</text><text x="0" y="40" font-size="10.5" font-family="Arial, sans-serif" font-weight="900" fill="%23fbbf24" text-anchor="middle" letter-spacing="0.6">AL FAKHIR</text></g></svg>',
   fonnteToken: 'FONNTE_EDU_TOKEN_2026_SMP_ISLAM_MODERN_AL_FAKHIR',
   fonnteConfig: INITIAL_FONNTE_CONFIG,
   jadwalPresensi: {
@@ -2005,3 +2006,82 @@ export const INITIAL_RAPOR_TAHFIDZ: RaporTahfidzSiswa[] = [
   }
 ];
 
+export const INITIAL_TUJUAN_PEMBELAJARAN: TujuanPembelajaranRapor[] = [
+  {
+    id: 'tp-pai-7-1',
+    kodeTp: 'TP-PAI-7.1',
+    mataPelajaran: 'Pendidikan Agama Islam & Budi Pekerti',
+    fase: 'Fase D',
+    tingkatKelas: 'Kelas 7',
+    semester: 'Ganjil',
+    tujuanPembelajaran: 'Peserta didik mampu membaca Al-Qur’an dengan tartil sesuai kaidah tajwid serta meneladani makna iman kepada Allah SWT dalam perilaku sehari-hari.',
+    tujuanPembelajaranEn: 'Students are able to recite the Holy Qur’an with proper tajweed rules and practice faith in Allah SWT in daily character.',
+    updatedAt: '2026-07-15T08:00:00Z'
+  },
+  {
+    id: 'tp-bind-7-2',
+    kodeTp: 'TP-IND-7.2',
+    mataPelajaran: 'Bahasa Indonesia',
+    fase: 'Fase D',
+    tingkatKelas: 'Kelas 7',
+    semester: 'Genap',
+    tujuanPembelajaran: 'Peserta didik mampu menganalisis struktur, kaidah kebahasaan, dan pesan utama teks deskripsi, teks prosedur, serta teks berita secara kritis dan komunikatif.',
+    tujuanPembelajaranEn: 'Students are able to analyze the structure, language features, and main ideas of descriptive, procedural, and news texts critically.',
+    updatedAt: '2026-07-15T08:00:00Z'
+  },
+  {
+    id: 'tp-mtk-7-1',
+    kodeTp: 'TP-MTK-7.1',
+    mataPelajaran: 'Matematika',
+    fase: 'Fase D',
+    tingkatKelas: 'Kelas 7',
+    semester: 'Ganjil',
+    tujuanPembelajaran: 'Peserta didik mampu menyelesaikan operasi hitung bilangan bulat, pecahan, rasio, dan bentuk aljabar sederhana dalam konteks pemecahan masalah nyata.',
+    tujuanPembelajaranEn: 'Students are able to solve arithmetic operations involving integers, fractions, ratios, and simple algebraic expressions in real-world problem solving.',
+    updatedAt: '2026-07-15T08:00:00Z'
+  },
+  {
+    id: 'tp-mtk-8-2',
+    kodeTp: 'TP-MTK-8.2',
+    mataPelajaran: 'Matematika',
+    fase: 'Fase D',
+    tingkatKelas: 'Kelas 8',
+    semester: 'Genap',
+    tujuanPembelajaran: 'Peserta didik mampu menerapkan teorema Pythagoras, persamaan garis lurus, dan sistem persamaan linear dua variabel secara tepat.',
+    tujuanPembelajaranEn: 'Students are able to accurately apply the Pythagorean theorem, linear equations, and systems of two-variable linear equations.',
+    updatedAt: '2026-07-15T08:00:00Z'
+  },
+  {
+    id: 'tp-ipa-8-1',
+    kodeTp: 'TP-IPA-8.1',
+    mataPelajaran: 'Ilmu Pengetahuan Alam (IPA)',
+    fase: 'Fase D',
+    tingkatKelas: 'Kelas 8',
+    semester: 'Ganjil',
+    tujuanPembelajaran: 'Peserta didik mampu menyelidiki struktur fungsi sistem organ manusia, konsep usaha dan pesawat sederhana, serta menyajikan laporan pengamatan ilmiah.',
+    tujuanPembelajaranEn: 'Students are able to investigate human organ system functions, work and simple machines, and present structured scientific observation reports.',
+    updatedAt: '2026-07-15T08:00:00Z'
+  },
+  {
+    id: 'tp-bing-9-2',
+    kodeTp: 'TP-ENG-9.2',
+    mataPelajaran: 'Bahasa Inggris',
+    fase: 'Fase D',
+    tingkatKelas: 'Kelas 9',
+    semester: 'Genap',
+    tujuanPembelajaran: 'Peserta didik mampu memahami gagasan utama dan menyusun teks naratif serta laporan informasional sederhana dalam bahasa Inggris lisan maupun tulisan.',
+    tujuanPembelajaranEn: 'Students are able to comprehend main ideas and compose simple narrative and information report texts in spoken and written English.',
+    updatedAt: '2026-07-15T08:00:00Z'
+  },
+  {
+    id: 'tp-inf-9-1',
+    kodeTp: 'TP-INF-9.1',
+    mataPelajaran: 'Informatika',
+    fase: 'Fase D',
+    tingkatKelas: 'Kelas 9',
+    semester: 'Ganjil',
+    tujuanPembelajaran: 'Peserta didik mampu menerapkan berpikir komputasional, struktur data dasar, algoritma pemrograman, dan etika keamanan digital secara mandiri.',
+    tujuanPembelajaranEn: 'Students are able to apply computational thinking, foundational data structures, programming algorithms, and digital safety ethics independently.',
+    updatedAt: '2026-07-15T08:00:00Z'
+  }
+];

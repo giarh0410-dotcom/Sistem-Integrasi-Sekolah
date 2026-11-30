@@ -2237,9 +2237,95 @@ async function startServer() {
   let vite: Awaited<ReturnType<typeof import('vite')['createServer']>> | null = null;
 
   if (!isProd) {
+    // Serve a clean no-WebSocket @vite/client shim because HMR is disabled in this sandbox
+    // and Vite 6's default client still attempts a wss://...:24678 connection in middlewareMode.
+    app.get('/@vite/client', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(`const sheetsMap = new Map();
+if (typeof document !== 'undefined') {
+  document.querySelectorAll('style[data-vite-dev-id]').forEach((el) => {
+    sheetsMap.set(el.getAttribute('data-vite-dev-id'), el);
+  });
+}
+const cspNonce = typeof document !== 'undefined' ? document.querySelector('meta[property=csp-nonce]')?.nonce : undefined;
+let lastInsertedStyle;
+
+export function updateStyle(id, content) {
+  if (typeof document === 'undefined') return;
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    if (cspNonce) style.setAttribute('nonce', cspNonce);
+    if (!lastInsertedStyle) {
+      document.head.appendChild(style);
+      setTimeout(() => { lastInsertedStyle = undefined; }, 0);
+    } else {
+      lastInsertedStyle.insertAdjacentElement('afterend', style);
+    }
+    lastInsertedStyle = style;
+  } else {
+    style.textContent = content;
+  }
+  sheetsMap.set(id, style);
+}
+
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style && style.parentNode) {
+    style.parentNode.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    decline() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+
+export function injectQuery(url, queryToInject) {
+  if (!url || (url[0] !== '.' && url[0] !== '/')) return url;
+  const pathname = url.replace(/[?#].*$/, '');
+  const { search, hash } = new URL(url, 'http://vite.dev');
+  return \`\${pathname}?\${queryToInject}\${search ? '&' + search.slice(1) : ''}\${hash || ''}\`;
+}
+
+export class ErrorOverlay extends (typeof HTMLElement !== 'undefined' ? HTMLElement : Object) {
+  constructor(err) {
+    super();
+    this.err = err;
+    if (typeof document !== 'undefined') {
+      this.textContent = err && err.message ? String(err.message) : 'Server Error';
+    }
+  }
+  close() {
+    if (typeof this.remove === 'function') this.remove();
+  }
+}
+if (typeof customElements !== 'undefined' && !customElements.get('vite-error-overlay')) {
+  try {
+    customElements.define('vite-error-overlay', ErrorOverlay);
+  } catch {}
+}
+`);
+    });
+
     const { createServer: createViteServer } = await import('vite');
     vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false, allowedHosts: true },
+      server: { middlewareMode: true, hmr: false, ws: false, watch: null, allowedHosts: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -2253,6 +2339,14 @@ async function startServer() {
 
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server Sistem Informasi Sekolah berjalan di http://localhost:${PORT}`);
+    if (vite && typeof vite.warmupRequest === 'function') {
+      Promise.allSettled([
+        vite.warmupRequest('/src/main.tsx'),
+        vite.warmupRequest('/src/index.css'),
+        vite.warmupRequest('/src/App.tsx'),
+        vite.warmupRequest('/src/components/LoginView.tsx'),
+      ]).catch(() => {});
+    }
   });
 
   server.on('error', (err: any) => {

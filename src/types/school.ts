@@ -20,7 +20,7 @@ export type CbtSubTab = 'bank_soal' | 'kisi_kisi' | 'jadwal_kartu' | 'denah_ruan
 export type KeuanganSubTab = 'pembayaran' | 'pengaturan_biaya' | 'rekap' | 'redaksi' | 'gaji';
 export type AdministrasiSubTab = 'modul_ajar' | 'cp' | 'atp' | 'kktp' | 'prota' | 'prosem' | 'jadwal' | 'kalender' | 'jurnal_guru';
 export type PengaturanSubTab = 'identitas' | 'logo' | 'fonnte' | 'jadwal' | 'sistem';
-export type RaporSubTab = 'cetak_rapor' | 'rapor_tahfidz' | 'input_nilai' | 'leger_nilai' | 'pengaturan_rapor';
+export type RaporSubTab = 'cetak_rapor' | 'rapor_bilingual' | 'rapor_tahfidz' | 'tujuan_pembelajaran' | 'input_nilai' | 'leger_nilai' | 'pengaturan_rapor';
 
 export interface TarifBiaya {
   id: string;
@@ -776,20 +776,24 @@ export interface GajiPembayaran {
 export interface NilaiMapelRapor {
   mapelId: string;
   namaMapel: string;
+  namaMapelEn?: string;
   kelompok: 'Kelompok A (Umum / Wajib)' | 'Kelompok B (Pilihan / Kejuruan)' | 'Muatan Lokal';
   kkm: number;
   nilaiFormatif: number; // 0 - 100
   nilaiSumatif: number; // 0 - 100
   nilaiAkhir: number; // 0 - 100
   capaianKompetensi: string;
+  capaianKompetensiEn?: string;
   predikat: 'A' | 'B' | 'C' | 'D';
 }
 
 export interface NilaiEkskulRapor {
   ekskulId?: string;
   namaEkskul: string;
+  namaEkskulEn?: string;
   predikat: 'Sangat Baik' | 'Baik' | 'Cukup' | 'Kurang';
   keterangan: string;
+  keteranganEn?: string;
 }
 
 export interface PresensiRapor {
@@ -820,8 +824,10 @@ export interface RaporSiswa {
 
   // Catatan & Perkembangan
   catatanWaliKelas: string;
+  catatanWaliKelasEn?: string;
   projekPancasila?: string;
-  statusKenaikan?: 'Naik ke Kelas Berikutnya' | 'Tinggal di Kelas' | 'Lulus' | 'Sedang Berjalan';
+  projekPancasilaEn?: string;
+  statusKenaikan?: 'Naik ke Kelas Berikutnya' | 'Tinggal di Kelas' | 'Lulus' | 'Sedang Berjalan' | '-';
   kelasTujuan?: string;
 
   // Penandatangan
@@ -832,6 +838,18 @@ export interface RaporSiswa {
 
   // Status
   status: 'Draft' | 'Divalidasi' | 'Diterbitkan';
+  updatedAt?: string;
+}
+
+export interface TujuanPembelajaranRapor {
+  id: string;
+  kodeTp?: string;
+  mataPelajaran: string;
+  fase: string;
+  tingkatKelas: string;
+  semester: 'Ganjil' | 'Genap';
+  tujuanPembelajaran: string;
+  tujuanPembelajaranEn?: string;
   updatedAt?: string;
 }
 

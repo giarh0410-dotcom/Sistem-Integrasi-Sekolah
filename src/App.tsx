@@ -61,6 +61,7 @@ import {
   RaporSubTab,
   RaporSiswa,
   RaporTahfidzSiswa,
+  TujuanPembelajaranRapor,
   TarifBiaya,
   Siswa, 
   Guru, 
@@ -101,7 +102,8 @@ import {
   INITIAL_EKSKUL,
   INITIAL_GAJI,
   INITIAL_RAPOR,
-  INITIAL_RAPOR_TAHFIDZ
+  INITIAL_RAPOR_TAHFIDZ,
+  INITIAL_TUJUAN_PEMBELAJARAN
 } from './data/mockData';
 
 import { initAuth, googleSignOut, db, isFirestoreQuotaError } from './lib/firebase';
@@ -273,10 +275,10 @@ export default function App() {
     let list = saved && saved.length > 0 ? [...saved] : [...INITIAL_SISWA];
     const kanza = INITIAL_SISWA.find(s => s.id === 'sis-kanza-01');
     const zhifani = INITIAL_SISWA.find(s => s.id === 'sis-zhifani-01');
-    if (zhifani && !list.some(s => s.id === 'sis-zhifani-01' || s.nisn === '3117517009' || s.nama.toUpperCase().includes('ZHIFANI'))) {
+    if (zhifani && !list.some(s => s?.id === 'sis-zhifani-01' || s?.nisn === '3117517009' || (s?.nama || '').toUpperCase().includes('ZHIFANI'))) {
       list.unshift(zhifani);
     }
-    if (kanza && !list.some(s => s.id === 'sis-kanza-01' || s.nisn === '0125269826' || s.nama.toUpperCase().includes('KANZA'))) {
+    if (kanza && !list.some(s => s?.id === 'sis-kanza-01' || s?.nisn === '0125269826' || (s?.nama || '').toUpperCase().includes('KANZA'))) {
       list.unshift(kanza);
     }
     return list;
@@ -295,10 +297,13 @@ export default function App() {
   const [bankSoalList, setBankSoalList] = useState<BankSoal[]>(() => {
     const saved = getSavedData<BankSoal[]>('edu_bankSoalList', INITIAL_BANK_SOAL);
     if (!saved || saved.length === 0) return INITIAL_BANK_SOAL;
-    const hasPabp = saved.some(b => b.mataPelajaran.toLowerCase().includes('agama') || b.mataPelajaran.toLowerCase().includes('pabp'));
-    const hasFullInfo = saved.some(b => b.mataPelajaran.toLowerCase().includes('informatika') && (b.daftarSoal?.length || 0) >= 15);
+    const hasPabp = saved.some(b => {
+      const mp = (b?.mataPelajaran || '').toLowerCase();
+      return mp.includes('agama') || mp.includes('pabp');
+    });
+    const hasFullInfo = saved.some(b => (b?.mataPelajaran || '').toLowerCase().includes('informatika') && (b?.daftarSoal?.length || 0) >= 15);
     if (!hasPabp || !hasFullInfo) {
-      const existingIds = new Set(saved.map(b => b.id));
+      const existingIds = new Set(saved.map(b => b?.id));
       const missing = INITIAL_BANK_SOAL.filter(d => !existingIds.has(d.id));
       return [...missing, ...saved];
     }
@@ -307,7 +312,7 @@ export default function App() {
   const [ujianList, setUjianList] = useState<UjianCBT[]>(() => {
     const saved = getSavedData<UjianCBT[]>('edu_ujianList', INITIAL_UJIAN);
     if (!saved || saved.length === 0) return INITIAL_UJIAN;
-    const existingIds = new Set(saved.map(u => u.id));
+    const existingIds = new Set(saved.map(u => u?.id));
     const missing = INITIAL_UJIAN.filter(d => !existingIds.has(d.id));
     return missing.length > 0 ? [...missing, ...saved] : saved;
   });
@@ -319,7 +324,7 @@ export default function App() {
   // School Report Card (E-Rapor) State
   const [raporList, setRaporList] = useState<RaporSiswa[]>(() => {
     const saved = getSavedData<RaporSiswa[]>('edu_raporList', INITIAL_RAPOR);
-    const hasKanzaRapor = saved && saved.some(r => r.id === 'rap-kanza-2025' || r.siswaId === 'sis-kanza-01');
+    const hasKanzaRapor = saved && saved.some(r => r?.id === 'rap-kanza-2025' || r?.siswaId === 'sis-kanza-01');
     if (!hasKanzaRapor) {
       const kanzaRapor = INITIAL_RAPOR.find(r => r.id === 'rap-kanza-2025');
       if (kanzaRapor) return [kanzaRapor, ...(saved || [])];
@@ -330,12 +335,18 @@ export default function App() {
   // School Tahfidz Report Card (Rapor Tahfidz Al-Qur'an) State
   const [raporTahfidzList, setRaporTahfidzList] = useState<RaporTahfidzSiswa[]>(() => {
     const saved = getSavedData<RaporTahfidzSiswa[]>('edu_raporTahfidzList', INITIAL_RAPOR_TAHFIDZ);
-    const hasZhifani = saved && saved.some(r => r.id === 'tahfidz-zhifani-2025' || r.siswaNama.includes('Zhifani'));
+    const hasZhifani = saved && saved.some(r => r?.id === 'tahfidz-zhifani-2025' || (r?.siswaNama || '').includes('Zhifani'));
     if (!hasZhifani) {
       const zhifani = INITIAL_RAPOR_TAHFIDZ.find(r => r.id === 'tahfidz-zhifani-2025');
       if (zhifani) return [zhifani, ...(saved || [])];
     }
     return saved || INITIAL_RAPOR_TAHFIDZ;
+  });
+
+  // Tujuan Pembelajaran (TP) Kurikulum Merdeka for Rapor Sekolah
+  const [tujuanPembelajaranList, setTujuanPembelajaranList] = useState<TujuanPembelajaranRapor[]>(() => {
+    const saved = getSavedData<TujuanPembelajaranRapor[]>('edu_tujuanPembelajaranList', INITIAL_TUJUAN_PEMBELAJARAN);
+    return Array.isArray(saved) && saved.length > 0 ? saved : INITIAL_TUJUAN_PEMBELAJARAN;
   });
 
   // Financial State
@@ -351,18 +362,21 @@ export default function App() {
   // School Identity & Settings State
   const [schoolSettings, setSchoolSettings] = useState<SchoolSettings>(() => {
     const saved = getSavedData('edu_schoolSettings', INITIAL_SCHOOL_SETTINGS);
-    const hasSyncEmailKey = saved && 'googleSyncEmail' in saved;
+    const hasSyncEmailKey = saved && typeof saved === 'object' && 'googleSyncEmail' in saved;
     const rawSyncEmail = hasSyncEmailKey ? saved.googleSyncEmail : 'giarh0410@gmail.com';
-    const syncEmail = rawSyncEmail && (rawSyncEmail.includes('belajar.id') || rawSyncEmail.includes('giar.hermawan4')) 
+    const syncEmail = typeof rawSyncEmail === 'string' && (rawSyncEmail.includes('belajar.id') || rawSyncEmail.includes('giar.hermawan4')) 
       ? 'giarh0410@gmail.com' 
-      : rawSyncEmail;
-    const admins = saved && saved.adminEmails && saved.adminEmails.length > 0 
-      ? saved.adminEmails.map((e: string) => (e.includes('belajar.id') || e.includes('giar.hermawan4') ? 'giarh0410@gmail.com' : e))
+      : (typeof rawSyncEmail === 'string' ? rawSyncEmail : 'giarh0410@gmail.com');
+    const admins = saved && Array.isArray(saved.adminEmails) && saved.adminEmails.length > 0 
+      ? saved.adminEmails.map((e: unknown) => {
+          const emailStr = typeof e === 'string' ? e : String(e || '');
+          return emailStr.includes('belajar.id') || emailStr.includes('giar.hermawan4') ? 'giarh0410@gmail.com' : emailStr;
+        })
       : ['giarh0410@gmail.com'];
 
     const normalizedSettings = {
       ...INITIAL_SCHOOL_SETTINGS,
-      ...(saved || {}),
+      ...(saved && typeof saved === 'object' ? saved : {}),
       namaSekolah: INITIAL_SCHOOL_SETTINGS.namaSekolah,
       npsn: INITIAL_SCHOOL_SETTINGS.npsn,
       alamat: INITIAL_SCHOOL_SETTINGS.alamat,
@@ -376,7 +390,15 @@ export default function App() {
       kepalaSekolah: INITIAL_SCHOOL_SETTINGS.kepalaSekolah,
       googleSyncEmail: syncEmail,
       adminEmails: admins,
-      logoUrl: saved && saved.logoUrl && !saved.logoUrl.includes('unsplash') ? saved.logoUrl : INITIAL_SCHOOL_SETTINGS.logoUrl,
+      logoUrl:
+        saved &&
+        typeof saved.logoUrl === 'string' &&
+        saved.logoUrl &&
+        !saved.logoUrl.includes('unsplash') &&
+        !saved.logoUrl.includes('y="55"') &&
+        !saved.logoUrl.includes('AL FAKHİR')
+          ? saved.logoUrl
+          : INITIAL_SCHOOL_SETTINGS.logoUrl,
     };
     safeSetStorageJson('edu_schoolSettings', normalizedSettings);
     return normalizedSettings;
@@ -441,7 +463,10 @@ export default function App() {
     if (isLoggedIn) {
       const safeFetch = async <T,>(colName: string): Promise<{ ok: boolean; data: T[] }> => {
         try {
-          const data = await dbFetchCollection<T>(colName, false, { rethrowOnQuota: true });
+          const data = await dbFetchCollection<T>(colName, false, {
+            rethrowOnQuota: true,
+            rethrowOnTransient: true
+          });
           return { ok: true, data };
         } catch {
           return { ok: false, data: [] };
@@ -580,7 +605,8 @@ export default function App() {
             settingsRes,
             gajiRes,
             raporRes,
-            tahfidzRes
+            tahfidzRes,
+            tpRes
           ] = await Promise.all([
             safeFetch<RombelKelas>('edu_rombelList'),
             safeFetch<Siswa>('edu_siswaList'),
@@ -601,7 +627,8 @@ export default function App() {
             safeFetch<SchoolSettings>('edu_schoolSettings'),
             safeFetch<GajiPembayaran>('edu_gajiList'),
             safeFetch<RaporSiswa>('edu_raporList'),
-            safeFetch<RaporTahfidzSiswa>('edu_raporTahfidzList')
+            safeFetch<RaporTahfidzSiswa>('edu_raporTahfidzList'),
+            safeFetch<TujuanPembelajaranRapor>('edu_tujuanPembelajaranList')
           ]);
 
           const syncFetchedOrSeed = async <T extends { id: string }>(
@@ -642,6 +669,7 @@ export default function App() {
           await syncFetchedOrSeed('edu_ujianList', ujianRes, ujianList, setUjianList);
           await syncFetchedOrSeed('edu_raporList', raporRes, raporList, setRaporList);
           await syncFetchedOrSeed('edu_raporTahfidzList', tahfidzRes, raporTahfidzList, setRaporTahfidzList);
+          await syncFetchedOrSeed('edu_tujuanPembelajaranList', tpRes, tujuanPembelajaranList, setTujuanPembelajaranList);
 
           const isTagihanForceCleared = localStorage.getItem('edu_tagihan_force_clear') === 'true' || isSystemReset;
           const isTransaksiForceCleared = localStorage.getItem('edu_transaksi_force_clear') === 'true' || isSystemReset;
@@ -651,13 +679,13 @@ export default function App() {
           if (isSystemReset) {
             setRombelList([]); setSiswaList([]); setGuruList([]); setStafList([]); setMapelList([]); setEkskulList([]);
             setAbsensiHarian([]); setAbsensiKelasList([]); setAbsensiGuruList([]); setBankSoalList([]); setUjianList([]); setAdministrasiList([]);
-            setTagihanList([]); setTransaksiList([]); setTarifBiayaList([]); setHasilUjianList([]); setGajiList([]); setRaporList([]); setRaporTahfidzList([]);
+            setTagihanList([]); setTransaksiList([]); setTarifBiayaList([]); setHasilUjianList([]); setGajiList([]); setRaporList([]); setRaporTahfidzList([]); setTujuanPembelajaranList([]);
             
             const collectionsToClear = [
               'edu_rombelList', 'edu_siswaList', 'edu_guruList', 'edu_stafList', 'edu_mapelList', 'edu_ekskulList',
               'edu_absensiHarian', 'edu_absensiKelasList', 'edu_absensiGuruList', 'edu_bankSoalList', 'edu_ujianList',
               'edu_administrasiList', 'edu_tagihanList', 'edu_transaksiList', 'edu_tarifBiayaList', 'edu_hasilUjianList',
-              'edu_gajiList', 'edu_raporList', 'edu_raporTahfidzList'
+              'edu_gajiList', 'edu_raporList', 'edu_raporTahfidzList', 'edu_tujuanPembelajaranList'
             ];
             
             Promise.all(collectionsToClear.map(c => dbClearCollection(c))).then(() => {
@@ -965,6 +993,13 @@ export default function App() {
   }, [raporTahfidzList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
+    safeSetStorageJson('edu_tujuanPembelajaranList', tujuanPembelajaranList);
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
+      saveCollectionWithStatus('edu_tujuanPembelajaranList', tujuanPembelajaranList);
+    }
+  }, [tujuanPembelajaranList, isDbLoaded, isLoggedIn, currentRole]);
+
+  useEffect(() => {
     safeSetStorageJson('edu_schoolSettings', schoolSettings);
     if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveItemWithStatus('edu_schoolSettings', { id: 'current', ...schoolSettings });
@@ -1040,6 +1075,7 @@ export default function App() {
       listenCollection<TransaksiKeuangan>('edu_transaksiList', setTransaksiList);
       listenCollection<TarifBiaya>('edu_tarifBiayaList', setTarifBiayaList);
       listenCollection<GajiPembayaran>('edu_gajiList', setGajiList);
+      listenCollection<TujuanPembelajaranRapor>('edu_tujuanPembelajaranList', setTujuanPembelajaranList);
     }
 
     // Document listener for school settings
@@ -1499,6 +1535,8 @@ export default function App() {
               setRaporList={setRaporList}
               raporTahfidzList={raporTahfidzList}
               setRaporTahfidzList={setRaporTahfidzList}
+              tujuanPembelajaranList={tujuanPembelajaranList}
+              setTujuanPembelajaranList={setTujuanPembelajaranList}
               siswaList={siswaList}
               rombelList={rombelList}
               mapelList={mapelList}

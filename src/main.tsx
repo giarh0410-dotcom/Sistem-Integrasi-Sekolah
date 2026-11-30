@@ -6,19 +6,16 @@ import './index.css';
 // Suppress benign Vite dev-server HMR websocket errors in the preview sandbox
 if (typeof window !== 'undefined') {
   const isViteError = (msg: any) => {
-    const text = String(msg).toLowerCase();
+    const text = String(msg || '').toLowerCase();
     return (
-      text.includes('websocket') || 
-      text.includes('vite') || 
-      text.includes('hmr') || 
-      text.includes('web socket') || 
+      text.includes('websocket') ||
+      text.includes('web socket') ||
       text.includes('closed without opened') ||
-      text.includes('could not reach cloud firestore') ||
-      text.includes('client is offline') ||
       text.includes('failed to connect to websocket') ||
-      text.includes('network request failed') ||
-      text.includes('transport error') ||
-      text.includes('connection refused')
+      text.includes('[vite] connecting') ||
+      text.includes('[vite] server connection lost') ||
+      text.includes('could not reach cloud firestore') ||
+      text.includes('client is offline')
     );
   };
 
@@ -184,11 +181,20 @@ class AppErrorBoundary extends Component<{children: ReactNode}, {hasError: boole
   }
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <AppErrorBoundary>
-      <App />
-    </AppErrorBoundary>
-  </StrictMode>,
-);
+const rootElement = document.getElementById('root');
+if (rootElement) {
+  try {
+    createRoot(rootElement).render(
+      <StrictMode>
+        <AppErrorBoundary>
+          <App />
+        </AppErrorBoundary>
+      </StrictMode>,
+    );
+  } catch (err) {
+    console.error('Root mount error:', err);
+    rootElement.innerHTML =
+      '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b0f19;color:#f3f4f6;font-family:sans-serif;padding:24px;text-align:center;"><div><h2 style="margin:0 0 8px;font-size:18px;">Gagal Memuat Aplikasi</h2><p style="margin:0 0 16px;font-size:14px;color:#94a3b8;">Silakan muat ulang halaman.</p><button onclick="window.location.reload()" style="padding:8px 16px;border-radius:8px;border:none;background:#0284c7;color:#fff;font-weight:600;cursor:pointer;">Muat Ulang</button></div></div>';
+  }
+}
 

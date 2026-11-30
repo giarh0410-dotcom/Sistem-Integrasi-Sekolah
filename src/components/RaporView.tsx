@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { 
   GraduationCap, 
   Printer, 
@@ -26,7 +26,11 @@ import {
   Layers, 
   ArrowUpDown,
   Download,
-  Info
+  Info,
+  Globe,
+  Languages,
+  Plus,
+  Target
 } from 'lucide-react';
 import { 
   Siswa, 
@@ -41,96 +45,88 @@ import {
   RaporSubTab, 
   RaporSiswa, 
   RaporTahfidzSiswa,
+  TujuanPembelajaranRapor,
   NilaiMapelRapor, 
   NilaiEkskulRapor, 
   PresensiRapor 
 } from '../types/school';
 import { RaporTahfidzView } from './RaporTahfidzView';
-import { INITIAL_RAPOR_TAHFIDZ } from '../data/mockData';
+import { INITIAL_RAPOR_TAHFIDZ, INITIAL_TUJUAN_PEMBELAJARAN } from '../data/mockData';
+import {
+  RaporLanguageMode,
+  translateSubjectName,
+  translatePredicate,
+  getOverallPredicateFromAvg,
+  translateEkskulName,
+  translateEkskulPredicate,
+  generateEnglishEkskulDesc,
+  generateEnglishCompetency,
+  generateEnglishHomeroomNote,
+  generateEnglishProjekP5,
+  translatePromotionStatus,
+  translateGender,
+  translateFamilyStatus,
+  translateOccupation,
+  translateSemester,
+  translateReligion,
+  formatTanggalBilingual
+} from '../lib/bilingualRapor';
 
-// Official Vector Emblem of Kota Depok (Matching Cover Rapor PDF)
+// Official Emblem of Kota Depok (Uploaded Image Asset)
 const KotaDepokLogo = ({ className = "w-28 h-auto" }: { className?: string }) => (
-  <svg 
-    viewBox="0 0 200 240" 
-    className={className} 
-    xmlns="http://www.w3.org/2000/svg"
-  >
-    {/* Shield Base */}
-    <path 
-      d="M20 20 H180 V150 C180 200 100 230 100 230 C100 230 20 200 20 150 Z" 
-      fill="#0284c7" 
-      stroke="#0f172a" 
-      strokeWidth="4" 
-    />
-    {/* Top Banner Gold */}
-    <rect x="20" y="20" width="160" height="32" rx="4" fill="#fbbf24" stroke="#0f172a" strokeWidth="3" />
-    <text x="100" y="42" fontFamily="Arial, sans-serif" fontSize="15" fontWeight="900" fill="#0f172a" textAnchor="middle" letterSpacing="1">
-      KOTA DEPOK
-    </text>
-
-    {/* Star on top */}
-    <polygon points="100,58 103,66 112,66 105,71 107,79 100,74 93,79 95,71 88,66 97,66" fill="#fbbf24" stroke="#d97706" strokeWidth="1" />
-
-    {/* Wings */}
-    <path d="M40 90 Q70 110 90 140 Q60 130 40 90 Z" fill="#ffffff" opacity="0.9" />
-    <path d="M160 90 Q130 110 110 140 Q140 130 160 90 Z" fill="#ffffff" opacity="0.9" />
-
-    {/* Golden Tower in center */}
-    <rect x="92" y="80" width="16" height="55" fill="#f59e0b" stroke="#78350f" strokeWidth="2" />
-    <polygon points="100,68 112,80 88,80" fill="#dc2626" stroke="#78350f" strokeWidth="2" />
-    <rect x="95" y="90" width="10" height="12" rx="5" fill="#1e293b" />
-    <rect x="95" y="110" width="10" height="15" fill="#1e293b" />
-
-    {/* Green Hill */}
-    <path d="M30 155 Q100 130 170 155 L170 175 Q100 160 30 175 Z" fill="#15803d" />
-
-    {/* Water Waves */}
-    <path d="M30 175 Q65 168 100 175 T170 175 L170 188 Q135 182 100 188 T30 188 Z" fill="#ffffff" />
-    <path d="M35 188 Q65 182 100 188 T165 188 L160 200 Q130 195 100 200 T40 200 Z" fill="#0369a1" />
-    <path d="M45 200 Q72 195 100 200 T155 200 L145 210 Q122 206 100 210 T55 210 Z" fill="#ffffff" />
-
-    {/* Bottom Ribbon */}
-    <path d="M25 215 L50 205 L150 205 L175 215 L165 225 L100 225 L35 225 Z" fill="#f8fafc" stroke="#0f172a" strokeWidth="2" />
-    <text x="100" y="221" fontFamily="Arial, sans-serif" fontSize="10" fontWeight="900" fill="#0f172a" textAnchor="middle" letterSpacing="0.8">
-      PARICARA DHARMA
-    </text>
-  </svg>
+  <img
+    src="/assets/aistudio/logo_pemda_depok_533ec855.png"
+    alt="Logo Pemerintah Kota Depok"
+    className={`object-contain ${className}`}
+  />
 );
 
 // Official Logo SMP Islam Modern Al Fakhir
 const AlFakhirLogo = ({ className = "w-32 h-auto" }: { className?: string }) => (
-  <svg viewBox="0 0 200 200" className={className} xmlns="http://www.w3.org/2000/svg">
+  <svg viewBox="0 0 200 200" className={className} xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logo SMP Islam Modern Al Fakhir">
     <g transform="translate(100,100)">
+      {/* Outer 8-Point Rub el Hizb Octagram */}
       <polygon 
-        points="0,-85 24,-60 60,-60 60,-24 85,0 60,24 60,60 24,60 0,85 -24,60 -60,60 -60,24 -85,0 -60,-24 -60,-60 -24,-60" 
+        points="0,-88 25.7,-62 62,-62 62,-25.7 88,0 62,25.7 62,62 25.7,62 0,88 -25.7,62 -62,62 -62,25.7 -88,0 -62,-25.7 -62,-62 -25.7,-62" 
         fill="#ffffff" 
         stroke="#0d9488" 
-        strokeWidth="6"
+        strokeWidth="5"
+        strokeLinejoin="round"
       />
-      <circle cx="0" cy="0" r="54" fill="#0f766e"/>
-      <path d="M-28 10 Q0 -22 28 10 L18 18 Q0 -6 -18 18 Z" fill="#fbbf24"/>
-      <circle cx="0" cy="-6" r="4.5" fill="#fbbf24"/>
-      <path d="M-32 20 Q0 32 32 20 L32 26 Q0 38 -32 26 Z" fill="#ffffff"/>
-      <text x="0" y="38" fontSize="8" fontFamily="Arial, sans-serif" fontWeight="bold" fill="#ffffff" textAnchor="middle">
+      <polygon 
+        points="0,-80 23,-56 56,-56 56,-23 80,0 56,23 56,56 23,56 0,80 -23,56 -56,56 -56,23 -80,0 -56,-23 -56,-56 -23,-56" 
+        fill="#ffffff" 
+        stroke="#115e59" 
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+
+      {/* Central Teal Disc with Inner Gold Ring */}
+      <circle cx="0" cy="0" r="58" fill="#0f766e" stroke="#fbbf24" strokeWidth="2.5" />
+      <circle cx="0" cy="0" r="53" fill="none" stroke="#fbbf24" strokeWidth="0.75" opacity="0.55" />
+
+      {/* Top Decorative Stars */}
+      <circle cx="-14" cy="-38" r="2" fill="#fbbf24" />
+      <circle cx="0" cy="-41" r="2.6" fill="#fbbf24" />
+      <circle cx="14" cy="-38" r="2" fill="#fbbf24" />
+
+      {/* Gold Dome / Mosque Arch Emblem (Upper Zone) */}
+      <circle cx="0" cy="-26" r="3.5" fill="#fbbf24" />
+      <path d="M-24 -2 Q0 -26 24 -2 L15 5 Q0 -12 -15 5 Z" fill="#fbbf24" />
+
+      {/* Open Book Ribbon (Middle Zone, Clear Gap Above Text) */}
+      <path d="M-28 5 Q0 15 28 5 L28 11 Q0 21 -28 11 Z" fill="#ffffff" />
+
+      {/* School Name Typography (Strictly Inside Inner Ring) */}
+      <text x="0" y="27" fontSize="6.5" fontFamily="Arial, sans-serif" fontWeight="700" fill="#ffffff" textAnchor="middle" letterSpacing="0.4">
         SMP ISLAM MODERN
       </text>
-      <text x="0" y="50" fontSize="11" fontFamily="Arial, sans-serif" fontWeight="900" fill="#fbbf24" textAnchor="middle">
+      <text x="0" y="40" fontSize="10.5" fontFamily="Arial, sans-serif" fontWeight="900" fill="#fbbf24" textAnchor="middle" letterSpacing="0.6">
         AL FAKHIR
       </text>
     </g>
   </svg>
 );
-
-const formatTanggalLengkap = (tglStr?: string) => {
-  if (!tglStr) return '-';
-  try {
-    const d = new Date(tglStr);
-    if (isNaN(d.getTime())) return tglStr;
-    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-  } catch {
-    return tglStr;
-  }
-};
 
 interface RaporViewProps {
   siswaList: Siswa[];
@@ -149,6 +145,8 @@ interface RaporViewProps {
   setRaporList: React.Dispatch<React.SetStateAction<RaporSiswa[]>>;
   raporTahfidzList?: RaporTahfidzSiswa[];
   setRaporTahfidzList?: React.Dispatch<React.SetStateAction<RaporTahfidzSiswa[]>>;
+  tujuanPembelajaranList?: TujuanPembelajaranRapor[];
+  setTujuanPembelajaranList?: React.Dispatch<React.SetStateAction<TujuanPembelajaranRapor[]>>;
   theme?: 'dark' | 'light';
 }
 
@@ -169,6 +167,8 @@ export const RaporView: React.FC<RaporViewProps> = ({
   setRaporList,
   raporTahfidzList: externalTahfidzList,
   setRaporTahfidzList: externalSetTahfidzList,
+  tujuanPembelajaranList: externalTpList,
+  setTujuanPembelajaranList: externalSetTpList,
   theme = 'light'
 }) => {
   const [internalTahfidzList, setInternalTahfidzList] = useState<RaporTahfidzSiswa[]>(() => {
@@ -181,6 +181,17 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
   const tahfidzList = externalTahfidzList || internalTahfidzList;
   const setTahfidzList = externalSetTahfidzList || setInternalTahfidzList;
+
+  const [internalTpList, setInternalTpList] = useState<TujuanPembelajaranRapor[]>(() => {
+    try {
+      const saved = localStorage.getItem('edu_tujuanPembelajaranList');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return INITIAL_TUJUAN_PEMBELAJARAN;
+  });
+
+  const tpList = externalTpList || internalTpList;
+  const setTpList = externalSetTpList || setInternalTpList;
 
   const [internalSubTab, setInternalSubTab] = useState<RaporSubTab>('cetak_rapor');
   const subTab = externalSubTab || internalSubTab;
@@ -195,8 +206,16 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
   // Modal Preview & Cetak Rapor
   const [activePrintRapor, setActivePrintRapor] = useState<RaporSiswa | null>(null);
-  const [modalBookletTab, setModalBookletTab] = useState<'semua' | 'cover' | 'sekolah' | 'siswa' | 'nilai' | 'keluar' | 'masuk'>('semua');
+  const [modalBookletTab, setModalBookletTab] = useState<'semua' | 'cover' | 'sekolah' | 'siswa' | 'nilai'>('semua');
+  const [modalLanguageMode, setModalLanguageMode] = useState<RaporLanguageMode>('bilingual');
+  const [bilingualPreviewMode, setBilingualPreviewMode] = useState<RaporLanguageMode>('bilingual');
   const printContainerRef = useRef<HTMLDivElement>(null);
+
+  const openPrintRapor = (rapor: RaporSiswa, mode: RaporLanguageMode = 'id', initialBookletTab: 'semua' | 'cover' | 'sekolah' | 'siswa' | 'nilai' = 'semua') => {
+    setModalLanguageMode(mode);
+    setModalBookletTab(initialBookletTab);
+    setActivePrintRapor(rapor);
+  };
 
   // Matching student profile for full 17 identity details
   const activeSiswaObj = useMemo(() => {
@@ -206,11 +225,46 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
   // Modal Edit Rapor
   const [editingRapor, setEditingRapor] = useState<RaporSiswa | null>(null);
+  const [showBilingualEditFields, setShowBilingualEditFields] = useState<boolean>(false);
 
-  // Input Massal Per Mapel State
-  const [inputMassalKelas, setInputMassalKelas] = useState<string>('IX - Utsman bin Affan');
-  const [inputMassalMapel, setInputMassalMapel] = useState<string>('Matematika');
+  // Input Massal & Manual Nilai State
+  const [inputNilaiMode, setInputNilaiMode] = useState<'massal' | 'manual_siswa'>('massal');
+  const [inputMassalKelas, setInputMassalKelas] = useState<string>('');
+  const [inputMassalMapel, setInputMassalMapel] = useState<string>('');
   const [massalNilaiState, setMassalNilaiState] = useState<Record<string, { formatif: number; sumatif: number; akhir: number; capaian: string }>>({});
+  const [bulkQuickScore, setBulkQuickScore] = useState<string>('85');
+
+  // Input Nilai Manual Per Siswa State
+  const [manualSiswaId, setManualSiswaId] = useState<string>('');
+  const [manualRaporDraft, setManualRaporDraft] = useState<RaporSiswa | null>(null);
+  const [newManualMapelName, setNewManualMapelName] = useState<string>('');
+
+  // Tujuan Pembelajaran (TP) State
+  const [tpSearchQuery, setTpSearchQuery] = useState<string>('');
+  const [tpFilterMapel, setTpFilterMapel] = useState<string>('Semua');
+  const [tpFilterFase, setTpFilterFase] = useState<string>('Semua');
+  const [tpFilterTingkat, setTpFilterTingkat] = useState<string>('Semua');
+  const [tpFilterSemester, setTpFilterSemester] = useState<string>('Semua');
+  const [isTpFormOpen, setIsTpFormOpen] = useState<boolean>(false);
+  const [editingTpId, setEditingTpId] = useState<string | null>(null);
+  const [tpFormDraft, setTpFormDraft] = useState<{
+    kodeTp: string;
+    mataPelajaran: string;
+    fase: string;
+    tingkatKelas: string;
+    semester: 'Ganjil' | 'Genap';
+    tujuanPembelajaran: string;
+    tujuanPembelajaranEn: string;
+  }>({
+    kodeTp: '',
+    mataPelajaran: 'Matematika',
+    fase: 'Fase D',
+    tingkatKelas: 'Kelas 7',
+    semester: 'Genap',
+    tujuanPembelajaran: '',
+    tujuanPembelajaranEn: '',
+  });
+  const [selectedMassalTpId, setSelectedMassalTpId] = useState<string>('');
 
   // Leger Print Modal
   const [showLegerPrintModal, setShowLegerPrintModal] = useState<boolean>(false);
@@ -226,20 +280,78 @@ export const RaporView: React.FC<RaporViewProps> = ({
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  // Flexible class matcher (handles "VIII - Al Biruni" vs "Al Biruni", whitespace, case)
+  const isSiswaInKelas = (s: Siswa, targetKelas: string): boolean => {
+    if (!targetKelas || targetKelas === 'Semua') return true;
+    const norm = (val?: string) => (val || '').trim().toLowerCase();
+    const sKelas = norm(s.kelas);
+    const sRombel = norm(s.rombel);
+    const tKelas = norm(targetKelas);
+    if (!tKelas) return true;
+    if (sKelas === tKelas || sRombel === tKelas) return true;
+    const stripPrefix = (v: string) => v.replace(/^(vii|viii|ix|x|xi|xii|kelas\s*\d+|\d+)\s*[-–]\s*/i, '').trim();
+    const sClean = stripPrefix(sKelas);
+    const tClean = stripPrefix(tKelas);
+    return (sClean !== '' && sClean === tClean) || sKelas.endsWith(tClean) || tKelas.endsWith(sClean);
+  };
+
+  // Effective subjects list with fallback
+  const effectiveMapelList = useMemo(() => {
+    if (mapelList.length > 0) return mapelList;
+    return [
+      { id: 'm-1', namaMapel: 'Pendidikan Agama Islam & Budi Pekerti', kkm: 75 },
+      { id: 'm-2', namaMapel: 'Pendidikan Pancasila', kkm: 75 },
+      { id: 'm-3', namaMapel: 'Bahasa Indonesia', kkm: 75 },
+      { id: 'm-4', namaMapel: 'Matematika', kkm: 75 },
+      { id: 'm-5', namaMapel: 'Ilmu Pengetahuan Alam (IPA)', kkm: 75 },
+      { id: 'm-6', namaMapel: 'Ilmu Pengetahuan Sosial (IPS)', kkm: 70 },
+      { id: 'm-7', namaMapel: 'Bahasa Inggris', kkm: 75 },
+      { id: 'm-8', namaMapel: 'Informatika', kkm: 75 },
+      { id: 'm-9', namaMapel: 'Pendidikan Jasmani, Olahraga & Kesehatan', kkm: 75 },
+      { id: 'm-10', namaMapel: 'Seni Budaya & Prakarya', kkm: 75 },
+    ] as MataPelajaranItem[];
+  }, [mapelList]);
+
   // Available classes list from rombel or siswa
   const availableKelasList = useMemo(() => {
     const set = new Set<string>();
-    rombelList.forEach(r => {
-      if (r.namaRombel) set.add(r.namaRombel);
-    });
     siswaList.forEach(s => {
-      if (s.kelas) set.add(s.kelas);
+      if (s.kelas && s.kelas.trim()) set.add(s.kelas.trim());
+    });
+    rombelList.forEach(r => {
+      if (r.namaRombel && r.namaRombel.trim()) set.add(r.namaRombel.trim());
     });
     if (set.size === 0) {
       ['VII - Ibnu Sina', 'VIII - Al Biruni', 'IX - Umar bin Khattab', 'IX - Utsman bin Affan'].forEach(k => set.add(k));
     }
     return Array.from(set).sort();
   }, [rombelList, siswaList]);
+
+  // Keep inputMassalKelas & inputMassalMapel synced with real options
+  useEffect(() => {
+    if (availableKelasList.length > 0) {
+      if (!inputMassalKelas || (inputMassalKelas !== 'Semua' && !availableKelasList.includes(inputMassalKelas))) {
+        const classWithStudents = availableKelasList.find(k => siswaList.some(s => isSiswaInKelas(s, k)));
+        setInputMassalKelas(classWithStudents || availableKelasList[0]);
+      }
+    }
+  }, [availableKelasList, siswaList, inputMassalKelas]);
+
+  useEffect(() => {
+    if (effectiveMapelList.length > 0) {
+      if (!inputMassalMapel || !effectiveMapelList.some(m => m.namaMapel === inputMassalMapel)) {
+        const math = effectiveMapelList.find(m => m.namaMapel.toLowerCase().includes('matematika'));
+        setInputMassalMapel(math?.namaMapel || effectiveMapelList[0].namaMapel);
+      }
+    }
+  }, [effectiveMapelList, inputMassalMapel]);
+
+  // Keep manualSiswaId synced with siswaList
+  useEffect(() => {
+    if (siswaList.length > 0 && (!manualSiswaId || !siswaList.some(s => s.id === manualSiswaId))) {
+      setManualSiswaId(siswaList[0].id);
+    }
+  }, [siswaList, manualSiswaId]);
 
   // Current active logged in student (if role is siswa)
   const activeSiswaLogin = useMemo(() => {
@@ -355,7 +467,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
     return siswaList
       .filter(s => {
-        const matchKelas = selectedKelas === 'Semua' || (s.kelas && s.kelas.trim() === selectedKelas.trim());
+        const matchKelas = selectedKelas === 'Semua' || isSiswaInKelas(s, selectedKelas);
         const matchQuery = !searchQuery || 
           s.nama.toLowerCase().includes(searchQuery.toLowerCase()) || 
           s.nisn?.includes(searchQuery) || 
@@ -371,7 +483,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
   // Leger Data for selected class
   const legerData = useMemo(() => {
     const targetKelas = inputMassalKelas || availableKelasList[0];
-    const siswaInClass = siswaList.filter(s => s.kelas === targetKelas);
+    const siswaInClass = siswaList.filter(s => isSiswaInKelas(s, targetKelas));
     
     const records = siswaInClass.map(s => {
       const rapor = raporList.find(r => r.siswaId === s.id) || generateDefaultRaporForSiswa(s);
@@ -395,21 +507,58 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
   // Synchronize massal input table when class/mapel changes
   const siswaInMassalKelas = useMemo(() => {
-    return siswaList.filter(s => s.kelas === inputMassalKelas);
+    return siswaList.filter(s => isSiswaInKelas(s, inputMassalKelas));
   }, [siswaList, inputMassalKelas]);
 
   const handleInitMassalValues = () => {
     const map: Record<string, { formatif: number; sumatif: number; akhir: number; capaian: string }> = {};
     siswaInMassalKelas.forEach(s => {
-      const rapor = raporList.find(r => r.siswaId === s.id) || generateDefaultRaporForSiswa(s);
-      const mapelNilai = rapor.nilaiMapel.find(m => m.namaMapel === inputMassalMapel);
+      const rapor = raporList.find(r => r.siswaId === s.id || r.siswaNama.toLowerCase() === s.nama.toLowerCase()) || generateDefaultRaporForSiswa(s);
+      const mapelNilai = rapor.nilaiMapel.find(m => m.namaMapel.toLowerCase() === inputMassalMapel.toLowerCase());
       const formatif = mapelNilai?.nilaiFormatif ?? 85;
       const sumatif = mapelNilai?.nilaiSumatif ?? 87;
-      const akhir = mapelNilai?.nilaiAkhir ?? Math.round((formatif + sumatif) / 2);
+      const akhir = mapelNilai?.nilaiAkhir ?? Math.round((formatif * 0.4) + (sumatif * 0.6));
       const capaian = mapelNilai?.capaianKompetensi ?? `Menunjukkan pemahaman sangat baik dalam kompetensi pembelajaran ${inputMassalMapel}.`;
       map[s.id] = { formatif, sumatif, akhir, capaian };
     });
     setMassalNilaiState(map);
+  };
+
+  // Auto-load massal values whenever class, subject, or tab changes
+  useEffect(() => {
+    if (subTab === 'input_nilai' && inputMassalKelas && inputMassalMapel) {
+      handleInitMassalValues();
+    }
+  }, [subTab, inputMassalKelas, inputMassalMapel, siswaInMassalKelas.length, raporList]);
+
+  // Auto-load manual student draft whenever manualSiswaId or raporList changes
+  useEffect(() => {
+    if (!manualSiswaId) {
+      setManualRaporDraft(null);
+      return;
+    }
+    const targetSiswa = siswaList.find(s => s.id === manualSiswaId);
+    if (!targetSiswa) return;
+    const existing = raporList.find(r => r.siswaId === targetSiswa.id || r.siswaNama.toLowerCase() === targetSiswa.nama.toLowerCase());
+    setManualRaporDraft(existing ? JSON.parse(JSON.stringify(existing)) : generateDefaultRaporForSiswa(targetSiswa));
+  }, [manualSiswaId, siswaList, raporList]);
+
+  const handleSaveManualSiswaDraft = () => {
+    if (!manualRaporDraft) return;
+    setRaporList(prev => {
+      const idx = prev.findIndex(r => r.siswaId === manualRaporDraft.siswaId);
+      const updatedRecord: RaporSiswa = {
+        ...manualRaporDraft,
+        updatedAt: new Date().toISOString()
+      };
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = updatedRecord;
+        return copy;
+      }
+      return [updatedRecord, ...prev];
+    });
+    showToast(`Nilai manual rapor ${manualRaporDraft.siswaNama} berhasil disimpan!`);
   };
 
   // Sync / Auto-generate all report cards from CBT & Absensi
@@ -454,22 +603,44 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
   // Save Massal Grades
   const handleSaveMassalNilai = () => {
-    const updated = [...raporList];
-    siswaInMassalKelas.forEach(s => {
-      const currentValues = massalNilaiState[s.id];
-      if (!currentValues) return;
+    if (siswaInMassalKelas.length === 0) {
+      showToast('Tidak ada siswa pada kelas terpilih untuk disimpan.');
+      return;
+    }
 
-      const idx = updated.findIndex(r => r.siswaId === s.id);
+    const normalizedTargetMapel = inputMassalMapel.trim().toLowerCase();
+    const matchedSubjectMeta = effectiveMapelList.find(
+      m => m.namaMapel.trim().toLowerCase() === normalizedTargetMapel
+    );
+
+    const updated = [...raporList];
+    siswaInMassalKelas.forEach((s, i) => {
+      const fallbackNilai = {
+        formatif: 85,
+        sumatif: 87,
+        akhir: 86,
+        capaian: `Menunjukkan penguasaan sangat baik dalam capaian pembelajaran ${inputMassalMapel}.`
+      };
+      const currentValues = massalNilaiState[s.id] || fallbackNilai;
+
+      const idx = updated.findIndex(
+        r => r.siswaId === s.id || r.siswaNama.trim().toLowerCase() === s.nama.trim().toLowerCase()
+      );
       const baseRapor = idx >= 0 ? updated[idx] : generateDefaultRaporForSiswa(s);
 
-      const existingMapelIdx = baseRapor.nilaiMapel.findIndex(m => m.namaMapel === inputMassalMapel);
-      const predikat: 'A' | 'B' | 'C' | 'D' = currentValues.akhir >= 88 ? 'A' : currentValues.akhir >= 78 ? 'B' : currentValues.akhir >= 68 ? 'C' : 'D';
+      const existingMapelIdx = baseRapor.nilaiMapel.findIndex(
+        m => m.namaMapel.trim().toLowerCase() === normalizedTargetMapel
+      );
+      const predikat: 'A' | 'B' | 'C' | 'D' =
+        currentValues.akhir >= 88 ? 'A' : currentValues.akhir >= 78 ? 'B' : currentValues.akhir >= 68 ? 'C' : 'D';
 
+      const existingMapel = existingMapelIdx >= 0 ? baseRapor.nilaiMapel[existingMapelIdx] : undefined;
       const mapelObj: NilaiMapelRapor = {
-        mapelId: existingMapelIdx >= 0 ? baseRapor.nilaiMapel[existingMapelIdx].mapelId : `m-${Date.now()}`,
-        namaMapel: inputMassalMapel,
-        kelompok: 'Kelompok A (Umum / Wajib)',
-        kkm: 75,
+        ...(existingMapel || {}),
+        mapelId: existingMapel?.mapelId || matchedSubjectMeta?.id || `m-${Date.now()}-${i}`,
+        namaMapel: existingMapel?.namaMapel || inputMassalMapel,
+        kelompok: existingMapel?.kelompok || 'Kelompok A (Umum / Wajib)',
+        kkm: existingMapel?.kkm ?? matchedSubjectMeta?.kkm ?? 75,
         nilaiFormatif: currentValues.formatif,
         nilaiSumatif: currentValues.sumatif,
         nilaiAkhir: currentValues.akhir,
@@ -477,7 +648,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
         predikat
       };
 
-      let newMapelList = [...baseRapor.nilaiMapel];
+      const newMapelList = [...baseRapor.nilaiMapel];
       if (existingMapelIdx >= 0) {
         newMapelList[existingMapelIdx] = mapelObj;
       } else {
@@ -498,7 +669,8 @@ export const RaporView: React.FC<RaporViewProps> = ({
     });
 
     setRaporList(updated);
-    showToast(`Nilai mata pelajaran ${inputMassalMapel} untuk kelas ${inputMassalKelas} berhasil disimpan!`);
+    const kelasLabel = inputMassalKelas === 'Semua' ? 'semua kelas' : `kelas ${inputMassalKelas}`;
+    showToast(`Nilai mata pelajaran ${inputMassalMapel} untuk ${kelasLabel} (${siswaInMassalKelas.length} siswa) berhasil disimpan!`);
   };
 
   // Save Edited Single Rapor
@@ -515,6 +687,248 @@ export const RaporView: React.FC<RaporViewProps> = ({
     });
     showToast(`Rapor siswa ${editingRapor.siswaNama} berhasil diperbarui!`);
     setEditingRapor(null);
+  };
+
+  // Update Status Keputusan (Naik / Tidak Naik / - / Lulus / Sedang Berjalan) inline
+  const handleUpdateStatusKenaikan = (
+    rapor: RaporSiswa,
+    newStatus: NonNullable<RaporSiswa['statusKenaikan']>
+  ) => {
+    setRaporList(prev => {
+      const idx = prev.findIndex(
+        r =>
+          r.siswaId === rapor.siswaId ||
+          r.siswaNama.trim().toLowerCase() === rapor.siswaNama.trim().toLowerCase()
+      );
+      const updatedRecord: RaporSiswa = {
+        ...rapor,
+        statusKenaikan: newStatus,
+        updatedAt: new Date().toISOString(),
+      };
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = { ...copy[idx], statusKenaikan: newStatus, updatedAt: new Date().toISOString() };
+        return copy;
+      }
+      return [updatedRecord, ...prev];
+    });
+    const labelMap: Record<string, string> = {
+      'Naik ke Kelas Berikutnya': 'Naik (Naik ke Kelas Berikutnya)',
+      'Tinggal di Kelas': 'Tidak Naik (Tinggal di Kelas)',
+      '-': '-',
+      Lulus: 'Lulus',
+      'Sedang Berjalan': 'Sedang Berjalan',
+    };
+    showToast(`Keputusan ${rapor.siswaNama} diubah ke: ${labelMap[newStatus] || newStatus}`);
+  };
+
+  // Helper to infer Fase from Tingkat Kelas
+  const inferFaseFromTingkat = (tingkat: string): string => {
+    const numMatch = tingkat.match(/\d+/);
+    const num = numMatch ? Number(numMatch[0]) : 7;
+    if (num <= 2) return 'Fase A';
+    if (num <= 4) return 'Fase B';
+    if (num <= 6) return 'Fase C';
+    if (num <= 9) return 'Fase D';
+    if (num === 10) return 'Fase E';
+    return 'Fase F';
+  };
+
+  const availableTingkatList = useMemo(() => {
+    const defaults = ['Kelas 7', 'Kelas 8', 'Kelas 9', 'Kelas 1', 'Kelas 2', 'Kelas 3', 'Kelas 4', 'Kelas 5', 'Kelas 6', 'Kelas 10', 'Kelas 11', 'Kelas 12'];
+    const fromData = new Set<string>();
+    rombelList.forEach(r => { if (r.tingkatKelas?.trim()) fromData.add(r.tingkatKelas.trim()); });
+    siswaList.forEach(s => { if (s.tingkatKelas?.trim()) fromData.add(s.tingkatKelas.trim()); });
+    tpList.forEach(tp => { if (tp.tingkatKelas?.trim()) fromData.add(tp.tingkatKelas.trim()); });
+    defaults.forEach(d => fromData.add(d));
+    return Array.from(fromData).sort((a, b) => {
+      const na = Number(a.match(/\d+/)?.[0] || 99);
+      const nb = Number(b.match(/\d+/)?.[0] || 99);
+      return na - nb || a.localeCompare(b);
+    });
+  }, [rombelList, siswaList, tpList]);
+
+  const filteredTpList = useMemo(() => {
+    return tpList.filter(tp => {
+      const q = tpSearchQuery.trim().toLowerCase();
+      const matchQuery =
+        !q ||
+        tp.tujuanPembelajaran.toLowerCase().includes(q) ||
+        (tp.tujuanPembelajaranEn || '').toLowerCase().includes(q) ||
+        (tp.kodeTp || '').toLowerCase().includes(q) ||
+        tp.mataPelajaran.toLowerCase().includes(q);
+      const matchMapel =
+        tpFilterMapel === 'Semua' ||
+        tp.mataPelajaran.trim().toLowerCase() === tpFilterMapel.trim().toLowerCase();
+      const matchFase = tpFilterFase === 'Semua' || tp.fase === tpFilterFase;
+      const matchTingkat = tpFilterTingkat === 'Semua' || tp.tingkatKelas === tpFilterTingkat;
+      const matchSemester = tpFilterSemester === 'Semua' || tp.semester === tpFilterSemester;
+      return matchQuery && matchMapel && matchFase && matchTingkat && matchSemester;
+    });
+  }, [tpList, tpSearchQuery, tpFilterMapel, tpFilterFase, tpFilterTingkat, tpFilterSemester]);
+
+  const handleOpenNewTpForm = () => {
+    setEditingTpId(null);
+    setTpFormDraft({
+      kodeTp: '',
+      mataPelajaran:
+        tpFilterMapel !== 'Semua'
+          ? tpFilterMapel
+          : effectiveMapelList[0]?.namaMapel || 'Matematika',
+      fase: tpFilterFase !== 'Semua' ? tpFilterFase : 'Fase D',
+      tingkatKelas: tpFilterTingkat !== 'Semua' ? tpFilterTingkat : 'Kelas 7',
+      semester:
+        tpFilterSemester === 'Ganjil' || tpFilterSemester === 'Genap'
+          ? tpFilterSemester
+          : selectedSemester,
+      tujuanPembelajaran: '',
+      tujuanPembelajaranEn: '',
+    });
+    setIsTpFormOpen(true);
+  };
+
+  const handleEditTp = (tp: TujuanPembelajaranRapor) => {
+    setEditingTpId(tp.id);
+    setTpFormDraft({
+      kodeTp: tp.kodeTp || '',
+      mataPelajaran: tp.mataPelajaran,
+      fase: tp.fase,
+      tingkatKelas: tp.tingkatKelas,
+      semester: tp.semester,
+      tujuanPembelajaran: tp.tujuanPembelajaran,
+      tujuanPembelajaranEn: tp.tujuanPembelajaranEn || '',
+    });
+    setIsTpFormOpen(true);
+  };
+
+  const handleSaveTp = () => {
+    if (!tpFormDraft.tujuanPembelajaran.trim()) {
+      showToast('Deskripsi Tujuan Pembelajaran wajib diisi.');
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    if (editingTpId) {
+      setTpList(prev =>
+        prev.map(item =>
+          item.id === editingTpId
+            ? {
+                ...item,
+                kodeTp: tpFormDraft.kodeTp.trim(),
+                mataPelajaran: tpFormDraft.mataPelajaran.trim(),
+                fase: tpFormDraft.fase,
+                tingkatKelas: tpFormDraft.tingkatKelas,
+                semester: tpFormDraft.semester,
+                tujuanPembelajaran: tpFormDraft.tujuanPembelajaran.trim(),
+                tujuanPembelajaranEn: tpFormDraft.tujuanPembelajaranEn.trim(),
+                updatedAt: nowIso,
+              }
+            : item
+        )
+      );
+      showToast('Tujuan Pembelajaran berhasil diperbarui!');
+    } else {
+      const newItem: TujuanPembelajaranRapor = {
+        id: `tp-${Date.now()}`,
+        kodeTp: tpFormDraft.kodeTp.trim(),
+        mataPelajaran: tpFormDraft.mataPelajaran.trim(),
+        fase: tpFormDraft.fase,
+        tingkatKelas: tpFormDraft.tingkatKelas,
+        semester: tpFormDraft.semester,
+        tujuanPembelajaran: tpFormDraft.tujuanPembelajaran.trim(),
+        tujuanPembelajaranEn: tpFormDraft.tujuanPembelajaranEn.trim(),
+        updatedAt: nowIso,
+      };
+      setTpList(prev => [newItem, ...prev]);
+      showToast('Tujuan Pembelajaran baru berhasil ditambahkan!');
+    }
+    setIsTpFormOpen(false);
+    setEditingTpId(null);
+  };
+
+  const handleDeleteTp = (id: string) => {
+    setTpList(prev => prev.filter(item => item.id !== id));
+    showToast('Tujuan Pembelajaran berhasil dihapus.');
+  };
+
+  const isSiswaMatchTingkat = (s: Siswa, targetTingkat: string): boolean => {
+    if (!targetTingkat || targetTingkat === 'Semua') return true;
+    const normTingkat = targetTingkat.trim().toLowerCase();
+    if ((s.tingkatKelas || '').trim().toLowerCase() === normTingkat) return true;
+    const num = targetTingkat.match(/\d+/)?.[0];
+    const romanMap: Record<string, string> = {
+      '1': 'i', '2': 'ii', '3': 'iii', '4': 'iv', '5': 'v', '6': 'vi',
+      '7': 'vii', '8': 'viii', '9': 'ix', '10': 'x', '11': 'xi', '12': 'xii',
+    };
+    const kelasLower = (s.kelas || '').trim().toLowerCase();
+    if (num && (kelasLower.includes(num) || (romanMap[num] && new RegExp(`\\b${romanMap[num]}\\b`, 'i').test(kelasLower)))) {
+      return true;
+    }
+    return false;
+  };
+
+  const handleApplyTpToRapor = (tp: TujuanPembelajaranRapor) => {
+    const matchedSiswa = siswaList.filter(s => isSiswaMatchTingkat(s, tp.tingkatKelas));
+    const targetStudents = matchedSiswa.length > 0 ? matchedSiswa : siswaList;
+    if (targetStudents.length === 0) {
+      showToast('Belum ada data siswa yang tersedia untuk diperbarui.');
+      return;
+    }
+
+    const normMapel = tp.mataPelajaran.trim().toLowerCase();
+    const updated = [...raporList];
+    let updatedCount = 0;
+
+    targetStudents.forEach(s => {
+      const idx = updated.findIndex(
+        r => r.siswaId === s.id || r.siswaNama.trim().toLowerCase() === s.nama.trim().toLowerCase()
+      );
+      const baseRapor = idx >= 0 ? updated[idx] : generateDefaultRaporForSiswa(s);
+      const mapelIdx = baseRapor.nilaiMapel.findIndex(
+        m => m.namaMapel.trim().toLowerCase() === normMapel
+      );
+
+      let newMapelList = [...baseRapor.nilaiMapel];
+      if (mapelIdx >= 0) {
+        newMapelList[mapelIdx] = {
+          ...newMapelList[mapelIdx],
+          capaianKompetensi: tp.tujuanPembelajaran,
+          ...(tp.tujuanPembelajaranEn ? { capaianKompetensiEn: tp.tujuanPembelajaranEn } : {}),
+        };
+      } else {
+        newMapelList.push({
+          mapelId: `m-tp-${Date.now()}-${updatedCount}`,
+          namaMapel: tp.mataPelajaran,
+          kelompok: 'Kelompok A (Umum / Wajib)',
+          kkm: 75,
+          nilaiFormatif: 85,
+          nilaiSumatif: 87,
+          nilaiAkhir: 86,
+          capaianKompetensi: tp.tujuanPembelajaran,
+          ...(tp.tujuanPembelajaranEn ? { capaianKompetensiEn: tp.tujuanPembelajaranEn } : {}),
+          predikat: 'B',
+        });
+      }
+
+      const nextRapor: RaporSiswa = {
+        ...baseRapor,
+        fase: tp.fase || baseRapor.fase,
+        tingkatKelas: tp.tingkatKelas || baseRapor.tingkatKelas,
+        nilaiMapel: newMapelList,
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (idx >= 0) {
+        updated[idx] = nextRapor;
+      } else {
+        updated.push(nextRapor);
+      }
+      updatedCount++;
+    });
+
+    setRaporList(updated);
+    showToast(
+      `TP "${tp.mataPelajaran}" (${tp.tingkatKelas} · ${tp.semester}) diterapkan ke ${updatedCount} rapor siswa!`
+    );
   };
 
   // Print Window Execution for Official Report Card (Booklet A4 Multi-Halaman)
@@ -536,16 +950,18 @@ export const RaporView: React.FC<RaporViewProps> = ({
       htmlContent = printContent.innerHTML;
     }
 
+    const langLabel = modalLanguageMode === 'bilingual' ? 'Bilingual (ID-EN)' : modalLanguageMode === 'en' ? 'English' : 'Resmi';
     printWin.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Buku Rapor Resmi - ${activePrintRapor?.siswaNama} (${activePrintRapor?.nisn})</title>
+          <base href="${window.location.origin}/" />
+          <title>Rapor ${langLabel} - ${activePrintRapor?.siswaNama} (${activePrintRapor?.nisn})</title>
           <script src="https://cdn.tailwindcss.com"></script>
           <style>
             @page {
               size: A4 portrait;
-              margin: 15mm 15mm 15mm 15mm;
+              margin: 12mm 14mm 12mm 14mm;
             }
             body {
               font-family: Arial, Helvetica, sans-serif;
@@ -721,6 +1137,30 @@ export const RaporView: React.FC<RaporViewProps> = ({
           </button>
 
           <button
+            onClick={() => setSubTab('rapor_bilingual')}
+            className={`px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
+              subTab === 'rapor_bilingual'
+                ? 'bg-sky-600 text-white shadow-sm font-bold'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>Rapor Bilingual (ID / EN)</span>
+          </button>
+
+          <button
+            onClick={() => setSubTab('tujuan_pembelajaran')}
+            className={`px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
+              subTab === 'tujuan_pembelajaran'
+                ? 'bg-indigo-600 text-white shadow-sm font-bold'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Target className="w-3.5 h-3.5" />
+            <span>Tujuan Pembelajaran</span>
+          </button>
+
+          <button
             onClick={() => {
               setSubTab('input_nilai');
               handleInitMassalValues();
@@ -732,7 +1172,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
             }`}
           >
             <Edit3 className="w-3.5 h-3.5" />
-            <span>Input Nilai Massal Per Mapel</span>
+            <span>Input Nilai Massal & Manual</span>
           </button>
 
           <button
@@ -757,13 +1197,6 @@ export const RaporView: React.FC<RaporViewProps> = ({
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span>Rapor Tahfidz (Al-Qur'an)</span>
-            <span className={`text-[9px] px-1.5 py-0.2 rounded font-bold ${
-              subTab === 'rapor_tahfidz'
-                ? 'bg-white/20 text-white'
-                : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-            }`}>
-              Baru
-            </span>
           </button>
 
           <button
@@ -780,19 +1213,31 @@ export const RaporView: React.FC<RaporViewProps> = ({
         </div>
       )}
 
-      {/* Student Role Tab Selector between Academic & Tahfidz */}
+      {/* Student Role Tab Selector between Academic, Bilingual & Tahfidz */}
       {currentRole === 'siswa' && (
         <div className="flex items-center gap-2 p-1.5 bg-slate-100 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
           <button
             onClick={() => setSubTab('cetak_rapor')}
             className={`px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
-              subTab !== 'rapor_tahfidz'
+              subTab !== 'rapor_tahfidz' && subTab !== 'rapor_bilingual'
                 ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm font-bold'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Rapor Akademik (Kurikulum Merdeka)</span>
+          </button>
+
+          <button
+            onClick={() => setSubTab('rapor_bilingual')}
+            className={`px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
+              subTab === 'rapor_bilingual'
+                ? 'bg-sky-600 text-white shadow-sm font-bold'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>Rapor Bilingual (ID / EN)</span>
           </button>
 
           <button
@@ -810,7 +1255,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
       )}
 
       {/* SUBTAB 1: DAFTAR & CETAK RAPOR SISWA */}
-      {(subTab === 'cetak_rapor' || (currentRole === 'siswa' && subTab !== 'rapor_tahfidz')) && (
+      {(subTab === 'cetak_rapor' || (currentRole === 'siswa' && subTab !== 'rapor_tahfidz' && subTab !== 'rapor_bilingual')) && (
         <div className="space-y-4">
           
           {/* Controls: Search & Filter */}
@@ -929,17 +1374,29 @@ export const RaporView: React.FC<RaporViewProps> = ({
                           <td className="py-3.5 px-4 text-right">
                             <div className="flex items-center justify-end gap-1.5">
                               <button
-                                onClick={() => setActivePrintRapor(rapor)}
-                                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors shadow-sm cursor-pointer"
-                                title="Lihat dan Cetak Lembar Rapor Resmi"
+                                onClick={() => openPrintRapor(rapor, 'id')}
+                                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+                                title="Lihat dan Cetak Lembar Rapor Resmi (Bahasa Indonesia)"
                               >
                                 <Printer className="w-3.5 h-3.5" />
                                 <span>Cetak Rapor</span>
                               </button>
 
+                              <button
+                                onClick={() => openPrintRapor(rapor, 'bilingual', 'nilai')}
+                                className="px-2.5 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                                title="Preview & Cetak Rapor Bilingual (Indonesia / English)"
+                              >
+                                <Globe className="w-3.5 h-3.5" />
+                                <span>Bilingual</span>
+                              </button>
+
                               {currentRole !== 'siswa' && (
                                 <button
-                                  onClick={() => setEditingRapor(rapor)}
+                                  onClick={() => {
+                                    setShowBilingualEditFields(false);
+                                    setEditingRapor(rapor);
+                                  }}
                                   className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg transition-colors cursor-pointer border border-slate-200 dark:border-slate-700"
                                   title="Edit Nilai & Catatan Rapor"
                                 >
@@ -959,163 +1416,232 @@ export const RaporView: React.FC<RaporViewProps> = ({
         </div>
       )}
 
-      {/* SUBTAB 2: INPUT NILAI MASSAL PER MATA PELAJARAN */}
-      {subTab === 'input_nilai' && currentRole !== 'siswa' && (
+      {/* SUBTAB 1B: RAPOR BILINGUAL (INDONESIA & ENGLISH) */}
+      {subTab === 'rapor_bilingual' && (
         <div className="space-y-4">
-          <div className="p-4 bg-white dark:bg-slate-900/40 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 flex-wrap">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Pilih Kelas / Rombel:</label>
-                <select
-                  value={inputMassalKelas}
-                  onChange={e => {
-                    setInputMassalKelas(e.target.value);
-                  }}
-                  className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
-                >
-                  {availableKelasList.map(k => (
-                    <option key={k} value={k}>{k}</option>
-                  ))}
-                </select>
+          {/* Header Banner Rapor Bilingual */}
+          <div className="p-5 bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-xs text-sky-600 dark:text-sky-400 font-semibold">
+                <Globe className="w-4 h-4" />
+                <span>Dual-Language Academic Report</span>
+                <span aria-hidden="true">·</span>
+                <span>Kurikulum Merdeka</span>
               </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Mata Pelajaran:</label>
-                <select
-                  value={inputMassalMapel}
-                  onChange={e => {
-                    setInputMassalMapel(e.target.value);
-                  }}
-                  className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
-                >
-                  {mapelList.map(m => (
-                    <option key={m.id} value={m.namaMapel}>{m.namaMapel}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="self-end">
-                <button
-                  type="button"
-                  onClick={handleInitMassalValues}
-                  className="px-3.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg transition-colors cursor-pointer"
-                >
-                  Muat Data Kelas
-                </button>
-              </div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Rapor Sekolah Bilingual (Indonesia & English)
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-2xl">
+                Cetak dokumen rapor resmi dua bahasa (Indonesia & Inggris) atau mode Bahasa Inggris penuh lengkap dengan transkrip mata pelajaran, capaian kompetensi, ekstrakurikuler, presensi, dan catatan wali kelas.
+              </p>
             </div>
 
-            <div className="self-end">
-              <button
-                type="button"
-                onClick={handleSaveMassalNilai}
-                className="px-4 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>Simpan Nilai Semua Siswa</span>
-              </button>
+            {/* Segmented Mode Selector for Bilingual Workspace */}
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 self-start lg:self-center">
+              {[
+                { id: 'bilingual' as RaporLanguageMode, label: 'Bilingual (ID / EN)' },
+                { id: 'en' as RaporLanguageMode, label: 'English Only' },
+                { id: 'id' as RaporLanguageMode, label: 'Bahasa Indonesia' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setBilingualPreviewMode(m.id)}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    bilingualPreviewMode === m.id
+                      ? 'bg-white dark:bg-slate-900 text-sky-700 dark:text-sky-300 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Table Input Massal */}
+          {/* Search & Class Filter for Non-Student */}
+          {currentRole !== 'siswa' && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 bg-white dark:bg-slate-900/40 rounded-xl border border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-64">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Cari nama atau NISN siswa..."
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Filter className="w-4 h-4 text-slate-400" />
+                  <select
+                    value={selectedKelas}
+                    onChange={e => setSelectedKelas(e.target.value)}
+                    className="text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-medium focus:outline-none focus:border-sky-500 cursor-pointer"
+                  >
+                    <option value="Semua">Semua Kelas ({siswaList.length} Siswa)</option>
+                    {availableKelasList.map(k => (
+                      <option key={k} value={k}>
+                        {k} ({siswaList.filter(s => s.kelas === k).length} Siswa)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="text-xs text-slate-500 dark:text-slate-400 self-end sm:self-center">
+                Mode cetak: <span className="font-bold text-slate-900 dark:text-white">
+                  {bilingualPreviewMode === 'bilingual' ? 'Bilingual (ID / EN)' : bilingualPreviewMode === 'en' ? 'English Only' : 'Bahasa Indonesia'}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Bilingual Report List */}
           <div className="bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px]">
-                    <th className="py-3 px-4 w-12 text-center">No</th>
-                    <th className="py-3 px-4 w-64">Nama Siswa</th>
-                    <th className="py-3 px-4 w-28 text-center">Formatif (40%)</th>
-                    <th className="py-3 px-4 w-28 text-center">Sumatif (60%)</th>
-                    <th className="py-3 px-4 w-28 text-center">Nilai Akhir</th>
-                    <th className="py-3 px-4">Deskripsi Capaian Kompetensi (Kurikulum Merdeka)</th>
+                  <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[11px]">
+                    <th className="py-3 px-4">No</th>
+                    <th className="py-3 px-4">Identitas Siswa / Student</th>
+                    <th className="py-3 px-4">Kelas / Class</th>
+                    <th className="py-3 px-4 text-center">Rata-Rata / Avg</th>
+                    <th className="py-3 px-4 text-center">Predikat / Grade</th>
+                    <th className="py-3 px-4 text-center">Keputusan / Status</th>
+                    <th className="py-3 px-4 text-right">Aksi / Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {siswaInMassalKelas.length === 0 ? (
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                  {filteredRaporList.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-slate-400">
-                        Tidak ada siswa yang terdaftar di kelas {inputMassalKelas}.
+                      <td colSpan={7} className="py-12 text-center text-slate-400">
+                        Tidak ada data rapor siswa yang cocok.
                       </td>
                     </tr>
                   ) : (
-                    siswaInMassalKelas.map((s, idx) => {
-                      const current = massalNilaiState[s.id] || { formatif: 85, sumatif: 87, akhir: 86, capaian: `Menunjukkan penguasaan sangat baik dalam capaian pembelajaran ${inputMassalMapel}.` };
+                    filteredRaporList.map((rapor, idx) => {
+                      const totalNilai = rapor.nilaiMapel.reduce((sum, m) => sum + (m.nilaiAkhir || 0), 0);
+                      const avgNum = rapor.nilaiMapel.length > 0 ? Number((totalNilai / rapor.nilaiMapel.length).toFixed(1)) : 0;
+                      const predObj = getOverallPredicateFromAvg(avgNum);
+                      const promoObj = translatePromotionStatus(rapor.statusKenaikan);
+
                       return (
-                        <tr key={s.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
-                          <td className="py-3 px-4 text-center font-mono text-slate-400">{idx + 1}</td>
-                          <td className="py-3 px-4">
-                            <span className="font-bold text-slate-900 dark:text-white block">{s.nama}</span>
-                            <span className="text-[11px] text-slate-400 font-mono">NISN: {s.nisn}</span>
+                        <tr key={rapor.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                          <td className="py-3.5 px-4 font-mono tabular-nums text-slate-400">{idx + 1}</td>
+                          <td className="py-3.5 px-4">
+                            <div className="font-bold text-slate-900 dark:text-white leading-tight">
+                              {rapor.siswaNama}
+                            </div>
+                            <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
+                              NISN: {rapor.nisn} · NIS: {rapor.nis}
+                            </div>
                           </td>
-                          <td className="py-3 px-4 text-center">
-                            <input
-                              type="number"
-                              min="0"
-                              max="100"
-                              value={current.formatif}
-                              onChange={e => {
-                                const val = Number(e.target.value);
-                                const newAkhir = Math.round((val * 0.4) + (current.sumatif * 0.6));
-                                setMassalNilaiState(prev => ({
-                                  ...prev,
-                                  [s.id]: {
-                                    ...current,
-                                    formatif: val,
-                                    akhir: newAkhir
-                                  }
-                                }));
-                              }}
-                              className="w-20 text-center py-1.5 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
-                            />
+                          <td className="py-3.5 px-4">
+                            <div className="font-semibold text-slate-800 dark:text-slate-200">{rapor.kelas}</div>
+                            <div className="text-[10px] text-slate-400">
+                              {translateSemester(rapor.semester).id} / {translateSemester(rapor.semester).en}
+                            </div>
                           </td>
-                          <td className="py-3 px-4 text-center">
-                            <input
-                              type="number"
-                              min="0"
-                              max="100"
-                              value={current.sumatif}
-                              onChange={e => {
-                                const val = Number(e.target.value);
-                                const newAkhir = Math.round((current.formatif * 0.4) + (val * 0.6));
-                                setMassalNilaiState(prev => ({
-                                  ...prev,
-                                  [s.id]: {
-                                    ...current,
-                                    sumatif: val,
-                                    akhir: newAkhir
-                                  }
-                                }));
-                              }}
-                              className="w-20 text-center py-1.5 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
-                            />
-                          </td>
-                          <td className="py-3 px-4 text-center">
-                            <span className={`font-mono font-extrabold text-sm px-2.5 py-1 rounded inline-block ${
-                              current.akhir >= 85 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' :
-                              current.akhir >= 75 ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300' :
-                              'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
-                            }`}>
-                              {current.akhir}
+                          <td className="py-3.5 px-4 text-center">
+                            <span className="font-mono tabular-nums font-bold text-sm text-slate-900 dark:text-white">
+                              {avgNum.toFixed(1)}
                             </span>
+                            <div className="text-[10px] text-slate-400">{rapor.nilaiMapel.length} Subjects</div>
                           </td>
-                          <td className="py-3 px-4">
-                            <input
-                              type="text"
-                              value={current.capaian}
-                              onChange={e => {
-                                const val = e.target.value;
-                                setMassalNilaiState(prev => ({
-                                  ...prev,
-                                  [s.id]: {
-                                    ...current,
-                                    capaian: val
+                          <td className="py-3.5 px-4 text-center">
+                            <div className="font-bold text-slate-900 dark:text-white">
+                              {predObj.grade} · {predObj.id}
+                            </div>
+                            <div className="text-[10px] italic text-slate-500 dark:text-slate-400">
+                              {predObj.en}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            {currentRole !== 'siswa' ? (
+                              <div className="inline-flex flex-col items-center gap-1">
+                                <select
+                                  aria-label={`Keputusan status ${rapor.siswaNama}`}
+                                  value={rapor.statusKenaikan || 'Naik ke Kelas Berikutnya'}
+                                  onChange={e =>
+                                    handleUpdateStatusKenaikan(
+                                      rapor,
+                                      e.target.value as NonNullable<RaporSiswa['statusKenaikan']>
+                                    )
                                   }
-                                }));
-                              }}
-                              className="w-full py-1.5 px-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500"
-                              placeholder="Tuliskan capaian kompetensi..."
-                            />
+                                  className={`text-xs font-semibold rounded-lg px-2.5 py-1 border cursor-pointer focus:outline-none focus:ring-1 focus:ring-sky-500 ${
+                                    rapor.statusKenaikan === 'Tinggal di Kelas'
+                                      ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
+                                      : rapor.statusKenaikan === '-'
+                                      ? 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                                      : rapor.statusKenaikan === 'Sedang Berjalan'
+                                      ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                                      : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                                  }`}
+                                >
+                                  <option value="Naik ke Kelas Berikutnya">Naik (Naik ke Kelas Berikutnya)</option>
+                                  <option value="Tinggal di Kelas">Tidak Naik (Tinggal di Kelas)</option>
+                                  <option value="-">-</option>
+                                  <option value="Lulus">Lulus</option>
+                                  <option value="Sedang Berjalan">Sedang Berjalan</option>
+                                </select>
+                                <div className="text-[10px] italic text-slate-500 dark:text-slate-400">
+                                  {promoObj.en}
+                                </div>
+                              </div>
+                            ) : (
+                              <>
+                                <div
+                                  className={`font-semibold ${
+                                    rapor.statusKenaikan === 'Tinggal di Kelas'
+                                      ? 'text-rose-600 dark:text-rose-400'
+                                      : rapor.statusKenaikan === '-'
+                                      ? 'text-slate-500 dark:text-slate-400'
+                                      : 'text-emerald-700 dark:text-emerald-400'
+                                  }`}
+                                >
+                                  {promoObj.id}
+                                </div>
+                                <div className="text-[10px] italic text-slate-500 dark:text-slate-400">
+                                  {promoObj.en}
+                                </div>
+                              </>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => openPrintRapor(rapor, bilingualPreviewMode, 'semua')}
+                                className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+                                title="Preview & Cetak Buku Rapor Bilingual Lengkap"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                                <span>Preview & Cetak</span>
+                              </button>
+
+                              <button
+                                onClick={() => openPrintRapor(rapor, bilingualPreviewMode, 'nilai')}
+                                className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                                title="Langsung ke Lembar Nilai Akademik Bilingual"
+                              >
+                                Lembar Nilai
+                              </button>
+
+                              {currentRole !== 'siswa' && (
+                                <button
+                                  onClick={() => {
+                                    setShowBilingualEditFields(true);
+                                    setEditingRapor(rapor);
+                                  }}
+                                  className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg transition-colors cursor-pointer border border-slate-200 dark:border-slate-700"
+                                  title="Edit Terjemahan Inggris & Nilai"
+                                >
+                                  <Languages className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1125,6 +1651,1071 @@ export const RaporView: React.FC<RaporViewProps> = ({
               </table>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* SUBTAB: TUJUAN PEMBELAJARAN (FASE, TINGKAT KELAS, SEMESTER, TUJUAN PEMBELAJARAN) */}
+      {subTab === 'tujuan_pembelajaran' && currentRole !== 'siswa' && (
+        <div className="space-y-4">
+          {/* Header Banner */}
+          <div className="p-5 bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-xs text-indigo-600 dark:text-indigo-400 font-semibold">
+                <Target className="w-4 h-4" />
+                <span>Kurikulum Merdeka</span>
+                <span aria-hidden="true">·</span>
+                <span>Fase, Tingkat Kelas & Semester</span>
+              </div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Bank Tujuan Pembelajaran (TP) Rapor Sekolah
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-2xl">
+                Kelola daftar Tujuan Pembelajaran berdasarkan Fase, Tingkat Kelas, dan Semester sebagai referensi resmi deskripsi Capaian Kompetensi pada rapor siswa.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 self-start lg:self-center">
+              <button
+                type="button"
+                onClick={handleOpenNewTpForm}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Tujuan Pembelajaran</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Form Tambah / Edit Tujuan Pembelajaran */}
+          {isTpFormOpen && (
+            <div className="p-5 bg-white dark:bg-slate-900/70 rounded-xl border border-indigo-200 dark:border-indigo-800/70 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {editingTpId ? 'Edit Tujuan Pembelajaran' : 'Tambah Tujuan Pembelajaran Baru'}
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsTpFormOpen(false);
+                    setEditingTpId(null);
+                  }}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+                <div className="lg:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Mata Pelajaran
+                  </label>
+                  <select
+                    value={tpFormDraft.mataPelajaran}
+                    onChange={e => setTpFormDraft({ ...tpFormDraft, mataPelajaran: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-semibold cursor-pointer"
+                  >
+                    {effectiveMapelList.map(m => (
+                      <option key={m.id} value={m.namaMapel}>
+                        {m.namaMapel}
+                      </option>
+                    ))}
+                    {!effectiveMapelList.some(m => m.namaMapel === tpFormDraft.mataPelajaran) && (
+                      <option value={tpFormDraft.mataPelajaran}>{tpFormDraft.mataPelajaran}</option>
+                    )}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Tingkat Kelas
+                  </label>
+                  <select
+                    value={tpFormDraft.tingkatKelas}
+                    onChange={e => {
+                      const nextTingkat = e.target.value;
+                      setTpFormDraft({
+                        ...tpFormDraft,
+                        tingkatKelas: nextTingkat,
+                        fase: inferFaseFromTingkat(nextTingkat),
+                      });
+                    }}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-semibold cursor-pointer"
+                  >
+                    {availableTingkatList.map(t => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Fase
+                  </label>
+                  <select
+                    value={tpFormDraft.fase}
+                    onChange={e => setTpFormDraft({ ...tpFormDraft, fase: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-semibold cursor-pointer"
+                  >
+                    <option value="Fase A">Fase A (Kelas 1–2)</option>
+                    <option value="Fase B">Fase B (Kelas 3–4)</option>
+                    <option value="Fase C">Fase C (Kelas 5–6)</option>
+                    <option value="Fase D">Fase D (Kelas 7–9)</option>
+                    <option value="Fase E">Fase E (Kelas 10)</option>
+                    <option value="Fase F">Fase F (Kelas 11–12)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Semester
+                  </label>
+                  <select
+                    value={tpFormDraft.semester}
+                    onChange={e =>
+                      setTpFormDraft({
+                        ...tpFormDraft,
+                        semester: e.target.value as 'Ganjil' | 'Genap',
+                      })
+                    }
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-semibold cursor-pointer"
+                  >
+                    <option value="Ganjil">Ganjil (1)</option>
+                    <option value="Genap">Genap (2)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Kode TP (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={tpFormDraft.kodeTp}
+                    onChange={e => setTpFormDraft({ ...tpFormDraft, kodeTp: e.target.value })}
+                    placeholder="Contoh: TP-MTK-7.1"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-mono"
+                  />
+                </div>
+
+                <div className="lg:col-span-3">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Deskripsi Tujuan Pembelajaran (Indonesia)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={tpFormDraft.tujuanPembelajaran}
+                    onChange={e =>
+                      setTpFormDraft({ ...tpFormDraft, tujuanPembelajaran: e.target.value })
+                    }
+                    placeholder="Tuliskan tujuan pembelajaran yang akan dicapai peserta didik..."
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="text-xs">
+                <label className="block text-[11px] font-bold text-sky-700 dark:text-sky-300 mb-1">
+                  Learning Objective / English Translation (Opsional untuk Rapor Bilingual)
+                </label>
+                <textarea
+                  rows={2}
+                  value={tpFormDraft.tujuanPembelajaranEn}
+                  onChange={e =>
+                    setTpFormDraft({ ...tpFormDraft, tujuanPembelajaranEn: e.target.value })
+                  }
+                  placeholder="Optional English version for Bilingual Report Card..."
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsTpFormOpen(false);
+                    setEditingTpId(null);
+                  }}
+                  className="px-4 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveTp}
+                  className="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{editingTpId ? 'Simpan Perubahan' : 'Simpan Tujuan Pembelajaran'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Filter Bar */}
+          <div className="p-4 bg-white dark:bg-slate-900/40 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-wrap items-end gap-3 flex-1">
+              <div className="w-full sm:w-56">
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Cari Tujuan Pembelajaran
+                </label>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Cari deskripsi atau kode TP..."
+                    value={tpSearchQuery}
+                    onChange={e => setTpSearchQuery(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Mata Pelajaran
+                </label>
+                <select
+                  value={tpFilterMapel}
+                  onChange={e => setTpFilterMapel(e.target.value)}
+                  className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-medium cursor-pointer"
+                >
+                  <option value="Semua">Semua Mata Pelajaran</option>
+                  {effectiveMapelList.map(m => (
+                    <option key={m.id} value={m.namaMapel}>
+                      {m.namaMapel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Fase
+                </label>
+                <select
+                  value={tpFilterFase}
+                  onChange={e => setTpFilterFase(e.target.value)}
+                  className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-medium cursor-pointer"
+                >
+                  <option value="Semua">Semua Fase</option>
+                  <option value="Fase A">Fase A</option>
+                  <option value="Fase B">Fase B</option>
+                  <option value="Fase C">Fase C</option>
+                  <option value="Fase D">Fase D</option>
+                  <option value="Fase E">Fase E</option>
+                  <option value="Fase F">Fase F</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Tingkat Kelas
+                </label>
+                <select
+                  value={tpFilterTingkat}
+                  onChange={e => setTpFilterTingkat(e.target.value)}
+                  className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-medium cursor-pointer"
+                >
+                  <option value="Semua">Semua Tingkat</option>
+                  {availableTingkatList.map(t => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Semester
+                </label>
+                <select
+                  value={tpFilterSemester}
+                  onChange={e => setTpFilterSemester(e.target.value)}
+                  className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-medium cursor-pointer"
+                >
+                  <option value="Semua">Semua Semester</option>
+                  <option value="Ganjil">Ganjil (1)</option>
+                  <option value="Genap">Genap (2)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              Menampilkan <span className="font-bold text-slate-900 dark:text-white tabular-nums">{filteredTpList.length}</span> Tujuan Pembelajaran
+            </div>
+          </div>
+
+          {/* Table Tujuan Pembelajaran */}
+          <div className="bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[11px]">
+                    <th className="py-3 px-4 w-12 text-center">No</th>
+                    <th className="py-3 px-4 w-52">Mata Pelajaran</th>
+                    <th className="py-3 px-4 w-24 text-center">Fase</th>
+                    <th className="py-3 px-4 w-28 text-center">Tingkat Kelas</th>
+                    <th className="py-3 px-4 w-24 text-center">Semester</th>
+                    <th className="py-3 px-4">Tujuan Pembelajaran</th>
+                    <th className="py-3 px-4 w-48 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                  {filteredTpList.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-slate-400">
+                        Belum ada Tujuan Pembelajaran yang sesuai filter. Klik Tambah Tujuan Pembelajaran untuk membuat baru.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredTpList.map((tp, idx) => (
+                      <tr key={tp.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                        <td className="py-3.5 px-4 text-center font-mono tabular-nums text-slate-400">
+                          {idx + 1}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-slate-900 dark:text-white leading-snug">
+                            {tp.mataPelajaran}
+                          </div>
+                          {tp.kodeTp && (
+                            <div className="text-[11px] font-mono text-slate-400 mt-0.5">
+                              {tp.kodeTp}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-center font-semibold text-indigo-700 dark:text-indigo-300">
+                          {tp.fase}
+                        </td>
+                        <td className="py-3.5 px-4 text-center font-semibold text-slate-800 dark:text-slate-200">
+                          {tp.tingkatKelas}
+                        </td>
+                        <td className="py-3.5 px-4 text-center font-medium text-slate-700 dark:text-slate-300">
+                          {tp.semester}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="text-slate-900 dark:text-slate-100 leading-relaxed">
+                            {tp.tujuanPembelajaran}
+                          </div>
+                          {tp.tujuanPembelajaranEn && (
+                            <div className="text-[11px] italic text-slate-500 dark:text-slate-400 mt-1">
+                              {tp.tujuanPembelajaranEn}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleApplyTpToRapor(tp)}
+                              className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                              title="Terapkan ke Capaian Kompetensi Rapor Siswa"
+                            >
+                              Terapkan ke Rapor
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleEditTp(tp)}
+                              className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer"
+                              title="Edit Tujuan Pembelajaran"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTp(tp.id)}
+                              className="p-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-500 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer"
+                              title="Hapus Tujuan Pembelajaran"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUBTAB 2: INPUT NILAI MASSAL & MANUAL */}
+      {subTab === 'input_nilai' && currentRole !== 'siswa' && (
+        <div className="space-y-4">
+          {/* Mode Switcher: Per Mapel (Massal) vs Manual Per Siswa */}
+          <div className="p-4 bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Input Nilai Rapor (Massal & Manual)
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Masukkan nilai Formatif, Sumatif, Nilai Akhir secara manual per mata pelajaran kelas atau lengkapi seluruh nilai untuk satu siswa.
+              </p>
+            </div>
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 self-start sm:self-center">
+              <button
+                type="button"
+                onClick={() => setInputNilaiMode('massal')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  inputNilaiMode === 'massal'
+                    ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Per Mapel (Massal Kelas)
+              </button>
+              <button
+                type="button"
+                onClick={() => setInputNilaiMode('manual_siswa')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  inputNilaiMode === 'manual_siswa'
+                    ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Input Manual Per Siswa
+              </button>
+            </div>
+          </div>
+
+          {/* MODE 1: INPUT MASSAL PER MAPEL */}
+          {inputNilaiMode === 'massal' && (
+            <>
+              <div className="p-4 bg-white dark:bg-slate-900/40 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-end justify-between gap-3">
+                <div className="flex items-end gap-3 flex-wrap">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Pilih Kelas / Rombel:</label>
+                    <select
+                      value={inputMassalKelas}
+                      onChange={e => setInputMassalKelas(e.target.value)}
+                      className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                    >
+                      <option value="Semua">Semua Kelas ({siswaList.length} Siswa)</option>
+                      {availableKelasList.map(k => (
+                        <option key={k} value={k}>
+                          {k} ({siswaList.filter(s => isSiswaInKelas(s, k)).length} Siswa)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Mata Pelajaran:</label>
+                    <select
+                      value={inputMassalMapel}
+                      onChange={e => setInputMassalMapel(e.target.value)}
+                      className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                    >
+                      {effectiveMapelList.map(m => (
+                        <option key={m.id} value={m.namaMapel}>{m.namaMapel}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleInitMassalValues();
+                        showToast(`Data siswa kelas ${inputMassalKelas} dimuat ulang.`);
+                      }}
+                      className="px-3.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg transition-colors cursor-pointer"
+                    >
+                      Muat Data Kelas
+                    </button>
+                  </div>
+
+                  {/* Quick Bulk Set Score */}
+                  <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200 dark:border-slate-700">
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={bulkQuickScore}
+                      onChange={e => setBulkQuickScore(e.target.value)}
+                      className="w-16 text-center py-2 px-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono font-bold text-slate-900 dark:text-white"
+                      title="Nilai cepat untuk diterapkan ke semua siswa di tabel"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const score = Math.max(0, Math.min(100, Number(bulkQuickScore) || 0));
+                        const next: typeof massalNilaiState = {};
+                        siswaInMassalKelas.forEach(s => {
+                          const cur = massalNilaiState[s.id];
+                          next[s.id] = {
+                            formatif: score,
+                            sumatif: score,
+                            akhir: score,
+                            capaian: cur?.capaian || `Menunjukkan penguasaan ${score >= 88 ? 'sangat baik' : score >= 78 ? 'baik' : 'cukup'} dalam capaian pembelajaran ${inputMassalMapel}.`
+                          };
+                        });
+                        setMassalNilaiState(next);
+                        showToast(`Nilai ${score} diterapkan ke ${siswaInMassalKelas.length} siswa.`);
+                      }}
+                      className="px-3 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Terapkan ke Semua
+                    </button>
+                  </div>
+
+                  {/* Quick Apply Tujuan Pembelajaran */}
+                  {tpList.some(tp => tp.mataPelajaran.trim().toLowerCase() === inputMassalMapel.trim().toLowerCase()) && (
+                    <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200 dark:border-slate-700">
+                      <select
+                        value={selectedMassalTpId}
+                        onChange={e => setSelectedMassalTpId(e.target.value)}
+                        className="max-w-[210px] py-2 px-2.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white cursor-pointer"
+                      >
+                        <option value="">Pilih Tujuan Pembelajaran...</option>
+                        {tpList
+                          .filter(tp => tp.mataPelajaran.trim().toLowerCase() === inputMassalMapel.trim().toLowerCase())
+                          .map(tp => (
+                            <option key={tp.id} value={tp.id}>
+                              {tp.tingkatKelas} ({tp.semester}) · {tp.tujuanPembelajaran.slice(0, 42)}...
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const matchedTp = tpList.find(t => t.id === selectedMassalTpId);
+                          if (!matchedTp) {
+                            showToast('Pilih Tujuan Pembelajaran terlebih dahulu.');
+                            return;
+                          }
+                          const next: typeof massalNilaiState = {};
+                          siswaInMassalKelas.forEach(s => {
+                            const cur = massalNilaiState[s.id] || {
+                              formatif: 85,
+                              sumatif: 87,
+                              akhir: 86,
+                              capaian: '',
+                            };
+                            next[s.id] = {
+                              ...cur,
+                              capaian: matchedTp.tujuanPembelajaran,
+                            };
+                          });
+                          setMassalNilaiState(next);
+                          showToast(`Tujuan Pembelajaran diterapkan ke capaian kompetensi ${siswaInMassalKelas.length} siswa.`);
+                        }}
+                        className="px-3 py-2 text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Terapkan TP
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={handleSaveMassalNilai}
+                    className="px-4 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Simpan Nilai Semua Siswa</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Table Input Massal */}
+              <div className="bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px]">
+                        <th className="py-3 px-4 w-12 text-center">No</th>
+                        <th className="py-3 px-4 w-60">Nama Siswa</th>
+                        <th className="py-3 px-4 w-28 text-center">Formatif (40%)</th>
+                        <th className="py-3 px-4 w-28 text-center">Sumatif (60%)</th>
+                        <th className="py-3 px-4 w-32 text-center">Nilai Akhir (Manual)</th>
+                        <th className="py-3 px-4 w-20 text-center">Predikat</th>
+                        <th className="py-3 px-4">Deskripsi Capaian Kompetensi (Kurikulum Merdeka)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {siswaInMassalKelas.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-10 text-center space-y-2">
+                            <div className="text-slate-400">
+                              Tidak ada siswa yang terdaftar di kelas <span className="font-semibold text-slate-200">{inputMassalKelas}</span>.
+                            </div>
+                            <div className="flex items-center justify-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => setInputMassalKelas('Semua')}
+                                className="px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg cursor-pointer"
+                              >
+                                Tampilkan Semua Siswa ({siswaList.length})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setInputNilaiMode('manual_siswa')}
+                                className="px-3 py-1.5 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg cursor-pointer"
+                              >
+                                Buka Input Manual Per Siswa
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ) : (
+                        siswaInMassalKelas.map((s, idx) => {
+                          const current = massalNilaiState[s.id] || {
+                            formatif: 85,
+                            sumatif: 87,
+                            akhir: 86,
+                            capaian: `Menunjukkan penguasaan sangat baik dalam capaian pembelajaran ${inputMassalMapel}.`
+                          };
+                          const pred = current.akhir >= 88 ? 'A' : current.akhir >= 78 ? 'B' : current.akhir >= 68 ? 'C' : 'D';
+                          return (
+                            <tr key={s.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
+                              <td className="py-3 px-4 text-center font-mono tabular-nums text-slate-400">{idx + 1}</td>
+                              <td className="py-3 px-4">
+                                <span className="font-bold text-slate-900 dark:text-white block">{s.nama}</span>
+                                <span className="text-[11px] text-slate-400 font-mono">NISN: {s.nisn} · {s.kelas}</span>
+                              </td>
+                              <td className="py-3 px-4 text-center">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  value={current.formatif}
+                                  onChange={e => {
+                                    const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                                    const newAkhir = Math.round((val * 0.4) + (current.sumatif * 0.6));
+                                    setMassalNilaiState(prev => ({
+                                      ...prev,
+                                      [s.id]: {
+                                        ...current,
+                                        formatif: val,
+                                        akhir: newAkhir
+                                      }
+                                    }));
+                                  }}
+                                  className="w-20 text-center py-1.5 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono tabular-nums font-bold text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
+                                />
+                              </td>
+                              <td className="py-3 px-4 text-center">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  value={current.sumatif}
+                                  onChange={e => {
+                                    const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                                    const newAkhir = Math.round((current.formatif * 0.4) + (val * 0.6));
+                                    setMassalNilaiState(prev => ({
+                                      ...prev,
+                                      [s.id]: {
+                                        ...current,
+                                        sumatif: val,
+                                        akhir: newAkhir
+                                      }
+                                    }));
+                                  }}
+                                  className="w-20 text-center py-1.5 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono tabular-nums font-bold text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
+                                />
+                              </td>
+                              <td className="py-3 px-4 text-center">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  value={current.akhir}
+                                  onChange={e => {
+                                    const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                                    setMassalNilaiState(prev => ({
+                                      ...prev,
+                                      [s.id]: {
+                                        ...current,
+                                        akhir: val
+                                      }
+                                    }));
+                                  }}
+                                  className={`w-20 text-center py-1.5 px-2 border rounded-lg font-mono tabular-nums font-extrabold focus:outline-none focus:border-blue-500 ${
+                                    current.akhir >= 88
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                                      : current.akhir >= 78
+                                      ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800'
+                                      : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                                  }`}
+                                  title="Dapat diubah manual secara langsung"
+                                />
+                              </td>
+                              <td className="py-3 px-4 text-center font-bold text-slate-900 dark:text-white">
+                                {pred}
+                              </td>
+                              <td className="py-3 px-4">
+                                <input
+                                  type="text"
+                                  value={current.capaian}
+                                  onChange={e => {
+                                    const val = e.target.value;
+                                    setMassalNilaiState(prev => ({
+                                      ...prev,
+                                      [s.id]: {
+                                        ...current,
+                                        capaian: val
+                                      }
+                                    }));
+                                  }}
+                                  className="w-full py-1.5 px-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500"
+                                  placeholder="Tuliskan capaian kompetensi..."
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* MODE 2: INPUT NILAI MANUAL PER SISWA (LENGKAP SEMUA MAPEL & KOMPONEN RAPOR) */}
+          {inputNilaiMode === 'manual_siswa' && (
+            <div className="space-y-4">
+              {/* Student Picker & Action Header */}
+              <div className="p-4 bg-white dark:bg-slate-900/40 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-end justify-between gap-3">
+                <div className="flex items-end gap-3 flex-wrap">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Filter Kelas:</label>
+                    <select
+                      value={inputMassalKelas}
+                      onChange={e => {
+                        const nextKelas = e.target.value;
+                        setInputMassalKelas(nextKelas);
+                        const firstInClass = siswaList.find(s => isSiswaInKelas(s, nextKelas));
+                        if (firstInClass) setManualSiswaId(firstInClass.id);
+                      }}
+                      className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                    >
+                      <option value="Semua">Semua Kelas ({siswaList.length} Siswa)</option>
+                      {availableKelasList.map(k => (
+                        <option key={k} value={k}>{k}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="min-w-[260px]">
+                    <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Pilih Siswa:</label>
+                    <select
+                      value={manualSiswaId}
+                      onChange={e => setManualSiswaId(e.target.value)}
+                      className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                    >
+                      {(inputMassalKelas === 'Semua' ? siswaList : siswaInMassalKelas.length > 0 ? siswaInMassalKelas : siswaList).map(s => (
+                        <option key={s.id} value={s.id}>
+                          {s.nama} ({s.kelas} · NISN {s.nisn})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {manualRaporDraft && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => openPrintRapor(manualRaporDraft, 'bilingual', 'nilai')}
+                      className="px-3.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Preview Rapor</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveManualSiswaDraft}
+                      className="px-4 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Simpan Nilai Manual Siswa</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {manualRaporDraft ? (
+                <div className="space-y-4">
+                  {/* Nilai Semua Mata Pelajaran (Editable + Tambah/Hapus Baris) */}
+                  <div className="bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+                    <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-800/40">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">
+                        Daftar Nilai Mata Pelajaran — {manualRaporDraft.siswaNama} ({manualRaporDraft.nilaiMapel.length} Mapel)
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={newManualMapelName}
+                          onChange={e => setNewManualMapelName(e.target.value)}
+                          placeholder="Nama mapel baru..."
+                          className="text-xs px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white w-48"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const name = newManualMapelName.trim() || 'Mata Pelajaran Tambahan';
+                            const newItem: NilaiMapelRapor = {
+                              mapelId: `m-manual-${Date.now()}`,
+                              namaMapel: name,
+                              kelompok: 'Kelompok A (Umum / Wajib)',
+                              kkm: 75,
+                              nilaiFormatif: 85,
+                              nilaiSumatif: 85,
+                              nilaiAkhir: 85,
+                              capaianKompetensi: `Menunjukkan pemahaman baik dalam capaian pembelajaran ${name}.`,
+                              predikat: 'B'
+                            };
+                            setManualRaporDraft({
+                              ...manualRaporDraft,
+                              nilaiMapel: [...manualRaporDraft.nilaiMapel, newItem]
+                            });
+                            setNewManualMapelName('');
+                          }}
+                          className="px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Tambah Mapel</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px]">
+                            <th className="py-2.5 px-3 w-10 text-center">No</th>
+                            <th className="py-2.5 px-3 w-52">Mata Pelajaran</th>
+                            <th className="py-2.5 px-2 w-24 text-center">Formatif</th>
+                            <th className="py-2.5 px-2 w-24 text-center">Sumatif</th>
+                            <th className="py-2.5 px-2 w-24 text-center">Nilai Akhir</th>
+                            <th className="py-2.5 px-2 w-20 text-center">Predikat</th>
+                            <th className="py-2.5 px-3">Capaian Kompetensi</th>
+                            <th className="py-2.5 px-2 w-12 text-center">Hapus</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {manualRaporDraft.nilaiMapel.map((m, idx) => (
+                            <tr key={m.mapelId} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                              <td className="py-2.5 px-3 text-center font-mono tabular-nums text-slate-400">{idx + 1}</td>
+                              <td className="py-2.5 px-3">
+                                <input
+                                  type="text"
+                                  value={m.namaMapel}
+                                  onChange={e => {
+                                    const updated = [...manualRaporDraft.nilaiMapel];
+                                    updated[idx] = { ...m, namaMapel: e.target.value };
+                                    setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
+                                  }}
+                                  className="w-full py-1.5 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-semibold text-slate-900 dark:text-white"
+                                />
+                              </td>
+                              <td className="py-2.5 px-2 text-center">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  value={m.nilaiFormatif}
+                                  onChange={e => {
+                                    const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                                    const akhir = Math.round((val * 0.4) + (m.nilaiSumatif * 0.6));
+                                    const predikat: 'A' | 'B' | 'C' | 'D' = akhir >= 88 ? 'A' : akhir >= 78 ? 'B' : akhir >= 68 ? 'C' : 'D';
+                                    const updated = [...manualRaporDraft.nilaiMapel];
+                                    updated[idx] = { ...m, nilaiFormatif: val, nilaiAkhir: akhir, predikat };
+                                    setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
+                                  }}
+                                  className="w-16 text-center py-1.5 px-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono tabular-nums font-bold text-slate-900 dark:text-white"
+                                />
+                              </td>
+                              <td className="py-2.5 px-2 text-center">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  value={m.nilaiSumatif}
+                                  onChange={e => {
+                                    const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                                    const akhir = Math.round((m.nilaiFormatif * 0.4) + (val * 0.6));
+                                    const predikat: 'A' | 'B' | 'C' | 'D' = akhir >= 88 ? 'A' : akhir >= 78 ? 'B' : akhir >= 68 ? 'C' : 'D';
+                                    const updated = [...manualRaporDraft.nilaiMapel];
+                                    updated[idx] = { ...m, nilaiSumatif: val, nilaiAkhir: akhir, predikat };
+                                    setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
+                                  }}
+                                  className="w-16 text-center py-1.5 px-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono tabular-nums font-bold text-slate-900 dark:text-white"
+                                />
+                              </td>
+                              <td className="py-2.5 px-2 text-center">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  value={m.nilaiAkhir}
+                                  onChange={e => {
+                                    const akhir = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                                    const predikat: 'A' | 'B' | 'C' | 'D' = akhir >= 88 ? 'A' : akhir >= 78 ? 'B' : akhir >= 68 ? 'C' : 'D';
+                                    const updated = [...manualRaporDraft.nilaiMapel];
+                                    updated[idx] = { ...m, nilaiAkhir: akhir, predikat };
+                                    setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
+                                  }}
+                                  className="w-16 text-center py-1.5 px-1.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-lg font-mono tabular-nums font-extrabold text-blue-700 dark:text-blue-300"
+                                />
+                              </td>
+                              <td className="py-2.5 px-2 text-center">
+                                <select
+                                  value={m.predikat}
+                                  onChange={e => {
+                                    const updated = [...manualRaporDraft.nilaiMapel];
+                                    updated[idx] = { ...m, predikat: e.target.value as 'A' | 'B' | 'C' | 'D' };
+                                    setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
+                                  }}
+                                  className="py-1.5 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-bold text-slate-900 dark:text-white"
+                                >
+                                  <option value="A">A</option>
+                                  <option value="B">B</option>
+                                  <option value="C">C</option>
+                                  <option value="D">D</option>
+                                </select>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <input
+                                  type="text"
+                                  value={m.capaianKompetensi}
+                                  onChange={e => {
+                                    const updated = [...manualRaporDraft.nilaiMapel];
+                                    updated[idx] = { ...m, capaianKompetensi: e.target.value };
+                                    setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
+                                  }}
+                                  className="w-full py-1.5 px-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-200"
+                                />
+                              </td>
+                              <td className="py-2.5 px-2 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setManualRaporDraft({
+                                      ...manualRaporDraft,
+                                      nilaiMapel: manualRaporDraft.nilaiMapel.filter((_, i) => i !== idx)
+                                    });
+                                  }}
+                                  className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer"
+                                  title="Hapus Mata Pelajaran"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Presensi, Catatan Wali Kelas & Keputusan */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div className="p-4 bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">
+                        Ketidakhadiran & Status Kenaikan
+                      </div>
+                      <div className="grid grid-cols-3 gap-3 text-xs">
+                        <div>
+                          <label className="block text-[11px] text-slate-500 mb-1">Sakit (Hari)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={manualRaporDraft.presensi.sakit}
+                            onChange={e => setManualRaporDraft({
+                              ...manualRaporDraft,
+                              presensi: { ...manualRaporDraft.presensi, sakit: Math.max(0, Number(e.target.value) || 0) }
+                            })}
+                            className="w-full p-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono font-bold text-slate-900 dark:text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-slate-500 mb-1">Izin (Hari)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={manualRaporDraft.presensi.izin}
+                            onChange={e => setManualRaporDraft({
+                              ...manualRaporDraft,
+                              presensi: { ...manualRaporDraft.presensi, izin: Math.max(0, Number(e.target.value) || 0) }
+                            })}
+                            className="w-full p-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono font-bold text-slate-900 dark:text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-slate-500 mb-1">Alpha (Hari)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={manualRaporDraft.presensi.tanpaKeterangan}
+                            onChange={e => setManualRaporDraft({
+                              ...manualRaporDraft,
+                              presensi: { ...manualRaporDraft.presensi, tanpaKeterangan: Math.max(0, Number(e.target.value) || 0) }
+                            })}
+                            className="w-full p-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono font-bold text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      </div>
+                      <div className="text-xs">
+                        <label className="block text-[11px] text-slate-500 mb-1">Keputusan Kenaikan / Kelulusan</label>
+                        <select
+                          value={manualRaporDraft.statusKenaikan || 'Naik ke Kelas Berikutnya'}
+                          onChange={e => setManualRaporDraft({ ...manualRaporDraft, statusKenaikan: e.target.value as any })}
+                          className="w-full p-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-semibold text-slate-900 dark:text-white cursor-pointer"
+                        >
+                          <option value="Naik ke Kelas Berikutnya">Naik (Naik ke Kelas Berikutnya)</option>
+                          <option value="Tinggal di Kelas">Tidak Naik (Tinggal di Kelas)</option>
+                          <option value="-">- (Belum Ditentukan)</option>
+                          <option value="Lulus">Lulus</option>
+                          <option value="Sedang Berjalan">Sedang Berjalan</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="p-4 bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+                      <div className="font-bold text-slate-900 dark:text-white">
+                        Catatan Wali Kelas & Projek P5
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-500 mb-1">Catatan Wali Kelas</label>
+                        <textarea
+                          rows={2}
+                          value={manualRaporDraft.catatanWaliKelas}
+                          onChange={e => setManualRaporDraft({ ...manualRaporDraft, catatanWaliKelas: e.target.value })}
+                          className="w-full p-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-500 mb-1">Capaian Projek P5</label>
+                        <textarea
+                          rows={2}
+                          value={manualRaporDraft.projekPancasila || ''}
+                          onChange={e => setManualRaporDraft({ ...manualRaporDraft, projekPancasila: e.target.value })}
+                          className="w-full p-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-8 text-center text-xs text-slate-400 bg-white dark:bg-slate-900/40 rounded-xl border border-slate-200 dark:border-slate-800">
+                  Belum ada data siswa yang tersedia untuk diinput nilainya.
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -1325,9 +2916,53 @@ export const RaporView: React.FC<RaporViewProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 1: PREVIEW & CETAK RAPOR RESMI KEMDIKBUDRISTEK (A4 STANDAR) */}
+      {/* MODAL 1: PREVIEW & CETAK RAPOR RESMI / BILINGUAL (A4 STANDAR)             */}
       {/* ========================================================================= */}
-      {activePrintRapor && (
+      {activePrintRapor && (() => {
+        const isBi = modalLanguageMode === 'bilingual';
+        const isEn = modalLanguageMode === 'en';
+        const isId = modalLanguageMode === 'id';
+        const showId = !isEn;
+        const showEn = !isId;
+
+        const avgScoreNum = Number(
+          (
+            activePrintRapor.nilaiMapel.reduce((sum, m) => sum + m.nilaiAkhir, 0) /
+            (activePrintRapor.nilaiMapel.length || 1)
+          ).toFixed(1)
+        );
+        const semObj = translateSemester(activePrintRapor.semester);
+        const promoObj = translatePromotionStatus(activePrintRapor.statusKenaikan);
+        const tglRaporObj = formatTanggalBilingual(activePrintRapor.tanggalRapor);
+        const tglLahirObj = formatTanggalBilingual(activeSiswaObj?.tanggalLahir || '2012-10-23');
+        const tglDiterimaObj = formatTanggalBilingual(activeSiswaObj?.diterimaTanggal || '01 Juli 2025');
+        const genderObj = translateGender(activeSiswaObj?.jenisKelamin);
+        const enReligion = translateReligion(activeSiswaObj?.agama || 'Islam');
+        const enFamilyStatus = translateFamilyStatus(activeSiswaObj?.statusKeluarga || 'Anak Kandung');
+        const enJobAyah = translateOccupation(activeSiswaObj?.pekerjaanAyah || 'Karyawan Swasta');
+        const enJobIbu = translateOccupation(activeSiswaObj?.pekerjaanIbu || 'Wiraswasta');
+        const enJobWali = translateOccupation(activeSiswaObj?.pekerjaanWali || '-');
+
+        const biText = (idStr: string, enStr: string, enItalic = true) => {
+          if (isId) return <>{idStr}</>;
+          if (isEn) return <>{enStr}</>;
+          return (
+            <span>
+              <span>{idStr}</span>
+              <span className={`block text-[9px] text-slate-600 font-normal leading-tight ${enItalic ? 'italic' : ''}`}>
+                {enStr}
+              </span>
+            </span>
+          );
+        };
+
+        const biInline = (idStr: string, enStr: string) => {
+          if (isId) return idStr;
+          if (isEn) return enStr;
+          return `${idStr} / ${enStr}`;
+        };
+
+        return (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[150] flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
           <div className="bg-white text-slate-900 rounded-2xl max-w-5xl w-full p-4 sm:p-6 shadow-2xl space-y-5 my-6 max-h-[92vh] overflow-y-auto border border-slate-200">
             
@@ -1335,38 +2970,61 @@ export const RaporView: React.FC<RaporViewProps> = ({
             <div className="border-b border-slate-200 pb-4 space-y-3 no-print">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 text-[10px] font-bold bg-blue-100 text-blue-700 rounded-md uppercase">
-                      Buku Rapor Lengkap Resmi
+                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                    <span className="font-bold text-sky-700 uppercase">
+                      {isBi ? 'Buku Rapor Bilingual (ID / EN)' : isEn ? 'English Academic Report Card' : 'Buku Rapor Lengkap Resmi'}
                     </span>
-                    <span className="text-xs text-slate-500 font-mono">
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono">
                       NPSN: {schoolSettings?.npsn || '70048660'}
                     </span>
                   </div>
                   <h3 className="font-extrabold text-lg text-slate-900 mt-1">
-                    Buku Rapor Siswa: {activePrintRapor.siswaNama}
+                    {activePrintRapor.siswaNama}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    NISN: <span className="font-mono font-semibold">{activePrintRapor.nisn}</span> • NIS: <span className="font-mono font-semibold">{activePrintRapor.nis}</span> • Kelas: <span className="font-bold">{activePrintRapor.kelas}</span>
+                    NISN: <span className="font-mono font-semibold">{activePrintRapor.nisn}</span> · NIS: <span className="font-mono font-semibold">{activePrintRapor.nis}</span> · Kelas: <span className="font-bold">{activePrintRapor.kelas}</span>
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
+                  {/* Language Switcher inside Print Modal */}
+                  <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+                    {[
+                      { id: 'id' as RaporLanguageMode, label: 'Indonesia' },
+                      { id: 'bilingual' as RaporLanguageMode, label: 'Bilingual (ID/EN)' },
+                      { id: 'en' as RaporLanguageMode, label: 'English' },
+                    ].map(lang => (
+                      <button
+                        key={lang.id}
+                        type="button"
+                        onClick={() => setModalLanguageMode(lang.id)}
+                        className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                          modalLanguageMode === lang.id
+                            ? 'bg-white text-sky-700 shadow-sm'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {lang.label}
+                      </button>
+                    ))}
+                  </div>
+
                   {/* Cetak Semua Halaman */}
                   <button
                     onClick={() => handleExecutePrintRapor(false)}
-                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/20 cursor-pointer transition-all"
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/20 cursor-pointer transition-all whitespace-nowrap"
                   >
-                    <Printer className="w-4 h-4" /> Cetak Buku Rapor Lengkap
+                    <Printer className="w-4 h-4" /> {isEn ? 'Print Full Report Card' : 'Cetak Buku Rapor Lengkap'}
                   </button>
 
                   {/* Cetak Halaman Aktif */}
                   {modalBookletTab !== 'semua' && (
                     <button
                       onClick={() => handleExecutePrintRapor(true)}
-                      className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold flex items-center gap-1.5 border border-slate-300 cursor-pointer transition-all"
+                      className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold flex items-center gap-1.5 border border-slate-300 cursor-pointer transition-all whitespace-nowrap"
                     >
-                      <Download className="w-4 h-4 text-slate-600" /> Cetak Halaman Ini
+                      <Download className="w-4 h-4 text-slate-600" /> {isEn ? 'Print This Page' : 'Cetak Halaman Ini'}
                     </button>
                   )}
 
@@ -1383,13 +3041,11 @@ export const RaporView: React.FC<RaporViewProps> = ({
               {/* Navigation Page Tabs */}
               <div className="flex items-center gap-1.5 overflow-x-auto pt-2 pb-1 text-xs">
                 {[
-                  { id: 'semua', label: 'Buku Lengkap (Semua Halaman)' },
-                  { id: 'cover', label: '1. Cover / Sampul' },
-                  { id: 'sekolah', label: '2. Identitas Sekolah' },
-                  { id: 'siswa', label: '3. Identitas Siswa' },
-                  { id: 'nilai', label: '4. Capaian Nilai Belajar' },
-                  { id: 'keluar', label: '5. Pindah Sekolah (Keluar)' },
-                  { id: 'masuk', label: '6. Pindah Sekolah (Masuk)' }
+                  { id: 'semua', label: isEn ? 'Full Booklet (All Pages)' : isBi ? 'Semua Halaman (All Pages)' : 'Buku Lengkap (Semua Halaman)' },
+                  { id: 'cover', label: isEn ? '1. Cover' : '1. Cover / Sampul' },
+                  { id: 'sekolah', label: isEn ? '2. School Identity' : isBi ? '2. Identitas Sekolah / School' : '2. Identitas Sekolah' },
+                  { id: 'siswa', label: isEn ? '3. Student Identity' : isBi ? '3. Identitas Siswa / Student' : '3. Identitas Siswa' },
+                  { id: 'nilai', label: isEn ? '4. Academic Report' : isBi ? '4. Nilai Akademik / Grades' : '4. Capaian Nilai Belajar' }
                 ].map(p => (
                   <button
                     key={p.id}
@@ -1417,24 +3073,47 @@ export const RaporView: React.FC<RaporViewProps> = ({
                   
                   {/* Bagian Atas: Lambang Kota Depok & Judul SMP */}
                   <div className="flex flex-col items-center w-full pt-4">
-                    <KotaDepokLogo className="w-28 sm:w-32 h-auto mb-6" />
+                    <KotaDepokLogo className="w-28 sm:w-32 h-auto mb-5" />
 
-                    <h1 className="text-xl sm:text-2xl font-black uppercase tracking-wider text-black font-sans mb-1">
-                      SEKOLAH MENENGAH PERTAMA
-                    </h1>
-                    <h2 className="text-lg sm:text-xl font-black text-black font-sans tracking-wide">
-                      ( SMP )
+                    {showId && (
+                      <h1 className="text-xl sm:text-2xl font-black uppercase tracking-wider text-black font-sans mb-0.5">
+                        LAPORAN HASIL BELAJAR PESERTA DIDIK
+                      </h1>
+                    )}
+                    {showEn && (
+                      <div className={`${isEn ? 'text-xl sm:text-2xl font-black uppercase tracking-wider text-black mb-1' : 'text-sm sm:text-base font-bold uppercase tracking-wider text-slate-700 italic mb-2'}`}>
+                        STUDENT ACADEMIC PROGRESS REPORT
+                      </div>
+                    )}
+
+                    <h2 className="text-base sm:text-lg font-black uppercase tracking-wide text-black font-sans mt-1">
+                      {showId ? 'SEKOLAH MENENGAH PERTAMA ( SMP )' : 'JUNIOR HIGH SCHOOL ( SMP )'}
                     </h2>
+                    {isBi && (
+                      <div className="text-xs font-bold uppercase tracking-wider text-slate-700 italic">
+                        JUNIOR HIGH SCHOOL
+                      </div>
+                    )}
                   </div>
 
-                  {/* Bagian Tengah: Logo Al Fakhir & Kotak Nama Siswa */}
-                  <div className="flex flex-col items-center w-full my-8">
-                    <AlFakhirLogo className="w-32 sm:w-36 h-auto mb-10" />
+                  {/* Bagian Tengah: Logo Sekolah & Kotak Nama Siswa */}
+                  <div className="flex flex-col items-center w-full my-6">
+                    {schoolSettings?.logoUrl &&
+                    !schoolSettings.logoUrl.includes('SMP ISLAM MODERN') &&
+                    !schoolSettings.logoUrl.includes('images.unsplash.com') ? (
+                      <img
+                        src={schoolSettings.logoUrl}
+                        alt={schoolSettings.namaSekolah || 'Logo Sekolah'}
+                        className="w-32 sm:w-36 h-32 sm:h-36 object-contain mb-8"
+                      />
+                    ) : (
+                      <AlFakhirLogo className="w-32 sm:w-36 h-auto mb-8" />
+                    )}
 
                     <div className="w-full max-w-[480px] space-y-5">
                       <div>
                         <div className="text-xs font-bold text-black uppercase tracking-wide mb-1.5">
-                          Nama Peserta Didik
+                          {biInline('Nama Peserta Didik', "Student's Full Name")}
                         </div>
                         <div className="border-2 border-black py-2.5 px-6 font-black text-sm sm:text-base tracking-wider uppercase text-black bg-white">
                           {activePrintRapor.siswaNama}
@@ -1443,7 +3122,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
                       <div>
                         <div className="text-xs font-bold text-black uppercase tracking-wide mb-1.5">
-                          NISN / NIS
+                          {biInline('NISN / NIS', 'National Student ID (NISN) / School ID')}
                         </div>
                         <div className="border-2 border-black py-2 px-6 font-bold text-sm tracking-widest text-black font-mono bg-white">
                           {activePrintRapor.nisn} / {activePrintRapor.nis}
@@ -1454,12 +3133,21 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
                   {/* Bagian Bawah: Kementerian Pendidikan */}
                   <div className="w-full pb-6 text-center">
-                    <div className="text-sm sm:text-base font-extrabold uppercase tracking-wider text-black font-sans">
-                      KEMENTERIAN PENDIDIKAN DASAR DAN MENENGAH
-                    </div>
-                    <div className="text-sm sm:text-base font-extrabold uppercase tracking-wider text-black font-sans mt-0.5">
-                      REPUBLIK INDONESIA
-                    </div>
+                    {showId && (
+                      <>
+                        <div className="text-sm sm:text-base font-extrabold uppercase tracking-wider text-black font-sans">
+                          KEMENTERIAN PENDIDIKAN DASAR DAN MENENGAH
+                        </div>
+                        <div className="text-sm sm:text-base font-extrabold uppercase tracking-wider text-black font-sans mt-0.5">
+                          REPUBLIK INDONESIA
+                        </div>
+                      </>
+                    )}
+                    {showEn && (
+                      <div className={`${isEn ? 'text-sm sm:text-base font-extrabold uppercase tracking-wider text-black' : 'text-[11px] font-semibold uppercase tracking-wider text-slate-700 italic mt-1'}`}>
+                        MINISTRY OF PRIMARY AND SECONDARY EDUCATION · REPUBLIC OF INDONESIA
+                      </div>
+                    )}
                   </div>
 
                 </div>
@@ -1469,7 +3157,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
               {modalBookletTab === 'semua' && (
                 <div className="no-print my-8 border-t-2 border-dashed border-slate-300 relative text-center">
                   <span className="bg-slate-200 text-slate-700 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider relative -top-3">
-                    Batas Halaman 1 (Cover) & Halaman 2
+                    {biInline('Batas Halaman 1 (Cover) & Halaman 2', 'Page Break 1 & 2')}
                   </span>
                 </div>
               )}
@@ -1481,64 +3169,64 @@ export const RaporView: React.FC<RaporViewProps> = ({
                 <div data-booklet-page="sekolah" className="a4-sheet bg-white p-8 flex flex-col justify-between min-h-[255mm]">
                   
                   {/* Header */}
-                  <div className="text-center pt-8 mb-16">
-                    <h1 className="text-xl font-black uppercase tracking-wider text-black font-sans">
-                      SEKOLAH MENENGAH PERTAMA
+                  <div className="text-center pt-6 mb-10">
+                    <h1 className="text-lg font-black uppercase tracking-wider text-black font-sans">
+                      {biInline('IDENTITAS SATUAN PENDIDIKAN', 'SCHOOL IDENTITY')}
                     </h1>
-                    <h2 className="text-lg font-black text-black font-sans tracking-wide">
-                      ( SMP )
+                    <h2 className="text-base font-bold uppercase text-black font-sans tracking-wide mt-1">
+                      {biInline('SEKOLAH MENENGAH PERTAMA (SMP)', 'JUNIOR HIGH SCHOOL')}
                     </h2>
                   </div>
 
                   {/* Tabel Data Identitas Sekolah */}
-                  <div className="max-w-[580px] mx-auto w-full text-xs font-sans text-black leading-relaxed space-y-4 my-auto">
-                    <div className="flex">
-                      <span className="w-48 font-bold">Nama Sekolah</span>
+                  <div className="max-w-[620px] mx-auto w-full text-xs font-sans text-black leading-relaxed space-y-3.5 my-auto">
+                    <div className="flex items-start">
+                      <span className="w-56 font-bold shrink-0">{biText('Nama Sekolah', 'School Name')}</span>
                       <span className="font-bold">: {schoolSettings?.namaSekolah || 'SMP ISLAM MODERN AL FAKHIR'}</span>
                     </div>
 
-                    <div className="flex">
-                      <span className="w-48 font-bold">NPSN</span>
+                    <div className="flex items-start">
+                      <span className="w-56 font-bold shrink-0">{biText('NPSN', 'National School ID (NPSN)')}</span>
                       <span className="font-mono font-bold">: {schoolSettings?.npsn || '70048660'}</span>
                     </div>
 
-                    <div className="flex">
-                      <span className="w-48 font-bold">NIS/NSS/NDS</span>
+                    <div className="flex items-start">
+                      <span className="w-56 font-bold shrink-0">{biText('NIS / NSS / NDS', 'School Registration Number')}</span>
                       <span>: -</span>
                     </div>
 
-                    <div className="flex">
-                      <span className="w-48 font-bold">Alamat Sekolah</span>
+                    <div className="flex items-start">
+                      <span className="w-56 font-bold shrink-0">{biText('Alamat Sekolah', 'School Address')}</span>
                       <span>: {schoolSettings?.alamat || 'Kp. Kekupu RT. 003 RW. 006'}</span>
                     </div>
 
-                    <div className="flex">
-                      <span className="w-48 font-bold">Kelurahan / Desa</span>
+                    <div className="flex items-start">
+                      <span className="w-56 font-bold shrink-0">{biText('Kelurahan / Desa', 'Village / Sub-District')}</span>
                       <span>: {schoolSettings?.kelurahan || 'Pasir Putih'}</span>
                     </div>
 
-                    <div className="flex">
-                      <span className="w-48 font-bold">Kecamatan</span>
+                    <div className="flex items-start">
+                      <span className="w-56 font-bold shrink-0">{biText('Kecamatan', 'District')}</span>
                       <span>: {schoolSettings?.kecamatan || 'Kec. Sawangan'}</span>
                     </div>
 
-                    <div className="flex">
-                      <span className="w-48 font-bold">Kota/Kabupaten</span>
+                    <div className="flex items-start">
+                      <span className="w-56 font-bold shrink-0">{biText('Kota / Kabupaten', 'City / Regency')}</span>
                       <span>: {schoolSettings?.kotaKabupaten || 'Kota Depok'}</span>
                     </div>
 
-                    <div className="flex">
-                      <span className="w-48 font-bold">Provinsi</span>
+                    <div className="flex items-start">
+                      <span className="w-56 font-bold shrink-0">{biText('Provinsi', 'Province')}</span>
                       <span>: {schoolSettings?.provinsi || 'Prov. Jawa Barat'}</span>
                     </div>
 
-                    <div className="flex">
-                      <span className="w-48 font-bold">Website</span>
+                    <div className="flex items-start">
+                      <span className="w-56 font-bold shrink-0">Website</span>
                       <span>: {schoolSettings?.website || 'http://www.smpialfakhir.sch.id/'}</span>
                     </div>
 
-                    <div className="flex">
-                      <span className="w-48 font-bold">E-mail</span>
+                    <div className="flex items-start">
+                      <span className="w-56 font-bold shrink-0">E-mail</span>
                       <span>: {schoolSettings?.email || 'smpialfakhir@gmail.com'}</span>
                     </div>
                   </div>
@@ -1551,7 +3239,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
               {modalBookletTab === 'semua' && (
                 <div className="no-print my-8 border-t-2 border-dashed border-slate-300 relative text-center">
                   <span className="bg-slate-200 text-slate-700 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider relative -top-3">
-                    Batas Halaman 2 (Identitas Sekolah) & Halaman 3
+                    {biInline('Batas Halaman 2 (Identitas Sekolah) & Halaman 3', 'Page Break 2 & 3')}
                   </span>
                 </div>
               )}
@@ -1564,172 +3252,176 @@ export const RaporView: React.FC<RaporViewProps> = ({
                   
                   <div>
                     {/* Header Judul */}
-                    <div className="text-center mb-6">
+                    <div className="text-center mb-5">
                       <h2 className="text-sm font-black uppercase tracking-wider text-black font-sans">
-                        IDENTITAS PESERTA DIDIK
+                        {biInline('IDENTITAS PESERTA DIDIK', 'STUDENT IDENTITY')}
                       </h2>
                     </div>
 
                     {/* Daftar 17 Poin Data Lengkap Peserta Didik */}
-                    <div className="space-y-2 text-[11px] text-black font-sans leading-snug">
-                      <div className="flex">
-                        <span className="w-6 font-semibold">1.</span>
-                        <span className="w-56 font-semibold">Nama Lengkap Peserta Didik</span>
+                    <div className="space-y-1.5 text-[10.5px] text-black font-sans leading-snug">
+                      <div className="flex items-start">
+                        <span className="w-6 font-semibold shrink-0">1.</span>
+                        <span className="w-64 font-semibold shrink-0">{biText('Nama Lengkap Peserta Didik', "Student's Full Name")}</span>
                         <span className="font-bold">: {activePrintRapor.siswaNama}</span>
                       </div>
 
-                      <div className="flex">
-                        <span className="w-6 font-semibold">2.</span>
-                        <span className="w-56 font-semibold">Nomor Induk/NISN</span>
+                      <div className="flex items-start">
+                        <span className="w-6 font-semibold shrink-0">2.</span>
+                        <span className="w-64 font-semibold shrink-0">{biText('Nomor Induk / NISN', 'Student ID / National ID (NISN)')}</span>
                         <span className="font-mono">: {activePrintRapor.nis} / {activePrintRapor.nisn}</span>
                       </div>
 
-                      <div className="flex">
-                        <span className="w-6 font-semibold">3.</span>
-                        <span className="w-56 font-semibold">Tempat ,Tanggal Lahir</span>
-                        <span>: {activeSiswaObj?.tempatLahir || 'JAKARTA'}, {formatTanggalLengkap(activeSiswaObj?.tanggalLahir || '2012-10-23')}</span>
+                      <div className="flex items-start">
+                        <span className="w-6 font-semibold shrink-0">3.</span>
+                        <span className="w-64 font-semibold shrink-0">{biText('Tempat, Tanggal Lahir', 'Place & Date of Birth')}</span>
+                        <span>
+                          : {activeSiswaObj?.tempatLahir || 'JAKARTA'}, {isId ? tglLahirObj.id : isEn ? tglLahirObj.en : `${tglLahirObj.id} (${tglLahirObj.en})`}
+                        </span>
                       </div>
 
-                      <div className="flex">
-                        <span className="w-6 font-semibold">4.</span>
-                        <span className="w-56 font-semibold">Jenis Kelamin</span>
-                        <span>: {activeSiswaObj?.jenisKelamin === 'L' ? 'Laki-laki' : 'Perempuan'}</span>
+                      <div className="flex items-start">
+                        <span className="w-6 font-semibold shrink-0">4.</span>
+                        <span className="w-64 font-semibold shrink-0">{biText('Jenis Kelamin', 'Gender')}</span>
+                        <span>: {isId ? genderObj.id : isEn ? genderObj.en : `${genderObj.id} / ${genderObj.en}`}</span>
                       </div>
 
-                      <div className="flex">
-                        <span className="w-6 font-semibold">5.</span>
-                        <span className="w-56 font-semibold">Agama</span>
-                        <span>: {activeSiswaObj?.agama || 'Islam'}</span>
+                      <div className="flex items-start">
+                        <span className="w-6 font-semibold shrink-0">5.</span>
+                        <span className="w-64 font-semibold shrink-0">{biText('Agama', 'Religion')}</span>
+                        <span>: {isEn ? enReligion : activeSiswaObj?.agama || 'Islam'}</span>
                       </div>
 
-                      <div className="flex">
-                        <span className="w-6 font-semibold">6.</span>
-                        <span className="w-56 font-semibold">Status dalam Keluarga</span>
-                        <span>: {activeSiswaObj?.statusKeluarga || 'Anak Kandung'}</span>
+                      <div className="flex items-start">
+                        <span className="w-6 font-semibold shrink-0">6.</span>
+                        <span className="w-64 font-semibold shrink-0">{biText('Status dalam Keluarga', 'Status in Family')}</span>
+                        <span>
+                          : {isId ? (activeSiswaObj?.statusKeluarga || 'Anak Kandung') : isEn ? enFamilyStatus : `${activeSiswaObj?.statusKeluarga || 'Anak Kandung'} / ${enFamilyStatus}`}
+                        </span>
                       </div>
 
-                      <div className="flex">
-                        <span className="w-6 font-semibold">7.</span>
-                        <span className="w-56 font-semibold">Anak ke</span>
+                      <div className="flex items-start">
+                        <span className="w-6 font-semibold shrink-0">7.</span>
+                        <span className="w-64 font-semibold shrink-0">{biText('Anak ke', 'Child Order')}</span>
                         <span>: {activeSiswaObj?.anakKe || 1}</span>
                       </div>
 
-                      <div className="flex">
-                        <span className="w-6 font-semibold">8.</span>
-                        <span className="w-56 font-semibold">Alamat Peserta Didik</span>
-                        <span className="flex-1">: {activeSiswaObj?.alamat || 'Jl. Raya Pasir Putih Perum Bumi Agung Residence Blok B No. 2 , Sawangan , Depok'}</span>
+                      <div className="flex items-start">
+                        <span className="w-6 font-semibold shrink-0">8.</span>
+                        <span className="w-64 font-semibold shrink-0">{biText('Alamat Peserta Didik', 'Student Address')}</span>
+                        <span className="flex-1">: {activeSiswaObj?.alamat || 'Jl. Raya Pasir Putih Perum Bumi Agung Residence Blok B No. 2, Sawangan, Depok'}</span>
                       </div>
 
-                      <div className="flex">
-                        <span className="w-6 font-semibold">9.</span>
-                        <span className="w-56 font-semibold">Nomor Telepon Rumah</span>
+                      <div className="flex items-start">
+                        <span className="w-6 font-semibold shrink-0">9.</span>
+                        <span className="w-64 font-semibold shrink-0">{biText('Nomor Telepon Rumah', 'Home Phone Number')}</span>
                         <span>: {activeSiswaObj?.teleponRumah || activeSiswaObj?.teleponWali || '082129152188'}</span>
                       </div>
 
-                      <div className="flex">
-                        <span className="w-6 font-semibold">10.</span>
-                        <span className="w-56 font-semibold">Sekolah Asal</span>
+                      <div className="flex items-start">
+                        <span className="w-6 font-semibold shrink-0">10.</span>
+                        <span className="w-64 font-semibold shrink-0">{biText('Sekolah Asal', 'Previous School')}</span>
                         <span>: {activeSiswaObj?.asalSekolah || 'SD INSAN NURUL FIKRI'}</span>
                       </div>
 
                       <div className="flex flex-col">
-                        <div className="flex">
-                          <span className="w-6 font-semibold">11.</span>
-                          <span className="w-56 font-semibold">Diterima di sekolah ini</span>
+                        <div className="flex items-start">
+                          <span className="w-6 font-semibold shrink-0">11.</span>
+                          <span className="w-64 font-semibold shrink-0">{biText('Diterima di sekolah ini', 'Admitted to this School')}</span>
                           <span>:</span>
                         </div>
                         <div className="pl-6 space-y-1 mt-0.5">
-                          <div className="flex">
-                            <span className="w-56 pl-4 text-slate-800">Di kelas</span>
+                          <div className="flex items-start">
+                            <span className="w-64 pl-4 text-slate-800 shrink-0">{biInline('Di kelas', 'In Grade / Class')}</span>
                             <span>: {activeSiswaObj?.diterimaDiKelas || activePrintRapor.kelas.split(' - ')[0] || 'VII'}</span>
                           </div>
-                          <div className="flex">
-                            <span className="w-56 pl-4 text-slate-800">Pada tanggal</span>
-                            <span>: {activeSiswaObj?.diterimaTanggal || '01 Juli 2025'}</span>
+                          <div className="flex items-start">
+                            <span className="w-64 pl-4 text-slate-800 shrink-0">{biInline('Pada tanggal', 'Admission Date')}</span>
+                            <span>: {isId ? tglDiterimaObj.id : isEn ? tglDiterimaObj.en : `${tglDiterimaObj.id} (${tglDiterimaObj.en})`}</span>
                           </div>
                         </div>
                       </div>
 
                       <div className="flex flex-col">
-                        <div className="flex">
-                          <span className="w-6 font-semibold">12.</span>
-                          <span className="w-56 font-semibold">Nama Orang Tua</span>
+                        <div className="flex items-start">
+                          <span className="w-6 font-semibold shrink-0">12.</span>
+                          <span className="w-64 font-semibold shrink-0">{biText('Nama Orang Tua', "Parents' Names")}</span>
                           <span>:</span>
                         </div>
                         <div className="pl-6 space-y-1 mt-0.5">
-                          <div className="flex">
-                            <span className="w-56 pl-4 text-slate-800">a. Ayah</span>
+                          <div className="flex items-start">
+                            <span className="w-64 pl-4 text-slate-800 shrink-0">{biInline('a. Ayah', 'a. Father')}</span>
                             <span className="font-semibold">: {activeSiswaObj?.namaAyah || 'HADI MULYONO'}</span>
                           </div>
-                          <div className="flex">
-                            <span className="w-56 pl-4 text-slate-800">b. Ibu</span>
+                          <div className="flex items-start">
+                            <span className="w-64 pl-4 text-slate-800 shrink-0">{biInline('b. Ibu', 'b. Mother')}</span>
                             <span className="font-semibold">: {activeSiswaObj?.namaIbu || 'USWATUN KHASANAH'}</span>
                           </div>
                         </div>
                       </div>
 
                       <div className="flex flex-col">
-                        <div className="flex">
-                          <span className="w-6 font-semibold">13.</span>
-                          <span className="w-56 font-semibold">Alamat Orang Tua</span>
+                        <div className="flex items-start">
+                          <span className="w-6 font-semibold shrink-0">13.</span>
+                          <span className="w-64 font-semibold shrink-0">{biText('Alamat Orang Tua', "Parents' Address")}</span>
                           <span className="flex-1">: {activeSiswaObj?.alamat || 'Jl. Raya Pasir Putih Perum Bumi Agung Residence Blok B No. 2, Sawangan, Depok'}</span>
                         </div>
                         <div className="pl-6 mt-0.5">
-                          <div className="flex">
-                            <span className="w-56 pl-4 text-slate-800">Nomor Telepon Rumah</span>
+                          <div className="flex items-start">
+                            <span className="w-64 pl-4 text-slate-800 shrink-0">{biInline('Nomor Telepon Rumah', 'Phone Number')}</span>
                             <span>: {activeSiswaObj?.teleponRumah || activeSiswaObj?.teleponWali || '082129152188'}</span>
                           </div>
                         </div>
                       </div>
 
                       <div className="flex flex-col">
-                        <div className="flex">
-                          <span className="w-6 font-semibold">14.</span>
-                          <span className="w-56 font-semibold">Pekerjaan Orang Tua</span>
+                        <div className="flex items-start">
+                          <span className="w-6 font-semibold shrink-0">14.</span>
+                          <span className="w-64 font-semibold shrink-0">{biText('Pekerjaan Orang Tua', "Parents' Occupations")}</span>
                           <span>:</span>
                         </div>
                         <div className="pl-6 space-y-1 mt-0.5">
-                          <div className="flex">
-                            <span className="w-56 pl-4 text-slate-800">a. Ayah</span>
-                            <span>: {activeSiswaObj?.pekerjaanAyah || 'Karyawan Swasta'}</span>
+                          <div className="flex items-start">
+                            <span className="w-64 pl-4 text-slate-800 shrink-0">{biInline('a. Ayah', 'a. Father')}</span>
+                            <span>: {isId ? (activeSiswaObj?.pekerjaanAyah || 'Karyawan Swasta') : isEn ? enJobAyah : `${activeSiswaObj?.pekerjaanAyah || 'Karyawan Swasta'} (${enJobAyah})`}</span>
                           </div>
-                          <div className="flex">
-                            <span className="w-56 pl-4 text-slate-800">b. Ibu</span>
-                            <span>: {activeSiswaObj?.pekerjaanIbu || 'Wiraswasta'}</span>
+                          <div className="flex items-start">
+                            <span className="w-64 pl-4 text-slate-800 shrink-0">{biInline('b. Ibu', 'b. Mother')}</span>
+                            <span>: {isId ? (activeSiswaObj?.pekerjaanIbu || 'Wiraswasta') : isEn ? enJobIbu : `${activeSiswaObj?.pekerjaanIbu || 'Wiraswasta'} (${enJobIbu})`}</span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex">
-                        <span className="w-6 font-semibold">15.</span>
-                        <span className="w-56 font-semibold">Nama Wali Siswa</span>
+                      <div className="flex items-start">
+                        <span className="w-6 font-semibold shrink-0">15.</span>
+                        <span className="w-64 font-semibold shrink-0">{biText('Nama Wali Siswa', 'Legal Guardian Name')}</span>
                         <span>: {activeSiswaObj?.namaWali && activeSiswaObj?.namaWali !== activeSiswaObj?.namaAyah ? activeSiswaObj.namaWali : '-'}</span>
                       </div>
 
                       <div className="flex flex-col">
-                        <div className="flex">
-                          <span className="w-6 font-semibold">16.</span>
-                          <span className="w-56 font-semibold">Alamat Wali Peserta Didik</span>
+                        <div className="flex items-start">
+                          <span className="w-6 font-semibold shrink-0">16.</span>
+                          <span className="w-64 font-semibold shrink-0">{biText('Alamat Wali Peserta Didik', 'Guardian Address')}</span>
                           <span>: {activeSiswaObj?.alamatWali || '-'}</span>
                         </div>
                         <div className="pl-6 mt-0.5">
-                          <div className="flex">
-                            <span className="w-56 pl-4 text-slate-800">Nomor Telepon Rumah</span>
+                          <div className="flex items-start">
+                            <span className="w-64 pl-4 text-slate-800 shrink-0">{biInline('Nomor Telepon Rumah', 'Phone Number')}</span>
                             <span>: {activeSiswaObj?.teleponWali && activeSiswaObj?.namaWali !== activeSiswaObj?.namaAyah ? activeSiswaObj.teleponWali : '-'}</span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex">
-                        <span className="w-6 font-semibold">17.</span>
-                        <span className="w-56 font-semibold">Pekerjaan Wali Peserta Didik</span>
-                        <span>: {activeSiswaObj?.pekerjaanWali || '-'}</span>
+                      <div className="flex items-start">
+                        <span className="w-6 font-semibold shrink-0">17.</span>
+                        <span className="w-64 font-semibold shrink-0">{biText('Pekerjaan Wali Peserta Didik', 'Guardian Occupation')}</span>
+                        <span>: {isId ? (activeSiswaObj?.pekerjaanWali || '-') : enJobWali}</span>
                       </div>
                     </div>
                   </div>
 
                   {/* Foto 3x4 & Tanda Tangan Kepala Sekolah */}
-                  <div className="grid grid-cols-2 items-end pt-6 mt-6">
+                  <div className="grid grid-cols-2 items-end pt-5 mt-5">
                     {/* Kotak Pas Foto 3x4 */}
                     <div className="flex justify-center">
                       <div className="w-24 h-32 border border-slate-700 flex flex-col items-center justify-center text-[10px] text-slate-500 bg-slate-50 relative overflow-hidden">
@@ -1742,7 +3434,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
                         ) : (
                           <div className="text-center p-2">
                             <div className="w-8 h-8 rounded-full bg-slate-300 mx-auto mb-1"></div>
-                            <span>Pas Foto<br/>3 x 4</span>
+                            <span>{biInline('Pas Foto', 'Photo')}<br/>3 x 4</span>
                           </div>
                         )}
                       </div>
@@ -1750,9 +3442,11 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
                     {/* Tanda Tangan Kepala Sekolah */}
                     <div className="text-left pl-8 text-xs font-sans">
-                      <div>Kota Depok, {activeSiswaObj?.diterimaTanggal || '01 Juli 2025'}</div>
-                      <div className="font-semibold">Kepala Sekolah</div>
-                      <div className="h-16"></div>
+                      <div>
+                        {schoolSettings?.kotaKabupaten || 'Kota Depok'}, {isId ? tglDiterimaObj.id : isEn ? tglDiterimaObj.en : `${tglDiterimaObj.id} / ${tglDiterimaObj.en}`}
+                      </div>
+                      <div className="font-semibold">{biInline('Kepala Sekolah', 'School Principal')}</div>
+                      <div className="h-14"></div>
                       <div className="font-bold underline">{schoolSettings?.kepalaSekolah || 'Nurhidayati'}</div>
                       <div className="text-[11px] text-slate-700">NIP. {schoolSettings?.nipKepalaSekolah !== '-' ? schoolSettings?.nipKepalaSekolah : ''}</div>
                     </div>
@@ -1765,7 +3459,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
               {modalBookletTab === 'semua' && (
                 <div className="no-print my-8 border-t-2 border-dashed border-slate-300 relative text-center">
                   <span className="bg-slate-200 text-slate-700 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider relative -top-3">
-                    Batas Halaman 3 (Identitas Siswa) & Halaman 4 (Nilai Belajar)
+                    {biInline('Batas Halaman 3 (Identitas Siswa) & Halaman 4 (Nilai Belajar)', 'Page Break 3 & 4')}
                   </span>
                 </div>
               )}
@@ -1774,17 +3468,27 @@ export const RaporView: React.FC<RaporViewProps> = ({
               {/* HALAMAN 4: LAPORAN CAPAIAN HASIL BELAJAR (NILAI AKADEMIK) */}
               {/* ========================================================= */}
               {(modalBookletTab === 'semua' || modalBookletTab === 'nilai') && (
-                <div data-booklet-page="nilai" className="a4-sheet bg-white p-6 flex flex-col justify-between min-h-[255mm]">
+                <div data-booklet-page="nilai" className="a4-sheet bg-white p-5 flex flex-col justify-between min-h-[255mm]">
                   
                   <div>
                     {/* Kop Surat Sekolah */}
-                    <div className="flex items-center gap-4 border-b-2 border-black pb-3 mb-4">
+                    <div className="flex items-center gap-4 border-b-2 border-black pb-2.5 mb-3">
                       <div className="w-16 h-16 shrink-0 flex items-center justify-center">
-                        <AlFakhirLogo className="w-16 h-auto" />
+                        {schoolSettings?.logoUrl &&
+                        !schoolSettings.logoUrl.includes('SMP ISLAM MODERN') &&
+                        !schoolSettings.logoUrl.includes('images.unsplash.com') ? (
+                          <img
+                            src={schoolSettings.logoUrl}
+                            alt={schoolSettings.namaSekolah || 'Logo Sekolah'}
+                            className="w-16 h-16 object-contain"
+                          />
+                        ) : (
+                          <AlFakhirLogo className="w-16 h-auto" />
+                        )}
                       </div>
                       <div className="flex-1 text-center">
                         <div className="text-[10px] font-bold uppercase tracking-wider text-black">
-                          YAYASAN PENDIDIKAN ISLAM MODERN AL FAKHÍR
+                          {biInline('YAYASAN PENDIDIKAN ISLAM MODERN AL FAKHÍR', 'AL-FAKHIR ISLAMIC MODERN EDUCATION FOUNDATION')}
                         </div>
                         <h1 className="text-lg font-black uppercase text-black tracking-tight font-sans">
                           {schoolSettings?.namaSekolah || 'SMP ISLAM MODERN AL FAKHIR'}
@@ -1793,83 +3497,119 @@ export const RaporView: React.FC<RaporViewProps> = ({
                           {schoolSettings?.alamat || 'Kp. Kekupu RT. 003 RW. 006, Pasir Putih'}, {schoolSettings?.kotaKabupaten || 'Kota Depok'}, {schoolSettings?.provinsi || 'Prov. Jawa Barat'}
                         </div>
                         <div className="text-[9px] text-black font-sans mt-0.5">
-                          NPSN: {schoolSettings?.npsn || '70048660'} • Akreditasi: {schoolSettings?.akreditasi || 'A (Unggul)'} • Email: {schoolSettings?.email || 'smpialfakhir@gmail.com'}
+                          NPSN: {schoolSettings?.npsn || '70048660'} · {biInline('Akreditasi', 'Accredited')}: {schoolSettings?.akreditasi || 'A (Unggul)'} · Email: {schoolSettings?.email || 'smpialfakhir@gmail.com'}
                         </div>
                       </div>
                     </div>
 
                     {/* Judul Rapor */}
-                    <div className="text-center mb-4 font-sans">
-                      <h2 className="text-sm font-extrabold uppercase tracking-wide underline">
-                        LAPORAN HASIL BELAJAR (RAPOR PESERTA DIDIK)
-                      </h2>
+                    <div className="text-center mb-3 font-sans">
+                      {showId && (
+                        <h2 className="text-sm font-extrabold uppercase tracking-wide underline">
+                          LAPORAN HASIL BELAJAR (RAPOR PESERTA DIDIK)
+                        </h2>
+                      )}
+                      {showEn && (
+                        <div className={`${isEn ? 'text-sm font-extrabold uppercase tracking-wide underline' : 'text-[11px] font-bold uppercase tracking-wider text-slate-700 italic mt-0.5'}`}>
+                          ACADEMIC PROGRESS REPORT (BILINGUAL TRANSCRIPT)
+                        </div>
+                      )}
                       <div className="text-[10px] font-semibold text-black mt-0.5">
-                        KURIKULUM MERDEKA • {activePrintRapor.fase.toUpperCase()}
+                        {biInline(`KURIKULUM MERDEKA · ${activePrintRapor.fase.toUpperCase()}`, `NATIONAL MERDEKA CURRICULUM · ${activePrintRapor.fase.toUpperCase().replace('FASE', 'PHASE')}`)}
                       </div>
                     </div>
 
                     {/* Data Identitas Peserta Didik */}
-                    <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-[11px] mb-4 bg-slate-50 p-2.5 rounded border border-slate-300 font-sans">
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-[10.5px] mb-3 bg-slate-50 p-2.5 rounded border border-slate-300 font-sans">
                       <div className="flex">
-                        <span className="w-36 font-semibold">Nama Peserta Didik</span>
+                        <span className="w-40 font-semibold shrink-0">{biInline('Nama Siswa', 'Student Name')}</span>
                         <span className="font-bold">: {activePrintRapor.siswaNama}</span>
                       </div>
                       <div className="flex">
-                        <span className="w-32 font-semibold">Kelas / Rombel</span>
+                        <span className="w-36 font-semibold shrink-0">{biInline('Kelas / Rombel', 'Class / Grade')}</span>
                         <span className="font-bold">: {activePrintRapor.kelas}</span>
                       </div>
                       <div className="flex">
-                        <span className="w-36 font-semibold">NISN / NIS</span>
+                        <span className="w-40 font-semibold shrink-0">{biInline('NISN / NIS', 'NISN / Student ID')}</span>
                         <span className="font-mono">: {activePrintRapor.nisn} / {activePrintRapor.nis}</span>
                       </div>
                       <div className="flex">
-                        <span className="w-32 font-semibold">Semester</span>
-                        <span>: {activePrintRapor.semester}</span>
+                        <span className="w-36 font-semibold shrink-0">{biInline('Semester', 'Semester')}</span>
+                        <span>: {isId ? semObj.id : isEn ? semObj.en : `${semObj.id} / ${semObj.en}`}</span>
                       </div>
                       <div className="flex">
-                        <span className="w-36 font-semibold">Nama Sekolah</span>
+                        <span className="w-40 font-semibold shrink-0">{biInline('Nama Sekolah', 'School')}</span>
                         <span>: {schoolSettings?.namaSekolah || 'SMP ISLAM MODERN AL FAKHIR'}</span>
                       </div>
                       <div className="flex">
-                        <span className="w-32 font-semibold">Tahun Ajaran</span>
+                        <span className="w-36 font-semibold shrink-0">{biInline('Tahun Ajaran', 'Academic Year')}</span>
                         <span>: {activePrintRapor.tahunAjaran}</span>
                       </div>
                     </div>
 
                     {/* Tabel A: Nilai Akademik & Capaian Pembelajaran */}
-                    <div className="mb-4">
-                      <h3 className="font-sans font-bold text-[11px] text-black uppercase mb-1">
-                        A. NILAI AKADEMIK & CAPAIAN KOMPETENSI
+                    <div className="mb-3">
+                      <h3 className="font-sans font-bold text-[10.5px] text-black uppercase mb-1">
+                        {biInline('A. NILAI AKADEMIK & CAPAIAN KOMPETENSI', 'A. ACADEMIC ACHIEVEMENT & COMPETENCY DESCRIPTION')}
                       </h3>
-                      <table className="w-full text-left border-collapse border border-black text-[10px] font-sans">
+                      <table className="w-full text-left border-collapse border border-black text-[9.5px] font-sans">
                         <thead>
                           <tr className="bg-slate-100 font-bold text-center">
-                            <th className="border border-black p-1.5 w-8">No</th>
-                            <th className="border border-black p-1.5 w-44 text-left">Mata Pelajaran</th>
-                            <th className="border border-black p-1.5 w-14">Nilai Akhir</th>
-                            <th className="border border-black p-1.5 w-12">Predikat</th>
-                            <th className="border border-black p-1.5 text-left">Capaian Kompetensi (Deskripsi Pembelajaran)</th>
+                            <th className="border border-black p-1.5 w-7">No</th>
+                            <th className="border border-black p-1.5 w-44 text-left">{biInline('Mata Pelajaran', 'Subject')}</th>
+                            <th className="border border-black p-1.5 w-14">{biInline('Nilai Akhir', 'Score')}</th>
+                            <th className="border border-black p-1.5 w-14">{biInline('Predikat', 'Grade')}</th>
+                            <th className="border border-black p-1.5 text-left">{biInline('Capaian Kompetensi', 'Competency Achievement')}</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {activePrintRapor.nilaiMapel.map((m, i) => (
-                            <tr key={m.mapelId}>
-                              <td className="border border-black p-1.5 text-center font-mono">{i + 1}</td>
-                              <td className="border border-black p-1.5 font-semibold">{m.namaMapel}</td>
-                              <td className="border border-black p-1.5 text-center font-mono font-bold">{m.nilaiAkhir}</td>
-                              <td className="border border-black p-1.5 text-center font-bold">{m.predikat}</td>
-                              <td className="border border-black p-1.5 leading-snug">{m.capaianKompetensi}</td>
-                            </tr>
-                          ))}
+                          {activePrintRapor.nilaiMapel.map((m, i) => {
+                            const enSubject = translateSubjectName(m.namaMapel, m.namaMapelEn);
+                            const enComp = generateEnglishCompetency(m.namaMapel, m.predikat, m.nilaiAkhir, m.capaianKompetensiEn);
+                            const predLabel = translatePredicate(m.predikat);
+
+                            return (
+                              <tr key={m.mapelId}>
+                                <td className="border border-black p-1.5 text-center font-mono tabular-nums align-top">{i + 1}</td>
+                                <td className="border border-black p-1.5 align-top">
+                                  {showId && <div className="font-semibold text-black">{m.namaMapel}</div>}
+                                  {showEn && (
+                                    <div className={`${isEn ? 'font-semibold text-black' : 'text-[8.5px] italic text-slate-600 mt-0.5'}`}>
+                                      {enSubject}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="border border-black p-1.5 text-center font-mono tabular-nums font-bold align-top">
+                                  {m.nilaiAkhir}
+                                </td>
+                                <td className="border border-black p-1.5 text-center align-top">
+                                  <div className="font-bold">{m.predikat}</div>
+                                  {showEn && (
+                                    <div className="text-[8px] text-slate-600 italic leading-tight">
+                                      {predLabel.en}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="border border-black p-1.5 leading-snug align-top">
+                                  {showId && <div>{m.capaianKompetensi}</div>}
+                                  {showEn && (
+                                    <div className={`${isEn ? 'text-black' : 'text-[8.5px] italic text-slate-700 mt-0.5 border-t border-slate-200 pt-0.5'}`}>
+                                      {enComp}
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
                           <tr className="bg-slate-50 font-bold">
                             <td colSpan={2} className="border border-black p-1.5 text-center uppercase">
-                              Rata-Rata Nilai
+                              {biInline('Rata-Rata Nilai', 'Average Score')}
                             </td>
-                            <td className="border border-black p-1.5 text-center font-mono font-extrabold">
-                              {(activePrintRapor.nilaiMapel.reduce((sum, m) => sum + m.nilaiAkhir, 0) / (activePrintRapor.nilaiMapel.length || 1)).toFixed(1)}
+                            <td className="border border-black p-1.5 text-center font-mono tabular-nums font-extrabold">
+                              {avgScoreNum.toFixed(1)}
                             </td>
                             <td colSpan={2} className="border border-black p-1.5 text-black font-normal">
-                              Rata-rata seluruh perolehan mata pelajaran
+                              {biInline('Rata-rata seluruh perolehan mata pelajaran', 'Overall cumulative average across all subjects')}
                             </td>
                           </tr>
                         </tbody>
@@ -1877,125 +3617,210 @@ export const RaporView: React.FC<RaporViewProps> = ({
                     </div>
 
                     {/* Grid: Tabel B (Ekstrakurikuler) & Tabel C (Presensi) */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4 font-sans text-[10px]">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3 font-sans text-[9.5px]">
                       <div>
-                        <h3 className="font-bold text-[11px] text-black uppercase mb-1">
-                          B. KEGIATAN EKSTRAKURIKULER
+                        <h3 className="font-bold text-[10.5px] text-black uppercase mb-1">
+                          {biInline('B. KEGIATAN EKSTRAKURIKULER', 'B. EXTRACURRICULAR ACTIVITIES')}
                         </h3>
                         <table className="w-full border-collapse border border-black">
                           <thead>
                             <tr className="bg-slate-100 font-bold text-center">
-                              <th className="border border-black p-1.5 w-8">No</th>
-                              <th className="border border-black p-1.5 text-left">Nama Ekstrakurikuler</th>
-                              <th className="border border-black p-1.5 w-20">Predikat</th>
-                              <th className="border border-black p-1.5 text-left">Keterangan</th>
+                              <th className="border border-black p-1 w-7">No</th>
+                              <th className="border border-black p-1 text-left">{biInline('Kegiatan', 'Activity')}</th>
+                              <th className="border border-black p-1 w-20">{biInline('Predikat', 'Grade')}</th>
+                              <th className="border border-black p-1 text-left">{biInline('Keterangan', 'Remarks')}</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {activePrintRapor.nilaiEkskul.map((e, idx) => (
-                              <tr key={idx}>
-                                <td className="border border-black p-1.5 text-center">{idx + 1}</td>
-                                <td className="border border-black p-1.5 font-semibold">{e.namaEkskul}</td>
-                                <td className="border border-black p-1.5 text-center font-bold">{e.predikat}</td>
-                                <td className="border border-black p-1.5">{e.keterangan}</td>
-                              </tr>
-                            ))}
+                            {activePrintRapor.nilaiEkskul.map((e, idx) => {
+                              const enEkskul = translateEkskulName(e.namaEkskul, e.namaEkskulEn);
+                              const predEkskul = translateEkskulPredicate(e.predikat);
+                              const enDesc = generateEnglishEkskulDesc(e.namaEkskul, e.predikat, e.keteranganEn);
+                              return (
+                                <tr key={idx}>
+                                  <td className="border border-black p-1 text-center align-top">{idx + 1}</td>
+                                  <td className="border border-black p-1 align-top">
+                                    {showId && <div className="font-semibold">{e.namaEkskul}</div>}
+                                    {showEn && <div className={isEn ? 'font-semibold' : 'text-[8.5px] italic text-slate-600'}>{enEkskul}</div>}
+                                  </td>
+                                  <td className="border border-black p-1 text-center font-bold align-top">
+                                    {showId && <div>{predEkskul.id}</div>}
+                                    {showEn && <div className={isEn ? '' : 'text-[8.5px] italic font-normal text-slate-600'}>{predEkskul.en}</div>}
+                                  </td>
+                                  <td className="border border-black p-1 align-top">
+                                    {showId && <div>{e.keterangan}</div>}
+                                    {showEn && <div className={isEn ? '' : 'text-[8.5px] italic text-slate-600 mt-0.5'}>{enDesc}</div>}
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
 
                       <div>
-                        <h3 className="font-bold text-[11px] text-black uppercase mb-1">
-                          C. KETIDAKHADIRAN (PRESENSI)
+                        <h3 className="font-bold text-[10.5px] text-black uppercase mb-1">
+                          {biInline('C. KETIDAKHADIRAN (PRESENSI)', 'C. ATTENDANCE RECORD')}
                         </h3>
                         <table className="w-full border-collapse border border-black">
                           <thead>
                             <tr className="bg-slate-100 font-bold text-center">
-                              <th className="border border-black p-1.5 w-8">No</th>
-                              <th className="border border-black p-1.5 text-left">Alasan Ketidakhadiran</th>
-                              <th className="border border-black p-1.5 w-20">Jumlah</th>
+                              <th className="border border-black p-1 w-7">No</th>
+                              <th className="border border-black p-1 text-left">{biInline('Alasan Ketidakhadiran', 'Absence Category')}</th>
+                              <th className="border border-black p-1 w-24">{biInline('Jumlah', 'Total Days')}</th>
                             </tr>
                           </thead>
                           <tbody>
                             <tr>
-                              <td className="border border-black p-1.5 text-center font-mono">1</td>
-                              <td className="border border-black p-1.5">Sakit</td>
-                              <td className="border border-black p-1.5 text-center font-mono font-bold">{activePrintRapor.presensi.sakit} hari</td>
+                              <td className="border border-black p-1 text-center font-mono">1</td>
+                              <td className="border border-black p-1">{biInline('Sakit', 'Sick Leave')}</td>
+                              <td className="border border-black p-1 text-center font-mono font-bold">
+                                {activePrintRapor.presensi.sakit} {biInline('hari', 'day(s)')}
+                              </td>
                             </tr>
                             <tr>
-                              <td className="border border-black p-1.5 text-center font-mono">2</td>
-                              <td className="border border-black p-1.5">Izin</td>
-                              <td className="border border-black p-1.5 text-center font-mono font-bold">{activePrintRapor.presensi.izin} hari</td>
+                              <td className="border border-black p-1 text-center font-mono">2</td>
+                              <td className="border border-black p-1">{biInline('Izin', 'Excused Absence')}</td>
+                              <td className="border border-black p-1 text-center font-mono font-bold">
+                                {activePrintRapor.presensi.izin} {biInline('hari', 'day(s)')}
+                              </td>
                             </tr>
                             <tr>
-                              <td className="border border-black p-1.5 text-center font-mono">3</td>
-                              <td className="border border-black p-1.5">Tanpa Keterangan (Alpha)</td>
-                              <td className="border border-black p-1.5 text-center font-mono font-bold">{activePrintRapor.presensi.tanpaKeterangan} hari</td>
+                              <td className="border border-black p-1 text-center font-mono">3</td>
+                              <td className="border border-black p-1">{biInline('Tanpa Keterangan (Alpha)', 'Unexcused Absence')}</td>
+                              <td className="border border-black p-1 text-center font-mono font-bold">
+                                {activePrintRapor.presensi.tanpaKeterangan} {biInline('hari', 'day(s)')}
+                              </td>
                             </tr>
                           </tbody>
                         </table>
                       </div>
                     </div>
 
-                    {/* D. Catatan Wali Kelas */}
-                    <div className="mb-4 font-sans text-[10px]">
-                      <div className="border border-black p-2.5 rounded">
-                        <div className="font-bold text-[11px] text-black uppercase mb-0.5">
-                          D. CATATAN PERKEMBANGAN & MOTIVASI WALI KELAS:
+                    {/* D. Catatan Wali Kelas & P5 */}
+                    <div className="mb-2.5 font-sans text-[9.5px] space-y-2">
+                      {activePrintRapor.projekPancasila && (
+                        <div className="border border-black p-2 rounded">
+                          <div className="font-bold text-[10px] text-black uppercase mb-0.5">
+                            {biInline('D. CAPAIAN PROJEK PROFIL PELAJAR PANCASILA (P5):', 'D. PANCASILA STUDENT PROFILE PROJECT (P5) ACHIEVEMENT:')}
+                          </div>
+                          {showId && <p className="text-black leading-snug">{activePrintRapor.projekPancasila}</p>}
+                          {showEn && (
+                            <p className={`${isEn ? 'text-black leading-snug' : 'italic text-slate-700 leading-snug mt-0.5 text-[8.5px]'}`}>
+                              {generateEnglishProjekP5(activePrintRapor.projekPancasilaEn)}
+                            </p>
+                          )}
                         </div>
-                        <p className="italic text-black leading-relaxed">
-                          "{activePrintRapor.catatanWaliKelas}"
-                        </p>
+                      )}
+
+                      <div className="border border-black p-2 rounded">
+                        <div className="font-bold text-[10px] text-black uppercase mb-0.5">
+                          {biInline(
+                            `${activePrintRapor.projekPancasila ? 'E' : 'D'}. CATATAN PERKEMBANGAN & MOTIVASI WALI KELAS:`,
+                            `${activePrintRapor.projekPancasila ? 'E' : 'D'}. HOMEROOM TEACHER'S NOTES & MOTIVATION:`
+                          )}
+                        </div>
+                        {showId && (
+                          <p className="italic text-black leading-snug">
+                            "{activePrintRapor.catatanWaliKelas}"
+                          </p>
+                        )}
+                        {showEn && (
+                          <p className={`italic leading-snug ${isEn ? 'text-black' : 'text-slate-700 mt-0.5 text-[8.5px]'}`}>
+                            "{generateEnglishHomeroomNote(activePrintRapor.siswaNama, avgScoreNum, activePrintRapor.catatanWaliKelasEn)}"
+                          </p>
+                        )}
                       </div>
                     </div>
 
                     {/* Keputusan Kenaikan */}
-                    <div className="mb-4 font-sans text-[10px] p-2 border border-black rounded text-center font-bold bg-slate-50">
-                      Keputusan: Berdasarkan hasil penilaian, peserta didik dinyatakan: <span className="uppercase underline text-black">{activePrintRapor.statusKenaikan || 'Naik ke Kelas Berikutnya'}</span>
+                    <div className="mb-2.5 font-sans text-[10px] p-2 border border-black rounded text-center font-bold bg-slate-50">
+                      {activePrintRapor.statusKenaikan === '-' ? (
+                        <>
+                          {showId && (
+                            <div>
+                              Keputusan Kenaikan / Kelulusan: <span className="text-black">-</span>
+                            </div>
+                          )}
+                          {showEn && (
+                            <div className={isEn ? '' : 'text-[9px] italic font-semibold text-slate-700 mt-0.5'}>
+                              Promotion / Graduation Decision: <span className="text-black">-</span>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          {showId && (
+                            <div>
+                              Keputusan: Berdasarkan hasil penilaian, peserta didik dinyatakan:{' '}
+                              <span className="uppercase underline text-black">{promoObj.id}</span>
+                            </div>
+                          )}
+                          {showEn && (
+                            <div className={isEn ? '' : 'text-[9px] italic font-semibold text-slate-700 mt-0.5'}>
+                              Decision: Based on academic evaluation, the student is officially declared:{' '}
+                              <span className="uppercase underline text-black">{promoObj.en}</span>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    {/* Grading Scale Legend */}
+                    <div className="mb-2 font-sans text-[8.5px] text-slate-700 flex flex-wrap items-center justify-center gap-x-4 gap-y-0.5 border border-slate-300 rounded px-2 py-1">
+                      <span className="font-bold text-black">{biInline('Skala Predikat:', 'Grading Scale:')}</span>
+                      <span>A (88–100): {biInline('Sangat Baik', 'Excellent')}</span>
+                      <span>B (78–87): {biInline('Baik', 'Good')}</span>
+                      <span>C (68–77): {biInline('Cukup', 'Satisfactory')}</span>
+                      <span>D (&lt;68): {biInline('Perlu Bimbingan', 'Needs Guidance')}</span>
                     </div>
                   </div>
 
                   {/* Titimangsa & Tanda Tangan */}
-                  <div className="font-sans text-[10px] pt-1">
-                    <div className="flex justify-end mb-3">
+                  <div className="font-sans text-[9.5px] pt-1">
+                    <div className="flex justify-end mb-2">
                       <div>
-                        {activePrintRapor.tempatPenerbitan || 'Kota Depok'}, {new Date(activePrintRapor.tanggalRapor).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}
+                        {activePrintRapor.tempatPenerbitan || 'Kota Depok'}, {isId ? tglRaporObj.id : isEn ? tglRaporObj.en : `${tglRaporObj.id} / ${tglRaporObj.en}`}
                       </div>
                     </div>
 
                     <div className="grid grid-cols-3 text-center gap-4">
                       <div>
-                        <div>Mengetahui,</div>
-                        <div className="font-bold">Orang Tua / Wali Murid,</div>
-                        <div className="h-14"></div>
+                        <div>{biInline('Mengetahui,', 'Acknowledged by,')}</div>
+                        <div className="font-bold">{biInline('Orang Tua / Wali Murid,', 'Parent / Legal Guardian,')}</div>
+                        <div className="h-12"></div>
                         <div className="border-b border-black w-36 mx-auto"></div>
                         <div className="text-[9px] text-black mt-0.5">( ....................................... )</div>
                       </div>
 
                       <div className="flex flex-col items-center justify-center">
                         <div className="p-1 border border-black rounded bg-white shadow-sm inline-block">
-                          <div className="w-12 h-12 bg-black text-white flex flex-col items-center justify-center text-[6px] text-center font-mono font-bold p-1">
-                            <span>RESMI</span>
+                          <div className="w-12 h-12 bg-black text-white flex flex-col items-center justify-center text-[6px] text-center font-mono font-bold p-1 leading-tight">
+                            <span>{isId ? 'RESMI' : 'OFFICIAL'}</span>
                             <span>AL-FAKHIR</span>
-                            <span>VERIFIED</span>
+                            <span>{isBi ? 'BILINGUAL' : 'VERIFIED'}</span>
                           </div>
                         </div>
-                        <span className="text-[8px] text-black mt-1 font-mono">Dokumen Sah Digital</span>
+                        <span className="text-[8px] text-black mt-1 font-mono">
+                          {biInline('Dokumen Sah Digital', 'Digitally Verified Document')}
+                        </span>
                       </div>
 
                       <div>
-                        <div>Wali Kelas,</div>
+                        <div>{biInline('Wali Kelas,', 'Homeroom Teacher,')}</div>
                         <div className="font-bold">{activePrintRapor.kelas}</div>
-                        <div className="h-14"></div>
+                        <div className="h-12"></div>
                         <div className="font-bold underline">{activePrintRapor.waliKelasNama}</div>
                         <div className="text-[9px] text-black font-mono">NIP. {activePrintRapor.waliKelasNip}</div>
                       </div>
                     </div>
 
-                    <div className="text-center mt-4">
-                      <div>Mengetahui,</div>
-                      <div className="font-bold">Kepala Sekolah {schoolSettings?.namaSekolah || 'SMP ISLAM MODERN AL FAKHIR'}</div>
-                      <div className="h-12"></div>
+                    <div className="text-center mt-3">
+                      <div>{biInline('Mengetahui,', 'Approved by,')}</div>
+                      <div className="font-bold">
+                        {biInline('Kepala Sekolah', 'School Principal')} {schoolSettings?.namaSekolah || 'SMP ISLAM MODERN AL FAKHIR'}
+                      </div>
+                      <div className="h-11"></div>
                       <div className="font-bold underline">{activePrintRapor.kepalaSekolahNama}</div>
                       <div className="text-[9px] text-black font-mono">NIP. {activePrintRapor.kepalaSekolahNip !== '-' ? activePrintRapor.kepalaSekolahNip : ''}</div>
                     </div>
@@ -2004,176 +3829,12 @@ export const RaporView: React.FC<RaporViewProps> = ({
                 </div>
               )}
 
-              {/* Page Divider for Preview */}
-              {modalBookletTab === 'semua' && (
-                <div className="no-print my-8 border-t-2 border-dashed border-slate-300 relative text-center">
-                  <span className="bg-slate-200 text-slate-700 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider relative -top-3">
-                    Batas Halaman 4 (Nilai Belajar) & Halaman 5 (Pindah Sekolah Keluar)
-                  </span>
-                </div>
-              )}
-
-              {/* ========================================================= */}
-              {/* HALAMAN 5: KETERANGAN PINDAH SEKOLAH (KELUAR) */}
-              {/* ========================================================= */}
-              {(modalBookletTab === 'semua' || modalBookletTab === 'keluar') && (
-                <div data-booklet-page="keluar" className="a4-sheet bg-white p-8 flex flex-col justify-between min-h-[255mm]">
-                  
-                  <div>
-                    <div className="text-center mb-6">
-                      <h2 className="text-sm font-black uppercase tracking-wider text-black font-sans">
-                        KETERANGAN PINDAH SEKOLAH
-                      </h2>
-                    </div>
-
-                    <div className="text-xs font-sans text-black mb-4 flex items-center">
-                      <span className="font-semibold w-40">Nama Peserta Didik</span>
-                      <span>: {activePrintRapor.siswaNama}</span>
-                    </div>
-
-                    <div className="text-center font-bold text-xs uppercase tracking-wide bg-slate-100 p-2 border border-black border-b-0">
-                      KELUAR
-                    </div>
-
-                    <table className="w-full border-collapse border border-black text-[11px] font-sans">
-                      <thead>
-                        <tr className="bg-slate-50 font-bold text-center">
-                          <th className="border border-black p-2 w-28">Tanggal</th>
-                          <th className="border border-black p-2 w-28">Kelas yang ditinggalkan</th>
-                          <th className="border border-black p-2">Sebab-sebab Keluar atau Atas Permintaan (Tertulis)</th>
-                          <th className="border border-black p-2 w-64">Tanda Tangan Kepala Sekolah, Stempel Sekolah, dan Tanda Tangan Orang Tua/Wali</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {[1, 2, 3].map((row) => (
-                          <tr key={row} className="h-44">
-                            <td className="border border-black p-2 align-top text-center"></td>
-                            <td className="border border-black p-2 align-top text-center"></td>
-                            <td className="border border-black p-2 align-top"></td>
-                            <td className="border border-black p-2 align-top space-y-3">
-                              <div className="text-[10px]">
-                                <div>.............................,...........</div>
-                                <div className="font-semibold">Kepala Sekolah,</div>
-                                <div className="h-10"></div>
-                                <div className="border-b border-dotted border-black w-48"></div>
-                                <div>NIP.</div>
-                              </div>
-                              <div className="text-[10px] pt-1">
-                                <div className="font-semibold">Orang Tua/Wali,</div>
-                                <div className="h-10"></div>
-                                <div className="border-b border-dotted border-black w-48"></div>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <div className="pb-4"></div>
-                </div>
-              )}
-
-              {/* Page Divider for Preview */}
-              {modalBookletTab === 'semua' && (
-                <div className="no-print my-8 border-t-2 border-dashed border-slate-300 relative text-center">
-                  <span className="bg-slate-200 text-slate-700 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider relative -top-3">
-                    Batas Halaman 5 & Halaman 6 (Pindah Sekolah Masuk)
-                  </span>
-                </div>
-              )}
-
-              {/* ========================================================= */}
-              {/* HALAMAN 6: KETERANGAN PINDAH SEKOLAH (MASUK) */}
-              {/* ========================================================= */}
-              {(modalBookletTab === 'semua' || modalBookletTab === 'masuk') && (
-                <div data-booklet-page="masuk" className="a4-sheet bg-white p-8 flex flex-col justify-between min-h-[255mm]">
-                  
-                  <div>
-                    <div className="text-center mb-6">
-                      <h2 className="text-sm font-black uppercase tracking-wider text-black font-sans">
-                        KETERANGAN PINDAH SEKOLAH
-                      </h2>
-                    </div>
-
-                    <div className="text-xs font-sans text-black mb-4 flex items-center">
-                      <span className="font-semibold w-40">Nama Peserta Didik</span>
-                      <span>: {activePrintRapor.siswaNama}</span>
-                    </div>
-
-                    <table className="w-full border-collapse border border-black text-[11px] font-sans">
-                      <thead>
-                        <tr className="bg-slate-100 font-bold text-center">
-                          <th className="border border-black p-2 w-12">NO</th>
-                          <th className="border border-black p-2 text-center" colSpan={2}>MASUK</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {[1, 2, 3].map((num) => (
-                          <tr key={num} className="h-44">
-                            <td className="border border-black p-2 text-center align-top font-bold">
-                              {num}.
-                            </td>
-                            <td className="border border-black p-3 align-top space-y-2.5 w-80">
-                              <div className="flex items-center">
-                                <span className="w-6">1.</span>
-                                <span className="w-32">Nama Siswa</span>
-                                <span className="border-b border-black flex-1 inline-block h-4"></span>
-                              </div>
-                              <div className="flex items-center">
-                                <span className="w-6">2.</span>
-                                <span className="w-32">Nomor Induk</span>
-                                <span className="border-b border-black flex-1 inline-block h-4"></span>
-                              </div>
-                              <div className="flex items-center">
-                                <span className="w-6">3.</span>
-                                <span className="w-32">Nama Sekolah</span>
-                                <span className="border-b border-black flex-1 inline-block h-4"></span>
-                              </div>
-                              <div>
-                                <div className="flex items-center">
-                                  <span className="w-6">4.</span>
-                                  <span className="flex-1">Masuk di Sekolah ini:</span>
-                                </div>
-                                <div className="pl-6 space-y-2 mt-1">
-                                  <div className="flex items-center">
-                                    <span className="w-28">a. Tanggal</span>
-                                    <span className="border-b border-black flex-1 inline-block h-4"></span>
-                                  </div>
-                                  <div className="flex items-center">
-                                    <span className="w-28">b. Di Kelas</span>
-                                    <span className="border-b border-black flex-1 inline-block h-4"></span>
-                                  </div>
-                                </div>
-                              </div>
-                              <div className="flex items-center">
-                                <span className="w-6">5.</span>
-                                <span className="w-32">Tahun Ajaran</span>
-                                <span className="border-b border-black flex-1 inline-block h-4"></span>
-                              </div>
-                            </td>
-                            <td className="border border-black p-3 align-top w-56 text-[10px]">
-                              <div>.............................,...........</div>
-                              <div className="font-semibold">Kepala Sekolah,</div>
-                              <div className="h-20"></div>
-                              <div className="border-b border-dotted border-black w-44"></div>
-                              <div className="mt-1">NIP.</div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <div className="pb-4"></div>
-                </div>
-              )}
-
             </div>
 
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* MODAL 2: EDIT NILAI & CATATAN RAPOR INDIVIDU */}
@@ -2182,21 +3843,35 @@ export const RaporView: React.FC<RaporViewProps> = ({
         <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-[150] flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-2xl max-w-3xl w-full p-6 shadow-2xl space-y-5 my-8 max-h-[90vh] overflow-y-auto border border-slate-200 dark:border-slate-800">
             
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 gap-3">
               <div>
                 <h3 className="font-bold text-base text-slate-900 dark:text-white">
                   Edit Buku Rapor Siswa
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {editingRapor.siswaNama} • {editingRapor.kelas} • NISN: {editingRapor.nisn}
+                  {editingRapor.siswaNama} · {editingRapor.kelas} · NISN: {editingRapor.nisn}
                 </p>
               </div>
-              <button
-                onClick={() => setEditingRapor(null)}
-                className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-500 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBilingualEditFields(prev => !prev)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                    showBilingualEditFields
+                      ? 'bg-sky-600 text-white border-sky-600'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>Mode Bilingual (EN)</span>
+                </button>
+                <button
+                  onClick={() => setEditingRapor(null)}
+                  className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-500 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             <div className="space-y-4 text-xs">
@@ -2258,8 +3933,33 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
               {/* Tabel Nilai Mapel */}
               <div>
-                <span className="font-bold text-slate-700 dark:text-slate-300 block mb-1.5">Nilai Mata Pelajaran:</span>
-                <div className="max-h-60 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="font-bold text-slate-700 dark:text-slate-300">Nilai Mata Pelajaran:</span>
+                  {showBilingualEditFields && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const avg = editingRapor.nilaiMapel.reduce((s, x) => s + x.nilaiAkhir, 0) / (editingRapor.nilaiMapel.length || 1);
+                        setEditingRapor({
+                          ...editingRapor,
+                          nilaiMapel: editingRapor.nilaiMapel.map(m => ({
+                            ...m,
+                            namaMapelEn: m.namaMapelEn || translateSubjectName(m.namaMapel),
+                            capaianKompetensiEn: m.capaianKompetensiEn || generateEnglishCompetency(m.namaMapel, m.predikat, m.nilaiAkhir)
+                          })),
+                          catatanWaliKelasEn: editingRapor.catatanWaliKelasEn || generateEnglishHomeroomNote(editingRapor.siswaNama, avg),
+                          projekPancasilaEn: editingRapor.projekPancasilaEn || generateEnglishProjekP5()
+                        });
+                        showToast('Terjemahan Bahasa Inggris otomatis terisi!');
+                      }}
+                      className="px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300 border border-sky-200 dark:border-sky-800 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Languages className="w-3 h-3" />
+                      <span>Isi Otomatis Terjemahan Inggris</span>
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-64 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold sticky top-0">
                       <tr>
@@ -2271,54 +3971,83 @@ export const RaporView: React.FC<RaporViewProps> = ({
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {editingRapor.nilaiMapel.map((m, idx) => (
-                        <tr key={m.mapelId}>
-                          <td className="p-2.5 font-semibold">{m.namaMapel}</td>
-                          <td className="p-2.5 text-center">
-                            <input
-                              type="number"
-                              min="0"
-                              max="100"
-                              value={m.nilaiFormatif}
-                              onChange={e => {
-                                const val = Number(e.target.value);
-                                const newAkhir = Math.round((val + m.nilaiSumatif) / 2);
-                                const updatedMapel = [...editingRapor.nilaiMapel];
-                                updatedMapel[idx] = {
-                                  ...m,
-                                  nilaiFormatif: val,
-                                  nilaiAkhir: newAkhir,
-                                  predikat: (newAkhir >= 88 ? 'A' : newAkhir >= 78 ? 'B' : newAkhir >= 68 ? 'C' : 'D') as any
-                                };
-                                setEditingRapor({ ...editingRapor, nilaiMapel: updatedMapel });
-                              }}
-                              className="w-16 p-1 text-center bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded"
-                            />
-                          </td>
-                          <td className="p-2.5 text-center">
-                            <input
-                              type="number"
-                              min="0"
-                              max="100"
-                              value={m.nilaiSumatif}
-                              onChange={e => {
-                                const val = Number(e.target.value);
-                                const newAkhir = Math.round((m.nilaiFormatif + val) / 2);
-                                const updatedMapel = [...editingRapor.nilaiMapel];
-                                updatedMapel[idx] = {
-                                  ...m,
-                                  nilaiSumatif: val,
-                                  nilaiAkhir: newAkhir,
-                                  predikat: (newAkhir >= 88 ? 'A' : newAkhir >= 78 ? 'B' : newAkhir >= 68 ? 'C' : 'D') as any
-                                };
-                                setEditingRapor({ ...editingRapor, nilaiMapel: updatedMapel });
-                              }}
-                              className="w-16 p-1 text-center bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded"
-                            />
-                          </td>
-                          <td className="p-2.5 text-center font-mono font-bold text-blue-600">
-                            {m.nilaiAkhir}
-                          </td>
-                        </tr>
+                        <React.Fragment key={m.mapelId}>
+                          <tr>
+                            <td className="p-2.5 font-semibold">
+                              <div>{m.namaMapel}</div>
+                              {showBilingualEditFields && (
+                                <div className="text-[11px] text-sky-600 dark:text-sky-400 font-normal italic mt-0.5">
+                                  {translateSubjectName(m.namaMapel, m.namaMapelEn)}
+                                </div>
+                              )}
+                            </td>
+                            <td className="p-2.5 text-center">
+                              <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                value={m.nilaiFormatif}
+                                onChange={e => {
+                                  const val = Number(e.target.value);
+                                  const newAkhir = Math.round((val + m.nilaiSumatif) / 2);
+                                  const updatedMapel = [...editingRapor.nilaiMapel];
+                                  updatedMapel[idx] = {
+                                    ...m,
+                                    nilaiFormatif: val,
+                                    nilaiAkhir: newAkhir,
+                                    predikat: (newAkhir >= 88 ? 'A' : newAkhir >= 78 ? 'B' : newAkhir >= 68 ? 'C' : 'D') as any
+                                  };
+                                  setEditingRapor({ ...editingRapor, nilaiMapel: updatedMapel });
+                                }}
+                                className="w-16 p-1 text-center bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded"
+                              />
+                            </td>
+                            <td className="p-2.5 text-center">
+                              <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                value={m.nilaiSumatif}
+                                onChange={e => {
+                                  const val = Number(e.target.value);
+                                  const newAkhir = Math.round((m.nilaiFormatif + val) / 2);
+                                  const updatedMapel = [...editingRapor.nilaiMapel];
+                                  updatedMapel[idx] = {
+                                    ...m,
+                                    nilaiSumatif: val,
+                                    nilaiAkhir: newAkhir,
+                                    predikat: (newAkhir >= 88 ? 'A' : newAkhir >= 78 ? 'B' : newAkhir >= 68 ? 'C' : 'D') as any
+                                  };
+                                  setEditingRapor({ ...editingRapor, nilaiMapel: updatedMapel });
+                                }}
+                                className="w-16 p-1 text-center bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded"
+                              />
+                            </td>
+                            <td className="p-2.5 text-center font-mono font-bold text-blue-600">
+                              {m.nilaiAkhir}
+                            </td>
+                          </tr>
+                          {showBilingualEditFields && (
+                            <tr className="bg-slate-50/70 dark:bg-slate-800/30">
+                              <td colSpan={4} className="px-2.5 pb-2.5 pt-1">
+                                <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                                  English Competency Description ({translateSubjectName(m.namaMapel, m.namaMapelEn)}):
+                                </label>
+                                <input
+                                  type="text"
+                                  value={m.capaianKompetensiEn || ''}
+                                  onChange={e => {
+                                    const updatedMapel = [...editingRapor.nilaiMapel];
+                                    updatedMapel[idx] = { ...m, capaianKompetensiEn: e.target.value };
+                                    setEditingRapor({ ...editingRapor, nilaiMapel: updatedMapel });
+                                  }}
+                                  placeholder={generateEnglishCompetency(m.namaMapel, m.predikat, m.nilaiAkhir)}
+                                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] text-slate-800 dark:text-slate-200"
+                                />
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
                       ))}
                     </tbody>
                   </table>
@@ -2326,27 +4055,58 @@ export const RaporView: React.FC<RaporViewProps> = ({
               </div>
 
               {/* Catatan Wali Kelas */}
-              <div>
-                <label className="block text-slate-700 dark:text-slate-300 font-bold mb-1">Catatan & Motivasi Wali Kelas:</label>
-                <textarea
-                  rows={3}
-                  value={editingRapor.catatanWaliKelas}
-                  onChange={e => setEditingRapor({ ...editingRapor, catatanWaliKelas: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white"
-                  placeholder="Tuliskan catatan apresiasi dan motivasi bagi siswa..."
-                />
+              <div className={showBilingualEditFields ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 font-bold mb-1">Catatan & Motivasi Wali Kelas (ID):</label>
+                  <textarea
+                    rows={3}
+                    value={editingRapor.catatanWaliKelas}
+                    onChange={e => setEditingRapor({ ...editingRapor, catatanWaliKelas: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white"
+                    placeholder="Tuliskan catatan apresiasi dan motivasi bagi siswa..."
+                  />
+                </div>
+                {showBilingualEditFields && (
+                  <div>
+                    <label className="block text-sky-700 dark:text-sky-300 font-bold mb-1">Homeroom Teacher's Notes (EN):</label>
+                    <textarea
+                      rows={3}
+                      value={editingRapor.catatanWaliKelasEn || ''}
+                      onChange={e => setEditingRapor({ ...editingRapor, catatanWaliKelasEn: e.target.value })}
+                      className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border border-sky-200 dark:border-sky-800 rounded-xl text-xs text-slate-900 dark:text-white"
+                      placeholder={generateEnglishHomeroomNote(
+                        editingRapor.siswaNama,
+                        editingRapor.nilaiMapel.reduce((s, x) => s + x.nilaiAkhir, 0) / (editingRapor.nilaiMapel.length || 1)
+                      )}
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Projek P5 */}
-              <div>
-                <label className="block text-slate-700 dark:text-slate-300 font-bold mb-1">Capaian Projek P5 (Profil Pelajar Pancasila):</label>
-                <textarea
-                  rows={2}
-                  value={editingRapor.projekPancasila || ''}
-                  onChange={e => setEditingRapor({ ...editingRapor, projekPancasila: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white"
-                  placeholder="Uraikan capaian projek penguatan profil pelajar pancasila..."
-                />
+              <div className={showBilingualEditFields ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 font-bold mb-1">Capaian Projek P5 (ID):</label>
+                  <textarea
+                    rows={2}
+                    value={editingRapor.projekPancasila || ''}
+                    onChange={e => setEditingRapor({ ...editingRapor, projekPancasila: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white"
+                    placeholder="Uraikan capaian projek penguatan profil pelajar pancasila..."
+                  />
+                </div>
+                {showBilingualEditFields && (
+                  <div>
+                    <label className="block text-sky-700 dark:text-sky-300 font-bold mb-1">Pancasila Project Achievement (EN):</label>
+                    <textarea
+                      rows={2}
+                      value={editingRapor.projekPancasilaEn || ''}
+                      onChange={e => setEditingRapor({ ...editingRapor, projekPancasilaEn: e.target.value })}
+                      className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border border-sky-200 dark:border-sky-800 rounded-xl text-xs text-slate-900 dark:text-white"
+                      placeholder={generateEnglishProjekP5()}
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Keputusan Kenaikan */}
@@ -2355,11 +4115,12 @@ export const RaporView: React.FC<RaporViewProps> = ({
                 <select
                   value={editingRapor.statusKenaikan || 'Naik ke Kelas Berikutnya'}
                   onChange={e => setEditingRapor({ ...editingRapor, statusKenaikan: e.target.value as any })}
-                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-bold"
+                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-bold cursor-pointer"
                 >
-                  <option value="Naik ke Kelas Berikutnya">Naik ke Kelas Berikutnya</option>
+                  <option value="Naik ke Kelas Berikutnya">Naik (Naik ke Kelas Berikutnya)</option>
+                  <option value="Tinggal di Kelas">Tidak Naik (Tinggal di Kelas)</option>
+                  <option value="-">- (Belum Ditentukan)</option>
                   <option value="Lulus">Lulus</option>
-                  <option value="Tinggal di Kelas">Tinggal di Kelas</option>
                   <option value="Sedang Berjalan">Sedang Berjalan</option>
                 </select>
               </div>

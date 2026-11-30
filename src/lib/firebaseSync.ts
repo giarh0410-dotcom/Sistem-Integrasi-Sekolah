@@ -22,10 +22,12 @@ const MAX_FIRESTORE_DOC_BYTES = 700_000;
 const CHUNK_TARGET_BYTES = 600_000;
 const MAX_BATCH_OPS = 400;
 const MAX_BATCH_BYTES = 4_000_000;
-const FIRESTORE_OP_TIMEOUT_MS = 4_500;
-const FIRESTORE_REST_TIMEOUT_MS = 12_000;
+const FIRESTORE_OP_TIMEOUT_MS = 6_000;
+const FIRESTORE_REST_TIMEOUT_MS = 20_000;
 const SDK_DEGRADED_COOLDOWN_MS = 60_000;
 const WRITE_QUOTA_COOLDOWN_MS = 5 * 60_000;
+
+const inFlightCollectionFetches = new Map<string, Promise<Array<{ id: string } & Record<string, any>>>>();
 
 let sdkTransportDegradedUntil = 0;
 let writeQuotaExhaustedUntil = 0;
@@ -115,6 +117,35 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
   }
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  label: string
+): Promise<Response> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      controller.abort(new Error(`FIRESTORE_TIMEOUT: ${label} exceeded ${timeoutMs}ms`));
+    } catch {
+      controller.abort();
+    }
+  }, timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err: any) {
+    const msg = String(err?.message || err || '').toLowerCase();
+    if (timedOut || err?.name === 'AbortError' || msg.includes('aborted')) {
+      throw new Error(`FIRESTORE_TIMEOUT: ${label} aborted after ${timeoutMs}ms`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function toFirestoreRestValue(val: unknown): Record<string, any> {
   if (val === null || val === undefined) {
     return { nullValue: null };
@@ -193,49 +224,45 @@ async function firestoreRestUpsert(
   docId: string,
   docObj: Record<string, any>
 ): Promise<void> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FIRESTORE_OP_TIMEOUT_MS);
-  try {
-    const fields: Record<string, any> = {};
-    for (const [k, v] of Object.entries(docObj)) {
-      if (v !== undefined) {
-        fields[k] = toFirestoreRestValue(v);
-      }
+  const fields: Record<string, any> = {};
+  for (const [k, v] of Object.entries(docObj)) {
+    if (v !== undefined) {
+      fields[k] = toFirestoreRestValue(v);
     }
-    const url = `${getFirestoreRestBase()}/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
-    const headers = await getOptionalAuthHeaders();
-    const res = await fetch(url, {
+  }
+  const url = `${getFirestoreRestBase()}/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+  const headers = await getOptionalAuthHeaders();
+  const res = await fetchWithTimeout(
+    url,
+    {
       method: 'PATCH',
       headers,
-      body: JSON.stringify({ fields }),
-      signal: controller.signal
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`HTTP ${res.status} ${text}`);
-    }
-  } finally {
-    clearTimeout(timer);
+      body: JSON.stringify({ fields })
+    },
+    FIRESTORE_OP_TIMEOUT_MS,
+    `restUpsert(${collectionName}/${docId})`
+  );
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status} ${text}`);
   }
 }
 
 async function firestoreRestDelete(collectionName: string, docId: string): Promise<void> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FIRESTORE_OP_TIMEOUT_MS);
-  try {
-    const url = `${getFirestoreRestBase()}/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
-    const headers = await getOptionalAuthHeaders();
-    const res = await fetch(url, {
+  const url = `${getFirestoreRestBase()}/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+  const headers = await getOptionalAuthHeaders();
+  const res = await fetchWithTimeout(
+    url,
+    {
       method: 'DELETE',
-      headers,
-      signal: controller.signal
-    });
-    if (!res.ok && res.status !== 404) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`HTTP ${res.status} ${text}`);
-    }
-  } finally {
-    clearTimeout(timer);
+      headers
+    },
+    FIRESTORE_OP_TIMEOUT_MS,
+    `restDelete(${collectionName}/${docId})`
+  );
+  if (!res.ok && res.status !== 404) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status} ${text}`);
   }
 }
 
@@ -273,23 +300,21 @@ async function firestoreRestCommit(
     });
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FIRESTORE_REST_TIMEOUT_MS);
-  try {
-    const url = `${getFirestoreRestBase()}:commit?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
-    const headers = await getOptionalAuthHeaders();
-    const res = await fetch(url, {
+  const url = `${getFirestoreRestBase()}:commit?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+  const headers = await getOptionalAuthHeaders();
+  const res = await fetchWithTimeout(
+    url,
+    {
       method: 'POST',
       headers,
-      body: JSON.stringify({ writes }),
-      signal: controller.signal
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`HTTP ${res.status} ${text}`);
-    }
-  } finally {
-    clearTimeout(timer);
+      body: JSON.stringify({ writes })
+    },
+    FIRESTORE_REST_TIMEOUT_MS,
+    `restCommit(${collectionName})`
+  );
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status} ${text}`);
   }
 }
 
@@ -326,73 +351,81 @@ async function commitBatchWithFallback(
 async function firestoreRestQueryCollection(
   collectionName: string
 ): Promise<Array<{ id: string } & Record<string, any>>> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FIRESTORE_REST_TIMEOUT_MS);
-  try {
-    const url = `${getFirestoreRestBase()}:runQuery?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
-    const headers = await getOptionalAuthHeaders();
-    const res = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        structuredQuery: {
-          from: [{ collectionId: collectionName }]
-        }
-      }),
-      signal: controller.signal
-    });
+  const headers = await getOptionalAuthHeaders();
+  const rawDocs: Array<{ id: string } & Record<string, any>> = [];
+  const seenTokens = new Set<string>();
+  let pageToken: string | undefined;
+
+  do {
+    const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+    const url = `${getFirestoreRestBase()}/${encodeURIComponent(collectionName)}?pageSize=200${tokenParam}&key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'GET',
+        headers
+      },
+      FIRESTORE_REST_TIMEOUT_MS,
+      `restList(${collectionName})`
+    );
     if (!res.ok) {
       const text = await res.text().catch(() => '');
       throw new Error(`HTTP ${res.status} ${text}`);
     }
-    const rows = (await res.json()) as Array<{ document?: { name?: string; fields?: Record<string, any> } }>;
-    const rawDocs: Array<{ id: string } & Record<string, any>> = [];
-    for (const row of rows || []) {
-      if (!row?.document?.name) continue;
-      const parts = row.document.name.split('/');
+    const payload = (await res.json()) as {
+      documents?: Array<{ name?: string; fields?: Record<string, any> }>;
+      nextPageToken?: string;
+    };
+    for (const docItem of payload.documents || []) {
+      if (!docItem?.name) continue;
+      const parts = docItem.name.split('/');
       const docId = parts[parts.length - 1];
-      const fields = row.document.fields || {};
+      const fields = docItem.fields || {};
       const parsed: Record<string, any> = {};
       for (const [k, v] of Object.entries(fields)) {
         parsed[k] = fromFirestoreRestValue(v);
       }
       rawDocs.push({ ...parsed, id: docId });
     }
-    return rawDocs;
-  } finally {
-    clearTimeout(timer);
-  }
+    const nextToken = payload.nextPageToken;
+    if (nextToken && !seenTokens.has(nextToken)) {
+      seenTokens.add(nextToken);
+      pageToken = nextToken;
+    } else {
+      pageToken = undefined;
+    }
+  } while (pageToken);
+
+  return rawDocs;
 }
 
 async function firestoreRestGetDoc(
   collectionName: string,
   docId: string
 ): Promise<({ id: string } & Record<string, any>) | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FIRESTORE_OP_TIMEOUT_MS);
-  try {
-    const url = `${getFirestoreRestBase()}/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
-    const headers = await getOptionalAuthHeaders();
-    const res = await fetch(url, {
+  const url = `${getFirestoreRestBase()}/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+  const headers = await getOptionalAuthHeaders();
+  const res = await fetchWithTimeout(
+    url,
+    {
       method: 'GET',
-      headers,
-      signal: controller.signal
-    });
-    if (res.status === 404) return null;
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`HTTP ${res.status} ${text}`);
-    }
-    const docData = (await res.json()) as { name?: string; fields?: Record<string, any> };
-    const fields = docData?.fields || {};
-    const parsed: Record<string, any> = {};
-    for (const [k, v] of Object.entries(fields)) {
-      parsed[k] = fromFirestoreRestValue(v);
-    }
-    return { ...parsed, id: docId };
-  } finally {
-    clearTimeout(timer);
+      headers
+    },
+    FIRESTORE_OP_TIMEOUT_MS,
+    `restGet(${collectionName}/${docId})`
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status} ${text}`);
   }
+  const docData = (await res.json()) as { name?: string; fields?: Record<string, any> };
+  const fields = docData?.fields || {};
+  const parsed: Record<string, any> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    parsed[k] = fromFirestoreRestValue(v);
+  }
+  return { ...parsed, id: docId };
 }
 
 /**
@@ -778,7 +811,7 @@ export async function dbFetchItem<T>(
   collectionName: string,
   docId: string,
   fromServer = false,
-  options?: { rethrowOnQuota?: boolean }
+  options?: { rethrowOnQuota?: boolean; rethrowOnTransient?: boolean }
 ): Promise<T | null> {
   const path = `${collectionName}/${docId}`;
   try {
@@ -816,10 +849,67 @@ export async function dbFetchItem<T>(
     return rawDoc as T | null;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path, {
-      rethrowOnQuota: options?.rethrowOnQuota
+      rethrowOnQuota: options?.rethrowOnQuota,
+      rethrowOnTransient: options?.rethrowOnTransient
     });
     return null;
   }
+}
+
+async function fetchCollectionRawDocs(
+  collectionName: string,
+  fromServer: boolean
+): Promise<Array<{ id: string } & Record<string, any>>> {
+  const colRef = collection(db, collectionName);
+  let rawDocs: Array<{ id: string } & Record<string, any>> | null = null;
+
+  if (isSdkDegraded()) {
+    rawDocs = await firestoreRestQueryCollection(collectionName);
+  } else if (fromServer) {
+    try {
+      const querySnapshot = await withTimeout(
+        getDocsFromServer(colRef),
+        FIRESTORE_OP_TIMEOUT_MS,
+        `getDocsFromServer(${collectionName})`
+      );
+      rawDocs = [];
+      querySnapshot.forEach((d) => {
+        rawDocs!.push({ ...d.data(), id: d.id } as { id: string } & Record<string, any>);
+      });
+    } catch (err) {
+      if (isTransportOrTimeoutError(err)) markSdkDegraded();
+      try {
+        rawDocs = await firestoreRestQueryCollection(collectionName);
+      } catch {
+        const fallbackSnap = await withTimeout(
+          getDocs(colRef),
+          FIRESTORE_OP_TIMEOUT_MS,
+          `getDocs(${collectionName})`
+        );
+        rawDocs = [];
+        fallbackSnap.forEach((d) => {
+          rawDocs!.push({ ...d.data(), id: d.id } as { id: string } & Record<string, any>);
+        });
+      }
+    }
+  } else {
+    try {
+      const querySnapshot = await withTimeout(
+        getDocs(colRef),
+        FIRESTORE_OP_TIMEOUT_MS,
+        `getDocs(${collectionName})`
+      );
+      rawDocs = [];
+      querySnapshot.forEach((d) => {
+        rawDocs!.push({ ...d.data(), id: d.id } as { id: string } & Record<string, any>);
+      });
+    } catch (err) {
+      if (isTransportOrTimeoutError(err)) markSdkDegraded();
+      rawDocs = await firestoreRestQueryCollection(collectionName);
+    }
+  }
+
+  return rawDocs;
 }
 
 /**
@@ -828,58 +918,19 @@ export async function dbFetchItem<T>(
 export async function dbFetchCollection<T>(
   collectionName: string,
   fromServer = false,
-  options?: { rethrowOnQuota?: boolean }
+  options?: { rethrowOnQuota?: boolean; rethrowOnTransient?: boolean }
 ): Promise<T[]> {
   try {
-    const colRef = collection(db, collectionName);
-    let rawDocs: Array<{ id: string } & Record<string, any>> | null = null;
-
-    if (isSdkDegraded()) {
-      rawDocs = await firestoreRestQueryCollection(collectionName);
-    } else if (fromServer) {
-      try {
-        const querySnapshot = await withTimeout(
-          getDocsFromServer(colRef),
-          FIRESTORE_OP_TIMEOUT_MS,
-          `getDocsFromServer(${collectionName})`
-        );
-        rawDocs = [];
-        querySnapshot.forEach((d) => {
-          rawDocs!.push({ ...d.data(), id: d.id } as { id: string } & Record<string, any>);
-        });
-      } catch (err) {
-        if (isTransportOrTimeoutError(err)) markSdkDegraded();
-        try {
-          rawDocs = await firestoreRestQueryCollection(collectionName);
-        } catch {
-          const fallbackSnap = await withTimeout(
-            getDocs(colRef),
-            FIRESTORE_OP_TIMEOUT_MS,
-            `getDocs(${collectionName})`
-          );
-          rawDocs = [];
-          fallbackSnap.forEach((d) => {
-            rawDocs!.push({ ...d.data(), id: d.id } as { id: string } & Record<string, any>);
-          });
-        }
-      }
-    } else {
-      try {
-        const querySnapshot = await withTimeout(
-          getDocs(colRef),
-          FIRESTORE_OP_TIMEOUT_MS,
-          `getDocs(${collectionName})`
-        );
-        rawDocs = [];
-        querySnapshot.forEach((d) => {
-          rawDocs!.push({ ...d.data(), id: d.id } as { id: string } & Record<string, any>);
-        });
-      } catch (err) {
-        if (isTransportOrTimeoutError(err)) markSdkDegraded();
-        rawDocs = await firestoreRestQueryCollection(collectionName);
-      }
+    const cacheKey = `${collectionName}:${fromServer ? 'server' : 'default'}`;
+    let pending = inFlightCollectionFetches.get(cacheKey);
+    if (!pending) {
+      pending = fetchCollectionRawDocs(collectionName, fromServer).finally(() => {
+        inFlightCollectionFetches.delete(cacheKey);
+      });
+      inFlightCollectionFetches.set(cacheKey, pending);
     }
 
+    const rawDocs = await pending;
     const cacheMap = new Map<string, string>();
     for (const docItem of rawDocs) {
       cacheMap.set(docItem.id, canonicalStringify(docItem));
@@ -888,7 +939,8 @@ export async function dbFetchCollection<T>(
     return reassembleDocsFromFirestore<T>(rawDocs);
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, collectionName, {
-      rethrowOnQuota: options?.rethrowOnQuota
+      rethrowOnQuota: options?.rethrowOnQuota,
+      rethrowOnTransient: options?.rethrowOnTransient
     });
     return [];
   }
@@ -1059,23 +1111,21 @@ let serverRelayUnavailable = false;
 export async function saveLiveSesiServerRelay<T extends { id: string }>(sesi: T): Promise<boolean> {
   if (serverRelayUnavailable) return false;
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
-    try {
-      const res = await fetch('/api/cbt/live-sessions', {
+    const res = await fetchWithTimeout(
+      '/api/cbt/live-sessions',
+      {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(sesi),
-        signal: controller.signal
-      });
-      if (res.status === 404 || res.status === 405) {
-        serverRelayUnavailable = true;
-        return false;
-      }
-      return res.ok;
-    } finally {
-      clearTimeout(timer);
+        body: JSON.stringify(sesi)
+      },
+      3000,
+      'saveLiveSesiServerRelay'
+    );
+    if (res.status === 404 || res.status === 405) {
+      serverRelayUnavailable = true;
+      return false;
     }
+    return res.ok;
   } catch {
     return false;
   }
@@ -1084,24 +1134,22 @@ export async function saveLiveSesiServerRelay<T extends { id: string }>(sesi: T)
 export async function fetchLiveSesiServerRelay<T>(): Promise<{ ok: boolean; items: T[] }> {
   if (serverRelayUnavailable) return { ok: false, items: [] };
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
-    try {
-      const res = await fetch('/api/cbt/live-sessions', {
+    const res = await fetchWithTimeout(
+      '/api/cbt/live-sessions',
+      {
         method: 'GET',
-        cache: 'no-store',
-        signal: controller.signal
-      });
-      if (res.status === 404 || res.status === 405) {
-        serverRelayUnavailable = true;
-        return { ok: false, items: [] };
-      }
-      if (!res.ok) return { ok: false, items: [] };
-      const data = (await res.json()) as { sessions?: T[] };
-      return { ok: true, items: Array.isArray(data?.sessions) ? data.sessions : [] };
-    } finally {
-      clearTimeout(timer);
+        cache: 'no-store'
+      },
+      3000,
+      'fetchLiveSesiServerRelay'
+    );
+    if (res.status === 404 || res.status === 405) {
+      serverRelayUnavailable = true;
+      return { ok: false, items: [] };
     }
+    if (!res.ok) return { ok: false, items: [] };
+    const data = (await res.json()) as { sessions?: T[] };
+    return { ok: true, items: Array.isArray(data?.sessions) ? data.sessions : [] };
   } catch {
     return { ok: false, items: [] };
   }
@@ -1110,21 +1158,19 @@ export async function fetchLiveSesiServerRelay<T>(): Promise<{ ok: boolean; item
 export async function deleteLiveSesiServerRelay(sesiId: string): Promise<boolean> {
   if (serverRelayUnavailable) return false;
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
-    try {
-      const res = await fetch(`/api/cbt/live-sessions/${encodeURIComponent(sesiId)}`, {
-        method: 'DELETE',
-        signal: controller.signal
-      });
-      if (res.status === 404 || res.status === 405) {
-        serverRelayUnavailable = true;
-        return false;
-      }
-      return res.ok;
-    } finally {
-      clearTimeout(timer);
+    const res = await fetchWithTimeout(
+      `/api/cbt/live-sessions/${encodeURIComponent(sesiId)}`,
+      {
+        method: 'DELETE'
+      },
+      3000,
+      'deleteLiveSesiServerRelay'
+    );
+    if (res.status === 404 || res.status === 405) {
+      serverRelayUnavailable = true;
+      return false;
     }
+    return res.ok;
   } catch {
     return false;
   }

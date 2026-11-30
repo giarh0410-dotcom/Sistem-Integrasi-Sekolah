@@ -35,42 +35,43 @@ import {
 
 // Official Logo SMP Islam Modern Al Fakhir (Vector Octagram with Crescent & Calligraphy)
 const AlFakhirLogo = ({ className = "w-36 h-auto" }: { className?: string }) => (
-  <svg viewBox="0 0 200 200" className={className} xmlns="http://www.w3.org/2000/svg">
+  <svg viewBox="0 0 200 200" className={className} xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logo SMP Islam Modern Al Fakhir">
     <g transform="translate(100,100)">
       {/* Outer 8-Point Star Border (Khatam) */}
       <polygon 
-        points="0,-88 25,-62 62,-62 62,-25 88,0 62,25 62,62 25,62 0,88 -25,62 -62,62 -62,25 -88,0 -62,-25 -62,-62 -25,-62" 
+        points="0,-88 25.7,-62 62,-62 62,-25.7 88,0 62,25.7 62,62 25.7,62 0,88 -25.7,62 -62,62 -62,25.7 -88,0 -62,-25.7 -62,-62 -25.7,-62" 
         fill="#ffffff" 
         stroke="#0d9488" 
-        strokeWidth="6"
+        strokeWidth="5"
+        strokeLinejoin="round"
       />
       <polygon 
-        points="0,-82 23,-58 58,-58 58,-23 82,0 58,23 58,58 23,58 0,82 -23,58 -58,58 -58,23 -82,0 -58,-23 -58,-58 -23,-58" 
+        points="0,-80 23,-56 56,-56 56,-23 80,0 56,23 56,56 23,56 0,80 -23,56 -56,56 -56,23 -80,0 -56,-23 -56,-56 -23,-56" 
         fill="#ffffff" 
         stroke="#115e59" 
-        strokeWidth="2"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
       />
       {/* Dark Teal Inner Disc */}
-      <circle cx="0" cy="0" r="54" fill="#0f766e" stroke="#fbbf24" strokeWidth="2.5" />
-      
-      {/* Stars on Top Arc */}
-      <circle cx="-20" cy="-32" r="2" fill="#fbbf24" />
-      <circle cx="-10" cy="-37" r="2.5" fill="#fbbf24" />
-      <circle cx="0" cy="-39" r="3" fill="#fbbf24" />
-      <circle cx="10" cy="-37" r="2.5" fill="#fbbf24" />
-      <circle cx="20" cy="-32" r="2" fill="#fbbf24" />
+      <circle cx="0" cy="0" r="58" fill="#0f766e" stroke="#fbbf24" strokeWidth="2.5" />
+      <circle cx="0" cy="0" r="53" fill="none" stroke="#fbbf24" strokeWidth="0.75" opacity="0.55" />
 
-      {/* Gold Crescent & Open Book / Rays */}
-      <path d="M-28 10 Q0 -22 28 10 L18 18 Q0 -6 -18 18 Z" fill="#fbbf24"/>
-      <circle cx="0" cy="-6" r="4.5" fill="#fbbf24"/>
-      <path d="M-32 20 Q0 32 32 20 L32 26 Q0 38 -32 26 Z" fill="#ffffff"/>
-      
+      {/* Stars on Top Arc */}
+      <circle cx="-14" cy="-38" r="2" fill="#fbbf24" />
+      <circle cx="0" cy="-41" r="2.6" fill="#fbbf24" />
+      <circle cx="14" cy="-38" r="2" fill="#fbbf24" />
+
+      {/* Gold Dome & Open Book / Rays */}
+      <circle cx="0" cy="-26" r="3.5" fill="#fbbf24" />
+      <path d="M-24 -2 Q0 -26 24 -2 L15 5 Q0 -12 -15 5 Z" fill="#fbbf24" />
+      <path d="M-28 5 Q0 15 28 5 L28 11 Q0 21 -28 11 Z" fill="#ffffff" />
+
       {/* School Name Typography */}
-      <text x="0" y="38" fontSize="8" fontFamily="Arial, sans-serif" fontWeight="bold" fill="#ffffff" textAnchor="middle" letterSpacing="0.5">
+      <text x="0" y="27" fontSize="6.5" fontFamily="Arial, sans-serif" fontWeight="700" fill="#ffffff" textAnchor="middle" letterSpacing="0.4">
         SMP ISLAM MODERN
       </text>
-      <text x="0" y="50" fontSize="12" fontFamily="Arial, sans-serif" fontWeight="900" fill="#fbbf24" textAnchor="middle" letterSpacing="1">
-        AL FAKHİR
+      <text x="0" y="40" fontSize="10.5" fontFamily="Arial, sans-serif" fontWeight="900" fill="#fbbf24" textAnchor="middle" letterSpacing="0.6">
+        AL FAKHIR
       </text>
     </g>
   </svg>
@@ -821,7 +822,17 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
 
                     {/* Official Octagram Logo in Center */}
                     <div className="my-10 flex flex-col items-center justify-center">
-                      <AlFakhirLogo className="w-44 h-auto drop-shadow-sm" />
+                      {schoolSettings?.logoUrl &&
+                      !schoolSettings.logoUrl.includes('SMP ISLAM MODERN') &&
+                      !schoolSettings.logoUrl.includes('images.unsplash.com') ? (
+                        <img
+                          src={schoolSettings.logoUrl}
+                          alt={schoolSettings.namaSekolah || 'Logo Sekolah'}
+                          className="w-44 h-44 object-contain drop-shadow-sm"
+                        />
+                      ) : (
+                        <AlFakhirLogo className="w-44 h-auto drop-shadow-sm" />
+                      )}
                     </div>
 
                     {/* Student Info Box Section */}

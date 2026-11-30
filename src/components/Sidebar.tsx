@@ -41,7 +41,9 @@ import {
   ClipboardCheck,
   Edit3,
   BarChart3,
-  Activity
+  Activity,
+  Globe,
+  Target
 } from 'lucide-react';
 import { Role, SubTab, AbsensiSubTab, CbtSubTab, KeuanganSubTab, AdministrasiSubTab, PengaturanSubTab, RaporSubTab } from '../types/school';
 
@@ -1104,6 +1106,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </span>
                       </button>
 
+                      {/* 1b. Rapor Bilingual (ID / EN) */}
+                      <button
+                        onClick={() => {
+                          setActiveTab('rapor');
+                          if (setRaporSubTab) setRaporSubTab('rapor_bilingual');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          raporSubTab === 'rapor_bilingual'
+                            ? 'bg-sky-600/15 text-sky-400 border border-sky-500/25 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Globe className="w-3.5 h-3.5 text-sky-400" />
+                          <span>Rapor Bilingual (ID/EN)</span>
+                        </div>
+                        <span className="text-[9px] bg-sky-500/20 text-sky-300 border border-sky-500/30 px-1 py-0.5 rounded font-bold">
+                          ID/EN
+                        </span>
+                      </button>
+
                       {/* Rapor Tahfidz (Al-Qur'an) */}
                       <button
                         onClick={() => {
@@ -1125,7 +1148,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </span>
                       </button>
 
-                      {/* 2. Input Nilai Massal (Guru / Admin) */}
+                      {/* 2. Tujuan Pembelajaran (Guru / Admin) */}
+                      {currentRole !== 'siswa' && currentRole !== 'kepsek' && (
+                        <button
+                          onClick={() => {
+                            setActiveTab('rapor');
+                            if (setRaporSubTab) setRaporSubTab('tujuan_pembelajaran');
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                            raporSubTab === 'tujuan_pembelajaran'
+                              ? 'bg-indigo-600/15 text-indigo-400 border border-indigo-500/20 shadow-sm'
+                              : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Target className="w-3.5 h-3.5 text-indigo-400" />
+                            <span>Tujuan Pembelajaran</span>
+                          </div>
+                          <span className="text-[9px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-1 py-0.5 rounded font-bold">
+                            TP
+                          </span>
+                        </button>
+                      )}
+
+                      {/* 3. Input Nilai Massal (Guru / Admin) */}
                       {currentRole !== 'siswa' && currentRole !== 'kepsek' && (
                         <button
                           onClick={() => {
@@ -1140,7 +1186,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         >
                           <div className="flex items-center gap-2">
                             <Sliders className="w-3.5 h-3.5 text-blue-400" />
-                            <span>Input Nilai Massal</span>
+                            <span>Input Nilai Massal & Manual</span>
                           </div>
                           <span className="text-[9px] bg-blue-500/20 text-blue-300 border border-blue-500/30 px-1 py-0.5 rounded font-bold">
                             Mapel

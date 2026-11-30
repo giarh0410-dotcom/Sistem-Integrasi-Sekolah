@@ -562,6 +562,52 @@ function buildRuang12SeatsFromPreset(siswaList: Siswa[]): DenahKursi[] {
   return buildSeatsFromPreset(RUANG_12_PRESET_SEATS, siswaList);
 }
 
+export function findStudentRoomAndSeat(siswa: { nama?: string; nis?: string; nisn?: string }): { ruang: string; meja: number; kursi: number } | null {
+  if (!siswa) return null;
+  const allPresets: { roomNo: number; presets: RuangPresetSeatDef[] }[] = [
+    { roomNo: 2, presets: RUANG_2_PRESET_SEATS },
+    { roomNo: 3, presets: RUANG_3_PRESET_SEATS },
+    { roomNo: 5, presets: RUANG_5_PRESET_SEATS },
+    { roomNo: 6, presets: RUANG_6_PRESET_SEATS },
+    { roomNo: 7, presets: RUANG_7_PRESET_SEATS },
+    { roomNo: 8, presets: RUANG_8_PRESET_SEATS },
+    { roomNo: 9, presets: RUANG_9_PRESET_SEATS },
+    { roomNo: 10, presets: RUANG_10_PRESET_SEATS },
+    { roomNo: 11, presets: RUANG_11_PRESET_SEATS },
+    { roomNo: 12, presets: RUANG_12_PRESET_SEATS }
+  ];
+
+  const targetNis = (siswa.nis || '').trim();
+  const targetNama = (siswa.nama || '').trim().toLowerCase();
+
+  for (const { roomNo, presets } of allPresets) {
+    for (const seat of presets) {
+      if (targetNis && seat.nis && seat.nis.trim() === targetNis) {
+        return {
+          ruang: `Ruang ${roomNo}`,
+          meja: seat.tableIndex ?? Math.floor((seat.nomorKursi - 1) / 4) + 1,
+          kursi: seat.nomorKursi
+        };
+      }
+      const seatNama = (seat.namaSiswa || '').trim().toLowerCase();
+      if (
+        targetNama &&
+        seatNama &&
+        (seatNama === targetNama ||
+          (seatNama.length > 5 && targetNama.includes(seatNama)) ||
+          (targetNama.length > 5 && seatNama.includes(targetNama)))
+      ) {
+        return {
+          ruang: `Ruang ${roomNo}`,
+          meja: seat.tableIndex ?? Math.floor((seat.nomorKursi - 1) / 4) + 1,
+          kursi: seat.nomorKursi
+        };
+      }
+    }
+  }
+  return null;
+}
+
 function upsertRoomPreset(
   rooms: DenahRuangItem[],
   roomNo: number,

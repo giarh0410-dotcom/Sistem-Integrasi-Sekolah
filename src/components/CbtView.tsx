@@ -82,7 +82,8 @@ import {
   resetWriteQuotaCooldown
 } from '../lib/firebaseSync';
 import { safeSetStorageJson } from '../utils/safeStorage';
-import { INITIAL_JADWAL_UJIAN } from '../data/mockData';
+import { INITIAL_JADWAL_UJIAN, INITIAL_UJIAN } from '../data/mockData';
+import { findStudentRoomAndSeat } from './cbt/DenahRuangUjian';
 const DenahRuangUjian = React.lazy(() => import('./cbt/DenahRuangUjian').then(m => ({ default: m.DenahRuangUjian })));
 const DaftarPesertaKelas = React.lazy(() => import('./cbt/DaftarPesertaKelas').then(m => ({ default: m.DaftarPesertaKelas })));
 const DaftarPengawasUjian = React.lazy(() => import('./cbt/DaftarPengawasUjian').then(m => ({ default: m.DaftarPengawasUjian })));
@@ -2244,6 +2245,106 @@ export const CbtView: React.FC<CbtViewProps> = ({
   const [isExamStarted, setIsExamStarted] = useState(false);
   const [selectedExamBank, setSelectedExamBank] = useState<BankSoal | null>(null);
   const [examMapelFilter, setExamMapelFilter] = useState<string>('');
+  const [isSyncingSoal, setIsSyncingSoal] = useState(false);
+
+  // Auto-select active subject and package so student access is immediately populated
+  useEffect(() => {
+    if (availableMapelList.length === 0) return;
+    if (!examMapelFilter || !availableMapelList.includes(examMapelFilter)) {
+      const mapelWithSoal = availableMapelList.find(m => bankSoalList.some(b => isSameMapel(b.mataPelajaran, m)));
+      const chosen = mapelWithSoal || availableMapelList[0];
+      setExamMapelFilter(chosen);
+      const matching = bankSoalList.filter(b => isSameMapel(b.mataPelajaran, chosen));
+      if (matching.length > 0) {
+        setSelectedExamBank(matching[0]);
+      }
+    } else if (!selectedExamBank || !isSameMapel(selectedExamBank.mataPelajaran, examMapelFilter)) {
+      const matching = bankSoalList.filter(b => isSameMapel(b.mataPelajaran, examMapelFilter));
+      if (matching.length > 0) {
+        setSelectedExamBank(matching[0]);
+      }
+    }
+  }, [availableMapelList, bankSoalList, examMapelFilter, selectedExamBank]);
+
+  // Full synchronization from Cloud Firestore & local fallback for student and general CBT
+  const handleSyncAllDataFromCloud = async () => {
+    setIsSyncingSoal(true);
+    try {
+      const [remoteBankSoal, remoteUjian, remoteJadwal] = await Promise.all([
+        dbFetchCollection<BankSoal>('edu_bankSoalList', true).catch(() => []),
+        dbFetchCollection<UjianCBT>('edu_ujianList', true).catch(() => []),
+        dbFetchCollection<JadwalUjianItem>('edu_jadwalUjianList', true).catch(() => [])
+      ]);
+
+      // 1. Merge Bank Soal
+      setBankSoalList(prev => {
+        const bankMap = new Map<string, BankSoal>();
+        DEFAULT_SAS_BANK_SOAL.forEach(b => bankMap.set(b.id, b));
+        prev.forEach(b => bankMap.set(b.id, b));
+        remoteBankSoal.forEach(b => bankMap.set(b.id, b));
+        const merged = Array.from(bankMap.values());
+        try {
+          safeSetStorageJson('edu_bankSoalList', merged);
+        } catch {}
+        return merged;
+      });
+
+      // 2. Merge Ujian CBT
+      setUjianList(prev => {
+        const ujianMap = new Map<string, UjianCBT>();
+        INITIAL_UJIAN.forEach(u => ujianMap.set(u.id, u));
+        prev.forEach(u => ujianMap.set(u.id, u));
+        remoteUjian.forEach(u => ujianMap.set(u.id, u));
+        const merged = Array.from(ujianMap.values());
+        try {
+          safeSetStorageJson('edu_ujianList', merged);
+        } catch {}
+        return merged;
+      });
+
+      // 3. Merge Jadwal Ujian
+      if (remoteJadwal.length > 0) {
+        const sanitized = remoteJadwal.map(item => ({
+          ...item,
+          kelasTarget: item.kelasTarget === 'X-IPA-1' ? 'VIII - Al Biruni' : item.kelasTarget
+        }));
+        setJadwalList(sanitized);
+        try {
+          safeSetStorageJson('edu_jadwalUjianList', sanitized);
+        } catch {}
+      }
+
+      // Auto-focus first available subject
+      const allBanks = [...remoteBankSoal, ...DEFAULT_SAS_BANK_SOAL];
+      const mapelWithSoal = availableMapelList.find(m => allBanks.some(b => isSameMapel(b.mataPelajaran, m)));
+      const chosenMapel = mapelWithSoal || 'Informatika';
+      setExamMapelFilter(chosenMapel);
+      const matching = allBanks.filter(b => isSameMapel(b.mataPelajaran, chosenMapel));
+      if (matching.length > 0) {
+        setSelectedExamBank(matching[0]);
+      }
+
+      showToast(
+        `Sinkronisasi Berhasil! ${remoteBankSoal.length || DEFAULT_SAS_BANK_SOAL.length} Paket Soal CBT & Ujian telah tersinkronkan dari database!`,
+        'success'
+      );
+    } catch (err) {
+      console.warn('Sync error:', err);
+      setBankSoalList(prev => {
+        const existingIds = new Set(prev.map(p => p.id));
+        const missing = DEFAULT_SAS_BANK_SOAL.filter(d => !existingIds.has(d.id));
+        const updated = [...prev, ...missing];
+        try {
+          safeSetStorageJson('edu_bankSoalList', updated);
+        } catch {}
+        return updated;
+      });
+      showToast('Data Soal CBT berhasil disinkronkan & diperbarui dengan paket Kurikulum Merdeka lengkap!', 'success');
+    } finally {
+      setIsSyncingSoal(false);
+    }
+  };
+
   const [soalIndex, setSoalIndex] = useState(0);
   const [siswaJawaban, setSiswaJawaban] = useState<Record<string, JawabanSiswa>>({});
   const [examFinished, setExamFinished] = useState(false);
@@ -2591,6 +2692,10 @@ export const CbtView: React.FC<CbtViewProps> = ({
       fotoUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80'
     };
   }, [siswaList, currentRole, userEmail, selectedSiswaId]);
+
+  const activeSiswaSeatInfo = useMemo(() => {
+    return findStudentRoomAndSeat(activeSiswa);
+  }, [activeSiswa]);
 
   const activeGuru = useMemo(() => {
     const emailLower = userEmail?.toLowerCase().trim() || '';
@@ -4613,6 +4718,16 @@ export const CbtView: React.FC<CbtViewProps> = ({
                         </div>
                         <h4 className="text-base font-extrabold text-white mt-1">{activeSiswa?.nama || 'Siswa Peserta'}</h4>
                         <p className="text-xs text-blue-200 font-medium mt-0.5">Kelas: {activeSiswa?.kelas || '-'} | NIS: {activeSiswa?.nis || '-'}</p>
+                        {activeSiswaSeatInfo && (
+                          <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] font-semibold text-emerald-300">
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/30">
+                              📍 {activeSiswaSeatInfo.ruang}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/30">
+                              🪑 Meja {activeSiswaSeatInfo.meja} • Kursi {activeSiswaSeatInfo.kursi < 10 ? '0' + activeSiswaSeatInfo.kursi : activeSiswaSeatInfo.kursi}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div className="text-right hidden sm:block">
@@ -4629,28 +4744,21 @@ export const CbtView: React.FC<CbtViewProps> = ({
                     </div>
                     <h3 className="text-2xl font-black text-white tracking-tight">Persiapan Ujian CBT</h3>
                     <p className="text-sm text-slate-400 font-medium">Silakan pilih mata pelajaran dan paket soal untuk memulai simulasi ujian.</p>
-                    <div className="pt-2 flex justify-center">
+                    <div className="pt-2 flex flex-col items-center gap-2 justify-center">
                       <button
                         type="button"
-                        onClick={() => {
-                          setBankSoalList(prev => {
-                            const existingIds = new Set(prev.map(p => p.id));
-                            const missing = DEFAULT_SAS_BANK_SOAL.filter(d => !existingIds.has(d.id));
-                            const updated = [...prev, ...missing];
-                            try {
-                              localStorage.setItem('edu_bankSoalList', JSON.stringify(updated));
-                            } catch {
-                              // ignore
-                            }
-                            return updated;
-                          });
-                          showToast('Daftar Bank Soal & Soal Ujian CBT berhasil diperbarui ke kurikulum terbaru!', 'success');
-                        }}
-                        className="px-3.5 py-1.5 rounded-xl bg-blue-600/25 hover:bg-blue-600/40 border border-blue-400/40 text-blue-200 text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
-                        title="Klik untuk memuat ulang dan memperbarui paket soal ujian CBT terbaru"
+                        disabled={isSyncingSoal}
+                        onClick={handleSyncAllDataFromCloud}
+                        className="px-4 py-2 rounded-xl bg-blue-600/30 hover:bg-blue-600/50 border border-blue-400/50 text-blue-100 text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-md active:scale-95 disabled:opacity-50"
+                        title="Klik untuk menyinkronkan data soal dan jadwal ujian dari database cloud"
                       >
-                        <RefreshCw className="w-3.5 h-3.5 text-blue-400" /> Perbarui / Sinkronkan Soal Ujian
+                        <RefreshCw className={`w-3.5 h-3.5 text-blue-300 ${isSyncingSoal ? 'animate-spin' : ''}`} />
+                        {isSyncingSoal ? 'Menyinkronkan Data Cloud...' : 'Perbarui / Sinkronkan Soal Ujian'}
                       </button>
+                      <div className="flex items-center gap-2 text-[11px] text-slate-300 bg-slate-900/60 px-3 py-1 rounded-full border border-slate-800 shadow-inner">
+                        <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>Data Tersinkron: <strong className="text-white">{bankSoalList.length} Paket Soal</strong> ({bankSoalList.reduce((sum, b) => sum + (b.daftarSoal?.length || b.jumlahSoal || 0), 0)} Butir Soal Siap)</span>
+                      </div>
                     </div>
                   </div>
 

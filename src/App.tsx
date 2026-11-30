@@ -78,7 +78,8 @@ import {
   TransaksiKeuangan,
   SchoolSettings,
   EkstrakurikulerItem,
-  GajiPembayaran
+  GajiPembayaran,
+  JadwalUjianItem
 } from './types/school';
 
 import { 
@@ -469,7 +470,8 @@ export default function App() {
               hasilUjianRes,
               settingsRes,
               raporRes,
-              tahfidzRes
+              tahfidzRes,
+              jadwalRes
             ] = await Promise.all([
               safeFetch<RombelKelas>('edu_rombelList'),
               safeFetch<Siswa>('edu_siswaList'),
@@ -480,7 +482,8 @@ export default function App() {
               safeFetch<HasilUjian>('edu_hasilUjianList'),
               safeFetch<SchoolSettings>('edu_schoolSettings'),
               safeFetch<RaporSiswa>('edu_raporList'),
-              safeFetch<RaporTahfidzSiswa>('edu_raporTahfidzList')
+              safeFetch<RaporTahfidzSiswa>('edu_raporTahfidzList'),
+              safeFetch<JadwalUjianItem>('edu_jadwalUjianList')
             ]);
 
             if (rombelRes.data.length > 0) {
@@ -499,24 +502,37 @@ export default function App() {
               remoteCollectionHashRef.current.set('edu_mapelList', computeCollectionHash(mapelRes.data));
               setMapelList(mapelRes.data);
             }
-            if (bankSoalRes.data.length > 0) {
-              remoteCollectionHashRef.current.set('edu_bankSoalList', computeCollectionHash(bankSoalRes.data));
-              setBankSoalList(() => {
-                const remote = bankSoalRes.data;
-                const existingIds = new Set(remote.map(b => b.id));
-                const missingDefaults = INITIAL_BANK_SOAL.filter(d => !existingIds.has(d.id));
-                return [...missingDefaults, ...remote];
-              });
+            
+            // Merge bank soal: Combine remote documents with complete default SAS bank soal
+            setBankSoalList(prev => {
+              const remote = bankSoalRes.data;
+              const bankMap = new Map<string, BankSoal>();
+              INITIAL_BANK_SOAL.forEach(b => bankMap.set(b.id, b));
+              prev.forEach(b => bankMap.set(b.id, b));
+              remote.forEach(b => bankMap.set(b.id, b));
+              const merged = Array.from(bankMap.values());
+              remoteCollectionHashRef.current.set('edu_bankSoalList', computeCollectionHash(merged));
+              safeSetStorageJson('edu_bankSoalList', merged);
+              return merged;
+            });
+
+            // Merge ujian CBT
+            setUjianList(prev => {
+              const remote = ujianRes.data;
+              const ujianMap = new Map<string, UjianCBT>();
+              INITIAL_UJIAN.forEach(u => ujianMap.set(u.id, u));
+              prev.forEach(u => ujianMap.set(u.id, u));
+              remote.forEach(u => ujianMap.set(u.id, u));
+              const merged = Array.from(ujianMap.values());
+              remoteCollectionHashRef.current.set('edu_ujianList', computeCollectionHash(merged));
+              safeSetStorageJson('edu_ujianList', merged);
+              return merged;
+            });
+
+            if (jadwalRes.data.length > 0) {
+              safeSetStorageJson('edu_jadwalUjianList', jadwalRes.data);
             }
-            if (ujianRes.data.length > 0) {
-              remoteCollectionHashRef.current.set('edu_ujianList', computeCollectionHash(ujianRes.data));
-              setUjianList(() => {
-                const remote = ujianRes.data;
-                const existingIds = new Set(remote.map(u => u.id));
-                const missingDefaults = INITIAL_UJIAN.filter(d => !existingIds.has(d.id));
-                return [...missingDefaults, ...remote];
-              });
-            }
+
             if (hasilUjianRes.ok && hasilUjianRes.data.length > 0) {
               remoteCollectionHashRef.current.set('edu_hasilUjianList', computeCollectionHash(hasilUjianRes.data));
               setHasilUjianList(hasilUjianRes.data);
@@ -961,7 +977,11 @@ export default function App() {
 
     const unsubs: (() => void)[] = [];
 
-    const listenCollection = <T extends { id: string }>(colName: string, setter: React.Dispatch<React.SetStateAction<T[]>>) => {
+    const listenCollection = <T extends { id: string }>(
+      colName: string,
+      setter: React.Dispatch<React.SetStateAction<T[]>>,
+      mergeWithDefaults?: (items: T[]) => T[]
+    ) => {
       try {
         const unsub = dbSubscribeCollection<T>(
           colName,
@@ -971,12 +991,14 @@ export default function App() {
             if (colName === 'edu_tarifBiayaList' && localStorage.getItem('edu_tarif_force_clear') === 'true') return;
             if (colName === 'edu_siswaList' && localStorage.getItem('edu_siswa_force_clear') === 'true') return;
 
-            const incomingHash = computeCollectionHash(items);
+            const finalItems = mergeWithDefaults ? mergeWithDefaults(items) : items;
+            const incomingHash = computeCollectionHash(finalItems);
             remoteCollectionHashRef.current.set(colName, incomingHash);
 
             setter((prev) => {
               if (computeCollectionHash(prev) !== incomingHash) {
-                return items;
+                safeSetStorageJson(colName, finalItems);
+                return finalItems;
               }
               return prev;
             });
@@ -994,8 +1016,16 @@ export default function App() {
     listenCollection<RombelKelas>('edu_rombelList', setRombelList);
     listenCollection<Siswa>('edu_siswaList', setSiswaList);
     listenCollection<MataPelajaranItem>('edu_mapelList', setMapelList);
-    listenCollection<BankSoal>('edu_bankSoalList', setBankSoalList);
-    listenCollection<UjianCBT>('edu_ujianList', setUjianList);
+    listenCollection<BankSoal>('edu_bankSoalList', setBankSoalList, (items) => {
+      const itemIds = new Set(items.map(i => i.id));
+      const missing = INITIAL_BANK_SOAL.filter(b => !itemIds.has(b.id));
+      return [...items, ...missing];
+    });
+    listenCollection<UjianCBT>('edu_ujianList', setUjianList, (items) => {
+      const itemIds = new Set(items.map(i => i.id));
+      const missing = INITIAL_UJIAN.filter(u => !itemIds.has(u.id));
+      return [...items, ...missing];
+    });
     listenCollection<HasilUjian>('edu_hasilUjianList', setHasilUjianList);
 
     if (currentRole !== 'siswa') {

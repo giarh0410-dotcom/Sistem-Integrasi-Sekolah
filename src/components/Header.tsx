@@ -27,7 +27,7 @@ interface HeaderProps {
   onLogout?: () => void;
   theme: 'dark' | 'light';
   setTheme: (theme: 'dark' | 'light') => void;
-  firebaseSyncStatus?: 'idle' | 'saving' | 'saved' | 'error';
+  firebaseSyncStatus?: 'idle' | 'saving' | 'saved' | 'local' | 'error';
   colorTheme?: string;
   setColorTheme?: (theme: string) => void;
 }
@@ -77,17 +77,26 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className={`${theme === 'light' ? 'bg-white text-slate-900 border-slate-200' : 'bg-[#0A0A0A] text-white border-slate-800'} border-b sticky top-0 z-40 shadow-sm transition-all duration-300`}>
+    <header className={`${theme === 'light' ? 'bg-white text-slate-900 border-slate-200 shadow-sm' : 'bg-slate-950/60 backdrop-blur-2xl backdrop-saturate-150 text-white border-white/15 shadow-[0_14px_38px_-12px_rgba(2,6,23,0.88),inset_0_-1px_0_rgba(255,255,255,0.08)]'} border-b sticky top-0 z-40 relative transition-all duration-300`}>
+      {theme === 'dark' && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-white/40 to-transparent"
+        />
+      )}
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         
         {/* Brand */}
         <div className="flex items-center gap-3">
           {schoolSettings?.logoUrl ? (
-            <div className={`w-9 h-9 rounded-lg p-1 border flex items-center justify-center shrink-0 shadow-md overflow-hidden ${theme === 'light' ? 'bg-slate-100 border-slate-300' : 'bg-white/10 border-slate-700'}`}>
+            <div className={`relative w-10 h-10 rounded-xl p-1.5 border flex items-center justify-center shrink-0 overflow-hidden ${theme === 'light' ? 'bg-slate-100 border-slate-300 shadow-md' : 'bg-gradient-to-b from-white/25 via-white/10 to-white/[0.04] border-white/30 shadow-[0_8px_20px_rgba(2,6,23,0.55),inset_0_1.5px_1px_rgba(255,255,255,0.65)]'}`}>
+              {theme === 'dark' && (
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+              )}
               <img 
                 src={schoolSettings.logoUrl} 
                 alt="Logo Sekolah" 
-                className="w-full h-full object-contain" 
+                className="relative z-10 w-full h-full object-contain drop-shadow-[0_1px_4px_rgba(0,0,0,0.35)]" 
                 onError={(e) => {
                   const target = e.target as HTMLImageElement;
                   target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="%232563eb"/><text x="50" y="58" font-size="45" fill="white" text-anchor="middle" font-weight="bold">S</text></svg>';
@@ -95,40 +104,46 @@ export const Header: React.FC<HeaderProps> = ({
               />
             </div>
           ) : (
-            <div className="w-8 h-8 bg-blue-600 rounded flex items-center justify-center font-bold text-white shadow-md shadow-blue-600/30">
+            <div className="glossy-icon-well w-9 h-9 bg-gradient-to-b from-sky-400 via-blue-600 to-blue-700 rounded-xl flex items-center justify-center font-bold text-white border border-sky-200/40 shadow-md shadow-blue-600/35">
               S
             </div>
           )}
           <div>
-            <h1 className={`font-semibold text-sm sm:text-base tracking-tight uppercase flex items-center gap-2 ${theme === 'light' ? 'text-slate-900' : 'text-white'}`}>
+            <h1 className={`font-semibold text-sm sm:text-base tracking-tight uppercase flex items-center gap-2 ${theme === 'light' ? 'text-slate-900' : 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'}`}>
               {schoolSettings?.namaSekolah || 'EduPortal Pro'}
-              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-500 border border-blue-500/20">
+              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${theme === 'light' ? 'bg-blue-500/10 text-blue-600 border-blue-500/20' : 'bg-sky-500/15 text-sky-300 border-sky-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'}`}>
                 v2026
               </span>
             </h1>
-            <p className={`text-[13px] font-bold hidden sm:block tracking-wide ${theme === 'light' ? 'text-blue-600' : 'text-cyan-400 drop-shadow-[0_0_8px_rgba(34,211,238,0.6)]'}`}>
+            <p className={`text-[13px] font-bold hidden sm:block tracking-wide ${theme === 'light' ? 'text-blue-600' : 'text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.45)]'}`}>
               {schoolSettings ? `Akreditasi ${schoolSettings.akreditasi}` : 'Sistem Informasi Manajemen, CBT & Keuangan Terpadu'}
             </p>
           </div>
         </div>
 
         {/* Center/Right Controls */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3">
 
           {/* Firebase Auto-save Cloud Indicator */}
           <div 
-            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm ${
+            className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all backdrop-blur-md ${
               firebaseSyncStatus === 'saving'
-                ? 'bg-amber-500/10 text-amber-500 border-amber-500/20'
+                ? 'bg-gradient-to-b from-amber-500/20 to-amber-950/40 text-amber-300 border-amber-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
                 : firebaseSyncStatus === 'saved'
-                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                ? 'bg-gradient-to-b from-emerald-500/20 to-emerald-950/40 text-emerald-300 border-emerald-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
+                : firebaseSyncStatus === 'local'
+                ? 'bg-gradient-to-b from-cyan-500/20 to-slate-900/60 text-cyan-200 border-cyan-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
                 : firebaseSyncStatus === 'error'
-                ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                ? 'bg-gradient-to-b from-rose-500/20 to-rose-950/40 text-rose-300 border-rose-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
                 : theme === 'light'
-                ? 'bg-blue-50 text-blue-700 border-blue-200'
-                : 'bg-blue-500/5 text-blue-400 border-blue-500/10'
+                ? 'bg-blue-50 text-blue-700 border-blue-200 shadow-sm'
+                : 'bg-gradient-to-b from-white/[0.11] via-sky-500/[0.10] to-slate-900/60 text-sky-300 border-white/20 shadow-[0_6px_18px_-6px_rgba(2,6,23,0.7),inset_0_1px_0_rgba(255,255,255,0.3)]'
             }`}
-            title="Sistem Sinkronisasi Otomatis Cloud Firebase"
+            title={
+              firebaseSyncStatus === 'local'
+                ? 'Kuota tulis harian Firestore sedang penuh. Data disimpan aman di penyimpanan lokal.'
+                : 'Sistem Sinkronisasi Otomatis Cloud Firebase'
+            }
           >
             {firebaseSyncStatus === 'saving' ? (
               <>
@@ -140,14 +155,19 @@ export const Header: React.FC<HeaderProps> = ({
                 <Check className="w-3.5 h-3.5 text-emerald-400" />
                 <span className="hidden md:inline">Tersimpan</span>
               </>
+            ) : firebaseSyncStatus === 'local' ? (
+              <>
+                <Database className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="hidden md:inline">Tersimpan Lokal</span>
+              </>
             ) : firebaseSyncStatus === 'error' ? (
               <>
                 <AlertCircle className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
-                <span className="hidden md:inline">Error Sync</span>
+                <span className="hidden md:inline">Sync Ulang...</span>
               </>
             ) : (
               <>
-                <Database className="w-3.5 h-3.5 text-blue-500" />
+                <Database className="w-3.5 h-3.5 text-sky-400" />
                 <span className="hidden md:inline">Firebase Aktif</span>
               </>
             )}
@@ -157,8 +177,10 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'bg-amber-400'
                   : firebaseSyncStatus === 'saved'
                   ? 'bg-emerald-400'
+                  : firebaseSyncStatus === 'local'
+                  ? 'bg-cyan-400'
                   : firebaseSyncStatus === 'error'
-                  ? 'bg-rose-400'
+                  ? 'bg-amber-400'
                   : 'bg-emerald-400'
               }`}></span>
               <span className={`relative inline-flex rounded-full h-2 w-2 ${
@@ -166,9 +188,11 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'bg-amber-500'
                   : firebaseSyncStatus === 'saved'
                   ? 'bg-emerald-500'
+                  : firebaseSyncStatus === 'local'
+                  ? 'bg-cyan-400'
                   : firebaseSyncStatus === 'error'
-                  ? 'bg-rose-500'
-                  : 'bg-emerald-500'
+                  ? 'bg-amber-500'
+                  : 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]'
               }`}></span>
             </span>
           </div>
@@ -177,11 +201,11 @@ export const Header: React.FC<HeaderProps> = ({
             {onLogout && (
               <button
                 onClick={onLogout}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-red-950/60 hover:bg-red-900/80 text-red-300 border border-red-800/50 rounded-lg text-xs font-bold transition-all"
+                className="glossy-btn flex items-center gap-1.5 px-3.5 py-1.5 bg-gradient-to-b from-rose-500/30 via-red-800/55 to-red-950/80 hover:from-rose-500/45 hover:via-red-700/70 text-red-100 border border-rose-300/30 rounded-xl text-xs font-bold cursor-pointer"
                 title="Keluar dari Akun / Kembali ke Halaman Login"
               >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Keluar</span>
+                <LogOut className="w-3.5 h-3.5 relative z-10" />
+                <span className="hidden sm:inline relative z-10">Keluar</span>
               </button>
             )}
 

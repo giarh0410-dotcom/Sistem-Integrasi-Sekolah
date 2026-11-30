@@ -38,7 +38,9 @@ import {
   Sliders,
   Clock,
   Timer,
-  Layers
+  Layers,
+  Download,
+  UploadCloud
 } from 'lucide-react';
 import { SchoolSettings, Siswa, Guru, Staf, RombelKelas, MataPelajaranItem, AbsensiSiswaHarian, AbsensiSiswaKelas, FonnteConfig, JadwalPresensi } from '../types/school';
 import { exportAllToGoogleSheets } from '../lib/googleDriveSync';
@@ -91,6 +93,10 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isSyncingManual, setIsSyncingManual] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const backupFileInputRef = useRef<HTMLInputElement>(null);
+  const [systemFeedback, setSystemFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [confirmRestoreDemo, setConfirmRestoreDemo] = useState(false);
+  const [pendingBackupData, setPendingBackupData] = useState<Record<string, unknown> | null>(null);
 
   // Fonnte Token local testing & editing state
   const [showFonnteToken, setShowFonnteToken] = useState(false);
@@ -1511,6 +1517,216 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                     <Zap className="w-4 h-4 text-amber-300" />
                     Reset Data & Bersihkan Database
                   </button>
+                </div>
+              </div>
+
+              {systemFeedback && (
+                <div className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+                  systemFeedback.type === 'success'
+                    ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+                    : 'bg-rose-950/40 border-rose-500/40 text-rose-200'
+                }`}>
+                  {systemFeedback.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  )}
+                  <span>{systemFeedback.text}</span>
+                </div>
+              )}
+
+              <div className="p-4 bg-emerald-950/20 border border-emerald-500/30 rounded-xl space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="p-2 bg-emerald-500/20 rounded-lg shrink-0">
+                    <Database className="w-5 h-5 text-emerald-400" />
+                  </div>
+                  <div className="space-y-1">
+                    <h4 className="font-bold text-xs text-emerald-200">Pulihkan Database Awal (Data Demo Lengkap)</h4>
+                    <p className="text-[11px] text-emerald-300/80 leading-relaxed">
+                      Kembalikan seluruh data demo awal (Siswa, Guru, Rombel, Jadwal Ujian, Keuangan, dan Absensi) jika sebelumnya terhapus atau direset.
+                    </p>
+                  </div>
+                </div>
+                
+                <div className="pt-2">
+                  {!confirmRestoreDemo ? (
+                    <button
+                      onClick={() => setConfirmRestoreDemo(true)}
+                      className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl text-xs transition-all shadow-lg shadow-emerald-600/20 flex items-center gap-2 cursor-pointer w-full sm:w-auto justify-center"
+                    >
+                      <RefreshCw className="w-4 h-4 text-white" />
+                      Pulihkan Database Awal
+                    </button>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={() => {
+                          localStorage.removeItem('edu_system_reset');
+                          localStorage.removeItem('edu_siswa_force_clear');
+                          localStorage.removeItem('edu_tagihan_force_clear');
+                          localStorage.removeItem('edu_transaksi_force_clear');
+                          localStorage.removeItem('edu_tarif_force_clear');
+                          localStorage.removeItem('edu_guruList');
+                          localStorage.removeItem('edu_rombelList');
+                          localStorage.removeItem('edu_siswaList');
+                          localStorage.removeItem('edu_mapelList');
+                          localStorage.removeItem('edu_tagihanList');
+                          localStorage.removeItem('edu_transaksiList');
+                          setSystemFeedback({ type: 'success', text: 'Database awal berhasil dipulihkan! Halaman akan dimuat ulang...' });
+                          setTimeout(() => window.location.reload(), 600);
+                        }}
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl text-xs transition-all cursor-pointer"
+                      >
+                        Ya, Pulihkan Sekarang
+                      </button>
+                      <button
+                        onClick={() => setConfirmRestoreDemo(false)}
+                        className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs transition-all cursor-pointer"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Backup & Restore JSON Feature */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 bg-blue-950/20 border border-blue-500/30 rounded-xl space-y-3 flex flex-col justify-between">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2 bg-blue-500/20 rounded-lg shrink-0">
+                      <Download className="w-5 h-5 text-blue-400" />
+                    </div>
+                    <div className="space-y-1">
+                      <h4 className="font-bold text-xs text-blue-200">Backup Data Sistem (JSON)</h4>
+                      <p className="text-[11px] text-blue-300/80 leading-relaxed">
+                        Unduh seluruh database aplikasi (Siswa, Guru, Keuangan, CBT, Absensi, Rapor, dll.) ke dalam file backup berformat JSON untuk arsip atau migrasi.
+                      </p>
+                    </div>
+                  </div>
+                  
+                  <div className="pt-2">
+                    <button
+                      onClick={() => {
+                        const keys = [
+                          'edu_siswaList', 'edu_guruList', 'edu_stafList', 'edu_rombelList', 'edu_mapelList',
+                          'edu_bankSoalList', 'edu_ujianList', 'edu_jadwalUjianList', 'edu_tagihanList',
+                          'edu_transaksiList', 'edu_absensiHarian', 'edu_absensiKelasList', 'edu_absensiGuruList',
+                          'edu_raporList', 'edu_raporTahfidzList', 'edu_schoolSettings', 'edu_cbtSettings',
+                          'edu_ekskulList', 'edu_gajiList', 'edu_tarifBiayaList', 'edu_administrasiList'
+                        ];
+                        const backupData: Record<string, any> = {};
+                        keys.forEach(key => {
+                          const val = localStorage.getItem(key);
+                          if (val) {
+                            try {
+                              backupData[key] = JSON.parse(val);
+                            } catch {
+                              backupData[key] = val;
+                            }
+                          }
+                        });
+                        backupData._backupVersion = '1.0';
+                        backupData._backupTimestamp = new Date().toISOString();
+
+                        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupData, null, 2));
+                        const downloadAnchor = document.createElement('a');
+                        downloadAnchor.setAttribute("href", dataStr);
+                        downloadAnchor.setAttribute("download", `Database-Sekolah-Backup-${new Date().toISOString().split('T')[0]}.json`);
+                        document.body.appendChild(downloadAnchor);
+                        downloadAnchor.click();
+                        downloadAnchor.remove();
+                        setSystemFeedback({ type: 'success', text: 'File backup JSON berhasil diunduh.' });
+                      }}
+                      className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold rounded-xl text-xs transition-all shadow-lg shadow-blue-600/20 flex items-center gap-2 cursor-pointer w-full justify-center"
+                    >
+                      <Download className="w-4 h-4 text-white" />
+                      Unduh Backup JSON
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-4 bg-purple-950/20 border border-purple-500/30 rounded-xl space-y-3 flex flex-col justify-between">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2 bg-purple-500/20 rounded-lg shrink-0">
+                      <UploadCloud className="w-5 h-5 text-purple-400" />
+                    </div>
+                    <div className="space-y-1">
+                      <h4 className="font-bold text-xs text-purple-200">Pulihkan Data dari File Backup</h4>
+                      <p className="text-[11px] text-purple-300/80 leading-relaxed">
+                        Unggah file backup JSON sebelumnya untuk mengembalikan seluruh data sekolah secara utuh ke perangkat ini.
+                      </p>
+                    </div>
+                  </div>
+                  
+                  <div className="pt-2">
+                    <input
+                      type="file"
+                      accept=".json"
+                      ref={backupFileInputRef}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = (ev) => {
+                          try {
+                            const content = ev.target?.result as string;
+                            const parsed = JSON.parse(content);
+                            if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+                              throw new Error('Format file backup tidak valid');
+                            }
+                            setPendingBackupData(parsed);
+                            setSystemFeedback(null);
+                          } catch (err) {
+                            setSystemFeedback({ type: 'error', text: 'Gagal membaca file backup: Pastikan file JSON backup valid.' });
+                            console.error(err);
+                          }
+                          if (e.target) e.target.value = '';
+                        };
+                        reader.readAsText(file);
+                      }}
+                      className="hidden"
+                    />
+                    {!pendingBackupData ? (
+                      <button
+                        onClick={() => backupFileInputRef.current?.click()}
+                        className="px-4 py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-extrabold rounded-xl text-xs transition-all shadow-lg shadow-purple-600/20 flex items-center gap-2 cursor-pointer w-full justify-center"
+                      >
+                        <UploadCloud className="w-4 h-4 text-white" />
+                        Unggah File Backup (.json)
+                      </button>
+                    ) : (
+                      <div className="space-y-2">
+                        <p className="text-[11px] text-purple-200 font-semibold">
+                          File backup siap dipulihkan. Data saat ini akan ditimpa. Lanjutkan?
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => {
+                              Object.keys(pendingBackupData).forEach(key => {
+                                if (!key.startsWith('_')) {
+                                  localStorage.setItem(key, JSON.stringify(pendingBackupData[key]));
+                                }
+                              });
+                              localStorage.removeItem('edu_system_reset');
+                              setPendingBackupData(null);
+                              setSystemFeedback({ type: 'success', text: 'Database berhasil dipulihkan dari file backup! Halaman akan dimuat ulang...' });
+                              setTimeout(() => window.location.reload(), 600);
+                            }}
+                            className="px-3 py-2 bg-purple-600 hover:bg-purple-500 text-white font-extrabold rounded-xl text-xs transition-all cursor-pointer flex-1"
+                          >
+                            Ya, Timpa & Pulihkan
+                          </button>
+                          <button
+                            onClick={() => setPendingBackupData(null)}
+                            className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs transition-all cursor-pointer"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 

@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'path';
+import fs from 'fs';
 import { GoogleGenAI, Type } from '@google/genai';
 import dotenv from 'dotenv';
 import { suggestAyatForMateri, PRINSIP_PEMBELAJARAN_MENDALAM } from './src/lib/quranAyatPresets';
@@ -18,6 +19,63 @@ app.use(express.json({ limit: '10mb' }));
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
+});
+
+// Live CBT Monitoring Session Relay (in-memory + /tmp persistence for cross-browser resilience)
+const CBT_RELAY_FILE = '/tmp/cbt_live_sessions.json';
+const liveCbtSessionsMap = new Map<string, any>();
+
+try {
+  if (fs.existsSync(CBT_RELAY_FILE)) {
+    const raw = fs.readFileSync(CBT_RELAY_FILE, 'utf-8');
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      parsed.forEach((s: any) => {
+        if (s && typeof s.id === 'string') {
+          liveCbtSessionsMap.set(s.id, s);
+        }
+      });
+    }
+  }
+} catch {
+  // ignore corrupted temp file
+}
+
+const persistLiveRelayToDisk = () => {
+  try {
+    fs.writeFileSync(CBT_RELAY_FILE, JSON.stringify(Array.from(liveCbtSessionsMap.values())), 'utf-8');
+  } catch {
+    // ignore disk write failures
+  }
+};
+
+app.get('/api/cbt/live-sessions', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ sessions: Array.from(liveCbtSessionsMap.values()) });
+});
+
+app.post('/api/cbt/live-sessions', (req, res) => {
+  const payload = req.body;
+  if (!payload || typeof payload.id !== 'string' || !payload.id.trim()) {
+    return res.status(400).json({ error: 'Invalid session payload' });
+  }
+  const existing = liveCbtSessionsMap.get(payload.id);
+  const existingTs = existing ? new Date(existing.updatedAt || existing.lastHeartbeat || 0).getTime() : 0;
+  const incomingTs = new Date(payload.updatedAt || payload.lastHeartbeat || Date.now()).getTime();
+  if (!existing || Number.isNaN(existingTs) || incomingTs >= existingTs) {
+    liveCbtSessionsMap.set(payload.id, payload);
+    persistLiveRelayToDisk();
+  }
+  res.json({ success: true, session: liveCbtSessionsMap.get(payload.id) });
+});
+
+app.delete('/api/cbt/live-sessions/:id', (req, res) => {
+  const id = String(req.params.id || '');
+  if (id) {
+    liveCbtSessionsMap.delete(id);
+    persistLiveRelayToDisk();
+  }
+  res.json({ success: true });
 });
 
 function getNormalizedGeminiKey() {
@@ -90,15 +148,13 @@ app.post('/api/export-sheets', async (req, res) => {
       });
     }
 
-    const { google } = await import('googleapis');
-    const oauth2Client = new google.auth.OAuth2();
-    oauth2Client.setCredentials({ access_token: accessToken });
-
-    const sheets = google.sheets({ version: 'v4', auth: oauth2Client });
-        
-    // Create new Google Spreadsheet
-    const createRes = await sheets.spreadsheets.create({
-      requestBody: {
+    const createRes = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
         properties: {
           title: title || 'Laporan Keuangan & Administrasi Sekolah',
         },
@@ -108,15 +164,20 @@ app.post('/api/export-sheets', async (req, res) => {
               title: sheetName || 'Ringkasan Data',
               gridProperties: {
                 frozenRowCount: 1,
-              }
+              },
             },
           },
         ],
-      },
+      }),
     });
 
-    const spreadsheetId = createRes.data.spreadsheetId;
-    const spreadsheetUrl = createRes.data.spreadsheetUrl;
+    if (!createRes.ok) {
+      throw new Error(`Sheets create failed: ${createRes.status}`);
+    }
+
+    const createdSheet = await createRes.json() as { spreadsheetId?: string; spreadsheetUrl?: string };
+    const spreadsheetId = createdSheet.spreadsheetId;
+    const spreadsheetUrl = createdSheet.spreadsheetUrl;
 
     if (!spreadsheetId) {
       throw new Error('Gagal membuat Spreadsheet di Google Drive.');
@@ -124,14 +185,22 @@ app.post('/api/export-sheets', async (req, res) => {
 
     // Populate data
     const values = [columns, ...(rows || [])];
-    await sheets.spreadsheets.values.update({
-      spreadsheetId,
-      range: `${sheetName || 'Ringkasan Data'}!A1`,
-      valueInputOption: 'USER_ENTERED',
-      requestBody: {
-        values,
-      },
-    });
+    const targetSheet = encodeURIComponent(`${sheetName || 'Ringkasan Data'}!A1`);
+    const updateRes = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${targetSheet}?valueInputOption=USER_ENTERED`,
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ values }),
+      }
+    );
+
+    if (!updateRes.ok) {
+      throw new Error(`Sheets update failed: ${updateRes.status}`);
+    }
 
     return res.json({
       success: true,

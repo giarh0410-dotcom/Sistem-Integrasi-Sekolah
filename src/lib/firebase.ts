@@ -5,7 +5,18 @@ import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+let firestoreDb;
+try {
+  firestoreDb = initializeFirestore(
+    app,
+    { experimentalForceLongPolling: true },
+    firebaseConfig.firestoreDatabaseId
+  );
+} catch {
+  firestoreDb = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+}
+export const db = firestoreDb;
 setLogLevel("silent");
 
 const provider = new GoogleAuthProvider();
@@ -105,9 +116,29 @@ export interface FirestoreErrorInfo {
   }
 }
 
-export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+export function isFirestoreQuotaError(error: unknown): boolean {
+  const errStr = (error instanceof Error ? error.message : String(error || '')).toLowerCase();
+  return (
+    errStr.includes('resource-exhausted') ||
+    errStr.includes('resource_exhausted') ||
+    errStr.includes('quota limit exceeded') ||
+    errStr.includes('quota_exceeded') ||
+    errStr.includes('quota exceeded') ||
+    errStr.includes('http 429')
+  );
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null,
+  options?: { rethrowOnQuota?: boolean }
+) {
+  const errStr = error instanceof Error ? error.message : String(error);
+  const isQuota = isFirestoreQuotaError(error);
+  
   const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    error: errStr,
     authInfo: {
       userId: auth.currentUser?.uid,
       email: auth.currentUser?.email,
@@ -122,6 +153,15 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
     operationType,
     path
   };
-  if (!String(error).includes('resource-exhausted')) { console.error('Firestore Error: ', JSON.stringify(errInfo)); }
+
+  if (isQuota) {
+    console.warn(`Firestore Quota Exceeded (${operationType} on ${path}). Falling back to local storage.`);
+    if (options?.rethrowOnQuota) {
+      throw new Error(`QUOTA_EXCEEDED: ${errStr}`);
+    }
+    return;
+  }
+
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }

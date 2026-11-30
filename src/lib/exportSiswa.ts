@@ -562,3 +562,166 @@ export function exportSiswaToPdf(
   doc.save(fileName);
   return fileName;
 }
+
+export async function exportSiswaCredentialsToExcel(
+  students: Siswa[],
+  options?: ExportSiswaOptions
+): Promise<string> {
+  const schoolName = (options?.schoolName || DEFAULT_SCHOOL_NAME).toUpperCase();
+  const filterLabel = options?.filterLabel || 'Daftar Akun Login & CBT Siswa';
+  const todayText = formatDateId(new Date());
+
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = schoolName;
+  workbook.created = new Date();
+
+  const sheet = workbook.addWorksheet('Akun Login Siswa', {
+    views: [{ state: 'frozen', ySplit: 4 }]
+  });
+
+  const cols = [
+    { header: 'No', key: 'no', width: 6, align: 'center' as const },
+    { header: 'Nama Lengkap Siswa', key: 'nama', width: 32, align: 'left' as const },
+    { header: 'Kelas / Rombel', key: 'kelas', width: 22, align: 'left' as const },
+    { header: 'NISN', key: 'nisn', width: 15, align: 'center' as const, isText: true },
+    { header: 'NIS', key: 'nis', width: 14, align: 'center' as const, isText: true },
+    { header: 'Username Akun', key: 'username', width: 24, align: 'left' as const, isText: true },
+    { header: 'Password Akun', key: 'password', width: 20, align: 'left' as const, isText: true },
+    { header: 'Status', key: 'status', width: 12, align: 'center' as const }
+  ];
+
+  sheet.columns = cols.map(c => ({ key: c.key, width: c.width }));
+  const lastColLetter = sheet.getColumn(cols.length).letter;
+
+  sheet.mergeCells(`A1:${lastColLetter}1`);
+  const titleCell = sheet.getCell('A1');
+  titleCell.value = `DAFTAR USERNAME & PASSWORD AKUN SISWA — ${schoolName}`;
+  titleCell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+  titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0A2E5C' } };
+  titleCell.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+  sheet.getRow(1).height = 28;
+
+  sheet.mergeCells(`A2:${lastColLetter}2`);
+  const subCell = sheet.getCell('A2');
+  const lengkapCount = students.filter(s => safeStr(s.username) && safeStr(s.password)).length;
+  subCell.value = `${filterLabel}  |  Diunduh: ${todayText}  |  Total: ${students.length} Siswa (${lengkapCount} Akun Lengkap)`;
+  subCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF1E293B' } };
+  subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+  subCell.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+  sheet.getRow(2).height = 20;
+
+  sheet.getRow(3).height = 8;
+
+  const headerRow = sheet.getRow(4);
+  headerRow.height = 24;
+  cols.forEach((c, idx) => {
+    const cell = headerRow.getCell(idx + 1);
+    cell.value = c.header;
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+    cell.alignment = { horizontal: c.align || 'left', vertical: 'middle' };
+    cell.border = {
+      top: { style: 'thin', color: { argb: 'FF94A3B8' } },
+      bottom: { style: 'medium', color: { argb: 'FF0F172A' } },
+      left: { style: 'thin', color: { argb: 'FF94A3B8' } },
+      right: { style: 'thin', color: { argb: 'FF94A3B8' } }
+    };
+  });
+
+  const sortedStudents = [...students].sort((a, b) => {
+    const kCmp = safeStr(a.kelas).localeCompare(safeStr(b.kelas), 'id');
+    return kCmp !== 0 ? kCmp : safeStr(a.nama).localeCompare(safeStr(b.nama), 'id');
+  });
+
+  sortedStudents.forEach((s, idx) => {
+    const row = sheet.getRow(5 + idx);
+    row.height = 20;
+    const vals = [
+      idx + 1,
+      safeStr(s.nama) || '-',
+      safeStr(s.kelas) || '-',
+      safeStr(s.nisn) || '-',
+      safeStr(s.nis) || '-',
+      safeStr(s.username) || '-',
+      safeStr(s.password) || '-',
+      safeStr(s.status) || 'Aktif'
+    ];
+    vals.forEach((val, colIdx) => {
+      const cell = row.getCell(colIdx + 1);
+      cell.value = val;
+      if (cols[colIdx].isText) cell.numFmt = '@';
+      cell.font = {
+        name: colIdx === 5 || colIdx === 6 ? 'Consolas' : 'Calibri',
+        size: 10,
+        bold: colIdx === 1 || colIdx === 5
+      };
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF' }
+      };
+      cell.alignment = { horizontal: cols[colIdx].align || 'left', vertical: 'middle' };
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+      };
+    });
+  });
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  });
+  const fileName = buildFileName('xlsx', {
+    ...options,
+    fileNamePrefix: options?.fileNamePrefix || 'akun_login_siswa'
+  });
+  saveAs(blob, fileName);
+  return fileName;
+}
+
+export function exportSiswaCredentialsToCsv(
+  students: Siswa[],
+  options?: ExportSiswaOptions
+): string {
+  const headers = ['No', 'Nama Lengkap Siswa', 'Kelas', 'NISN', 'NIS', 'Username', 'Password', 'Status'];
+  const escapeCsv = (val: string) => {
+    const clean = safeStr(val);
+    if (/[",\n\r]/.test(clean)) return `"${clean.replace(/"/g, '""')}"`;
+    return clean;
+  };
+
+  const sortedStudents = [...students].sort((a, b) => {
+    const kCmp = safeStr(a.kelas).localeCompare(safeStr(b.kelas), 'id');
+    return kCmp !== 0 ? kCmp : safeStr(a.nama).localeCompare(safeStr(b.nama), 'id');
+  });
+
+  const lines = [headers.join(',')];
+  sortedStudents.forEach((s, idx) => {
+    lines.push(
+      [
+        String(idx + 1),
+        escapeCsv(s.nama),
+        escapeCsv(s.kelas),
+        escapeCsv(s.nisn),
+        escapeCsv(s.nis),
+        escapeCsv(s.username || ''),
+        escapeCsv(s.password || ''),
+        escapeCsv(s.status || 'Aktif')
+      ].join(',')
+    );
+  });
+
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], {
+    type: 'text/csv;charset=utf-8;'
+  });
+  const fileName = buildFileName('csv', {
+    ...options,
+    fileNamePrefix: options?.fileNamePrefix || 'akun_login_siswa'
+  });
+  saveAs(blob, fileName);
+  return fileName;
+}
+

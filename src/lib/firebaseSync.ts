@@ -2,16 +2,398 @@ import {
   collection, 
   doc, 
   getDocs, 
+  getDocsFromServer,
   setDoc, 
   deleteDoc, 
   writeBatch,
+  getDoc,
   getDocFromServer,
   onSnapshot
 } from 'firebase/firestore';
-import { db, OperationType, handleFirestoreError } from './firebase';
+import { auth, db, OperationType, handleFirestoreError, isFirestoreQuotaError } from './firebase';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 // Memory cache for differential sync to drastically reduce Firestore write quota
 const collectionCache = new Map<string, Map<string, string>>();
+
+// Firestore hard limit is 1,048,576 bytes per document and ~10 MiB per batch.
+// Keep generous safety margins for protobuf/field-path overhead.
+const MAX_FIRESTORE_DOC_BYTES = 700_000;
+const CHUNK_TARGET_BYTES = 600_000;
+const MAX_BATCH_OPS = 400;
+const MAX_BATCH_BYTES = 4_000_000;
+const FIRESTORE_OP_TIMEOUT_MS = 4_500;
+const FIRESTORE_REST_TIMEOUT_MS = 12_000;
+const SDK_DEGRADED_COOLDOWN_MS = 60_000;
+const WRITE_QUOTA_COOLDOWN_MS = 5 * 60_000;
+
+let sdkTransportDegradedUntil = 0;
+let writeQuotaExhaustedUntil = 0;
+
+function isSdkDegraded(): boolean {
+  return Date.now() < sdkTransportDegradedUntil;
+}
+
+function markSdkDegraded() {
+  sdkTransportDegradedUntil = Date.now() + SDK_DEGRADED_COOLDOWN_MS;
+}
+
+export function isWriteQuotaExhausted(): boolean {
+  return Date.now() < writeQuotaExhaustedUntil;
+}
+
+export function resetWriteQuotaCooldown() {
+  writeQuotaExhaustedUntil = 0;
+}
+
+function markWriteQuotaExhausted() {
+  writeQuotaExhaustedUntil = Date.now() + WRITE_QUOTA_COOLDOWN_MS;
+}
+
+function isTransportOrTimeoutError(err: unknown): boolean {
+  const msg = String((err as any)?.message || err || '').toLowerCase();
+  return (
+    msg.includes('firestore_timeout') ||
+    msg.includes('offline') ||
+    msg.includes('unavailable') ||
+    msg.includes('deadline-exceeded') ||
+    msg.includes('network') ||
+    msg.includes('aborted') ||
+    msg.includes('failed to fetch')
+  );
+}
+
+const utf8Encoder = new TextEncoder();
+
+function sortObjectKeysDeep(value: unknown): unknown {
+  if (value === null || value === undefined || typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(sortObjectKeysDeep);
+  }
+  const obj = value as Record<string, unknown>;
+  const sorted: Record<string, unknown> = {};
+  const keys = Object.keys(obj).sort();
+  for (const k of keys) {
+    if (obj[k] !== undefined) {
+      sorted[k] = sortObjectKeysDeep(obj[k]);
+    }
+  }
+  return sorted;
+}
+
+export function canonicalStringify(value: unknown): string {
+  try {
+    return JSON.stringify(sortObjectKeysDeep(value));
+  } catch {
+    return '';
+  }
+}
+
+function getUtf8ByteLength(value: unknown): number {
+  try {
+    return utf8Encoder.encode(JSON.stringify(value)).length;
+  } catch {
+    return 0;
+  }
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`FIRESTORE_TIMEOUT: ${label} exceeded ${ms}ms`));
+        }, ms);
+      })
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+function toFirestoreRestValue(val: unknown): Record<string, any> {
+  if (val === null || val === undefined) {
+    return { nullValue: null };
+  }
+  if (typeof val === 'boolean') {
+    return { booleanValue: val };
+  }
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return { integerValue: '0' };
+    return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+  }
+  if (typeof val === 'string') {
+    return { stringValue: val };
+  }
+  if (Array.isArray(val)) {
+    return val.length > 0
+      ? { arrayValue: { values: val.map(toFirestoreRestValue) } }
+      : { arrayValue: {} };
+  }
+  if (typeof val === 'object') {
+    const fields: Record<string, any> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (v !== undefined) {
+        fields[k] = toFirestoreRestValue(v);
+      }
+    }
+    return Object.keys(fields).length > 0
+      ? { mapValue: { fields } }
+      : { mapValue: {} };
+  }
+  return { stringValue: String(val) };
+}
+
+function fromFirestoreRestValue(fv: any): unknown {
+  if (!fv || typeof fv !== 'object') return null;
+  if ('nullValue' in fv) return null;
+  if ('booleanValue' in fv) return Boolean(fv.booleanValue);
+  if ('integerValue' in fv) return Number(fv.integerValue);
+  if ('doubleValue' in fv) return Number(fv.doubleValue);
+  if ('stringValue' in fv) return String(fv.stringValue);
+  if ('timestampValue' in fv) return String(fv.timestampValue);
+  if ('arrayValue' in fv) {
+    const vals = Array.isArray(fv.arrayValue?.values) ? fv.arrayValue.values : [];
+    return vals.map(fromFirestoreRestValue);
+  }
+  if ('mapValue' in fv) {
+    const fields = fv.mapValue?.fields || {};
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(fields)) {
+      out[k] = fromFirestoreRestValue(v);
+    }
+    return out;
+  }
+  return null;
+}
+
+async function getOptionalAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  try {
+    if (auth.currentUser && typeof auth.currentUser.getIdToken === 'function') {
+      const token = await auth.currentUser.getIdToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // ignore if unauthenticated student session
+  }
+  return headers;
+}
+
+function getFirestoreRestBase(): string {
+  return `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents`;
+}
+
+async function firestoreRestUpsert(
+  collectionName: string,
+  docId: string,
+  docObj: Record<string, any>
+): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FIRESTORE_OP_TIMEOUT_MS);
+  try {
+    const fields: Record<string, any> = {};
+    for (const [k, v] of Object.entries(docObj)) {
+      if (v !== undefined) {
+        fields[k] = toFirestoreRestValue(v);
+      }
+    }
+    const url = `${getFirestoreRestBase()}/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const headers = await getOptionalAuthHeaders();
+    const res = await fetch(url, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ fields }),
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`HTTP ${res.status} ${text}`);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function firestoreRestDelete(collectionName: string, docId: string): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FIRESTORE_OP_TIMEOUT_MS);
+  try {
+    const url = `${getFirestoreRestBase()}/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const headers = await getOptionalAuthHeaders();
+    const res = await fetch(url, {
+      method: 'DELETE',
+      headers,
+      signal: controller.signal
+    });
+    if (!res.ok && res.status !== 404) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`HTTP ${res.status} ${text}`);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function getFirestoreRestDocName(collectionName: string, docId: string): string {
+  return `projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}`;
+}
+
+async function firestoreRestCommit(
+  collectionName: string,
+  docsToUpsert: Array<{ id: string } & Record<string, any>>,
+  idsToDelete: string[]
+): Promise<void> {
+  if (docsToUpsert.length === 0 && idsToDelete.length === 0) return;
+
+  const writes: Array<Record<string, any>> = [];
+
+  for (const docObj of docsToUpsert) {
+    const fields: Record<string, any> = {};
+    for (const [k, v] of Object.entries(docObj)) {
+      if (v !== undefined) {
+        fields[k] = toFirestoreRestValue(v);
+      }
+    }
+    writes.push({
+      update: {
+        name: getFirestoreRestDocName(collectionName, docObj.id),
+        fields
+      }
+    });
+  }
+
+  for (const id of idsToDelete) {
+    writes.push({
+      delete: getFirestoreRestDocName(collectionName, id)
+    });
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FIRESTORE_REST_TIMEOUT_MS);
+  try {
+    const url = `${getFirestoreRestBase()}:commit?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const headers = await getOptionalAuthHeaders();
+    const res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ writes }),
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`HTTP ${res.status} ${text}`);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function commitBatchWithFallback(
+  collectionName: string,
+  docsToUpsert: Array<{ id: string } & Record<string, any>>,
+  idsToDelete: string[],
+  label: string
+): Promise<void> {
+  if (docsToUpsert.length === 0 && idsToDelete.length === 0) return;
+
+  if (!isSdkDegraded()) {
+    try {
+      const batch = writeBatch(db);
+      for (const docObj of docsToUpsert) {
+        batch.set(doc(db, collectionName, docObj.id), docObj);
+      }
+      for (const id of idsToDelete) {
+        batch.delete(doc(db, collectionName, id));
+      }
+      await withTimeout(batch.commit(), FIRESTORE_OP_TIMEOUT_MS * 2, label);
+      return;
+    } catch (sdkErr) {
+      if (!isTransportOrTimeoutError(sdkErr)) {
+        throw sdkErr;
+      }
+      markSdkDegraded();
+    }
+  }
+
+  await firestoreRestCommit(collectionName, docsToUpsert, idsToDelete);
+}
+
+async function firestoreRestQueryCollection(
+  collectionName: string
+): Promise<Array<{ id: string } & Record<string, any>>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FIRESTORE_REST_TIMEOUT_MS);
+  try {
+    const url = `${getFirestoreRestBase()}:runQuery?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const headers = await getOptionalAuthHeaders();
+    const res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: collectionName }]
+        }
+      }),
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`HTTP ${res.status} ${text}`);
+    }
+    const rows = (await res.json()) as Array<{ document?: { name?: string; fields?: Record<string, any> } }>;
+    const rawDocs: Array<{ id: string } & Record<string, any>> = [];
+    for (const row of rows || []) {
+      if (!row?.document?.name) continue;
+      const parts = row.document.name.split('/');
+      const docId = parts[parts.length - 1];
+      const fields = row.document.fields || {};
+      const parsed: Record<string, any> = {};
+      for (const [k, v] of Object.entries(fields)) {
+        parsed[k] = fromFirestoreRestValue(v);
+      }
+      rawDocs.push({ ...parsed, id: docId });
+    }
+    return rawDocs;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function firestoreRestGetDoc(
+  collectionName: string,
+  docId: string
+): Promise<({ id: string } & Record<string, any>) | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FIRESTORE_OP_TIMEOUT_MS);
+  try {
+    const url = `${getFirestoreRestBase()}/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const headers = await getOptionalAuthHeaders();
+    const res = await fetch(url, {
+      method: 'GET',
+      headers,
+      signal: controller.signal
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`HTTP ${res.status} ${text}`);
+    }
+    const docData = (await res.json()) as { name?: string; fields?: Record<string, any> };
+    const fields = docData?.fields || {};
+    const parsed: Record<string, any> = {};
+    for (const [k, v] of Object.entries(fields)) {
+      parsed[k] = fromFirestoreRestValue(v);
+    }
+    return { ...parsed, id: docId };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Validates connection to Firestore at app startup (Critical constraint)
@@ -19,10 +401,12 @@ const collectionCache = new Map<string, Map<string, string>>();
 export async function validateFirestoreConnection() {
   try {
     const testDoc = doc(db, 'test', 'connection');
-    await getDocFromServer(testDoc);
+    await withTimeout(getDocFromServer(testDoc), 3_500, 'validateFirestoreConnection');
   } catch (error: any) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.warn("Please check your Firebase configuration or network connectivity.");
+    } else if (isTransportOrTimeoutError(error)) {
+      markSdkDegraded();
     }
   }
 }
@@ -39,19 +423,18 @@ function cleanObject<T>(obj: T): T {
     return obj.map(cleanObject) as unknown as T;
   }
   if (typeof obj === 'string') {
-    // Firestore has a 1MB document size limit. 
-    // Prevent huge base64 data strings (e.g. >800KB) from causing a crash.
-    if (obj.length > 800000 && obj.startsWith('data:image')) {
-      console.warn('Skipping oversized image data string to prevent Firestore limit error');
+    // Prevent a single >650KB base64 string from ever exceeding Firestore's 1MB document limit
+    if (obj.length > 650_000 && obj.startsWith('data:')) {
+      console.warn('Skipping oversized inline media string to prevent Firestore 1MB limit error');
       return '' as unknown as T;
     }
     return obj;
   }
   if (typeof obj === 'object') {
-    const cleaned: any = {};
+    const cleaned: Record<string, unknown> = {};
     for (const key in obj) {
       if (Object.prototype.hasOwnProperty.call(obj, key)) {
-        const val = obj[key];
+        const val = (obj as Record<string, unknown>)[key];
         if (val !== undefined) {
           cleaned[key] = cleanObject(val);
         }
@@ -63,61 +446,450 @@ function cleanObject<T>(obj: T): T {
 }
 
 /**
- * Saves or updates a single document in a collection
+ * Recursively strips the largest data: URLs (or truncates huge strings as last resort)
+ * until the serialized UTF-8 byte size fits within maxBytes.
  */
-export async function dbSaveItem<T extends { id: string }>(collectionName: string, item: T) {
+function shrinkOversizedDoc<T extends Record<string, any>>(docObj: T, maxBytes: number): T {
+  if (getUtf8ByteLength(docObj) <= maxBytes) {
+    return docObj;
+  }
+
+  const clone: Record<string, any> = JSON.parse(JSON.stringify(docObj));
+
+  type StringCandidate = {
+    parent: Record<string, any> | any[];
+    key: string | number;
+    length: number;
+    isDataUrl: boolean;
+  };
+
+  const collectCandidates = (node: unknown, out: StringCandidate[]) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      node.forEach((item, idx) => {
+        if (typeof item === 'string' && item.length > 2000) {
+          out.push({ parent: node, key: idx, length: item.length, isDataUrl: item.startsWith('data:') });
+        } else {
+          collectCandidates(item, out);
+        }
+      });
+      return;
+    }
+    const rec = node as Record<string, any>;
+    for (const k of Object.keys(rec)) {
+      const val = rec[k];
+      if (typeof val === 'string' && val.length > 2000) {
+        out.push({ parent: rec, key: k, length: val.length, isDataUrl: val.startsWith('data:') });
+      } else if (val && typeof val === 'object') {
+        collectCandidates(val, out);
+      }
+    }
+  };
+
+  const candidates: StringCandidate[] = [];
+  collectCandidates(clone, candidates);
+
+  // Strip largest data: URLs first, then largest regular strings if still needed
+  candidates.sort((a, b) => {
+    if (a.isDataUrl !== b.isDataUrl) return a.isDataUrl ? -1 : 1;
+    return b.length - a.length;
+  });
+
+  for (const c of candidates) {
+    if (getUtf8ByteLength(clone) <= maxBytes) break;
+    if (c.isDataUrl) {
+      (c.parent as any)[c.key] = '';
+    } else {
+      const original = String((c.parent as any)[c.key] || '');
+      if (original.length > 10_000) {
+        (c.parent as any)[c.key] = original.slice(0, 10_000) + '…';
+      }
+    }
+  }
+
+  return clone as T;
+}
+
+/**
+ * Expands an item into 1 document (normal) or parent + chunk documents (when oversized)
+ * so every written Firestore document stays safely under the 1 MiB Firestore limit.
+ */
+function expandDocForFirestore<T extends { id: string }>(
+  item: T
+): Array<{ id: string } & Record<string, any>> {
+  const cleaned = cleanObject(item) as Record<string, any>;
+  delete cleaned._isDocChunk;
+  delete cleaned._parentId;
+  delete cleaned._chunkField;
+  delete cleaned._chunkIndex;
+  delete cleaned._chunkMeta;
+
+  if (getUtf8ByteLength(cleaned) <= MAX_FIRESTORE_DOC_BYTES) {
+    return [cleaned as { id: string } & Record<string, any>];
+  }
+
+  // Find the largest top-level array field (e.g. daftarSoal on BankSoal, butirKisi, etc.)
+  let largestArrayField: string | null = null;
+  let largestArrayBytes = 0;
+
+  for (const key of Object.keys(cleaned)) {
+    const val = cleaned[key];
+    if (Array.isArray(val) && val.length > 0) {
+      const size = getUtf8ByteLength(val);
+      if (size > largestArrayBytes) {
+        largestArrayBytes = size;
+        largestArrayField = key;
+      }
+    }
+  }
+
+  if (!largestArrayField || largestArrayBytes < 50_000) {
+    return [shrinkOversizedDoc(cleaned, MAX_FIRESTORE_DOC_BYTES) as { id: string } & Record<string, any>];
+  }
+
+  const arrayItems = cleaned[largestArrayField] as any[];
+  const chunkDocs: Array<{ id: string } & Record<string, any>> = [];
+  let currentSlice: any[] = [];
+
+  const buildChunkDoc = (idx: number, items: any[]) => ({
+    id: `${cleaned.id}__chunk_${idx}`,
+    _isDocChunk: true,
+    _parentId: cleaned.id,
+    _chunkField: largestArrayField,
+    _chunkIndex: idx,
+    items
+  });
+
+  for (const rawEl of arrayItems) {
+    const safeEl =
+      rawEl && typeof rawEl === 'object'
+        ? shrinkOversizedDoc(rawEl, CHUNK_TARGET_BYTES - 50_000)
+        : rawEl;
+
+    const candidateChunk = buildChunkDoc(chunkDocs.length, [...currentSlice, safeEl]);
+    if (currentSlice.length > 0 && getUtf8ByteLength(candidateChunk) > CHUNK_TARGET_BYTES) {
+      chunkDocs.push(buildChunkDoc(chunkDocs.length, currentSlice));
+      currentSlice = [safeEl];
+    } else {
+      currentSlice.push(safeEl);
+    }
+  }
+
+  if (currentSlice.length > 0) {
+    chunkDocs.push(buildChunkDoc(chunkDocs.length, currentSlice));
+  }
+
+  const parentDoc = shrinkOversizedDoc(
+    {
+      ...cleaned,
+      id: cleaned.id,
+      [largestArrayField]: [],
+      _chunkMeta: {
+        field: largestArrayField,
+        count: chunkDocs.length
+      }
+    },
+    MAX_FIRESTORE_DOC_BYTES
+  );
+
+  return [parentDoc, ...chunkDocs];
+}
+
+/**
+ * Reassembles parent documents and their chunk documents back into complete domain objects.
+ */
+function reassembleDocsFromFirestore<T>(
+  rawDocs: Array<{ id: string } & Record<string, any>>
+): T[] {
+  const chunksByParent = new Map<
+    string,
+    Array<{ _chunkField: string; _chunkIndex: number; items: any[] }>
+  >();
+  const parentDocs: Array<{ id: string } & Record<string, any>> = [];
+
+  for (const d of rawDocs) {
+    if (d._isDocChunk === true && typeof d._parentId === 'string') {
+      const list = chunksByParent.get(d._parentId) || [];
+      list.push({
+        _chunkField: String(d._chunkField || ''),
+        _chunkIndex: Number(d._chunkIndex || 0),
+        items: Array.isArray(d.items) ? d.items : []
+      });
+      chunksByParent.set(d._parentId, list);
+    } else {
+      parentDocs.push(d);
+    }
+  }
+
+  return parentDocs.map((docObj) => {
+    const copy: Record<string, any> = { ...docObj };
+    const meta = copy._chunkMeta;
+    delete copy._chunkMeta;
+
+    if (meta && typeof meta.field === 'string') {
+      const parentChunks = chunksByParent.get(copy.id);
+      if (parentChunks && parentChunks.length > 0) {
+        parentChunks.sort((a, b) => a._chunkIndex - b._chunkIndex);
+        const merged: any[] = [];
+        for (const ch of parentChunks) {
+          if (ch._chunkField === meta.field && Array.isArray(ch.items)) {
+            merged.push(...ch.items);
+          }
+        }
+        copy[meta.field] = merged;
+      } else if (!Array.isArray(copy[meta.field])) {
+        copy[meta.field] = [];
+      }
+    }
+
+    return copy as T;
+  });
+}
+
+/**
+ * Saves or updates a single document in a collection (automatically chunking if >700KB)
+ */
+export async function dbSaveItem<T extends { id: string }>(
+  collectionName: string,
+  item: T,
+  options?: { rethrowOnQuota?: boolean }
+) {
   const path = `${collectionName}/${item.id}`;
+  if (isWriteQuotaExhausted()) {
+    if (options?.rethrowOnQuota) {
+      throw new Error('QUOTA_EXCEEDED: Firestore daily write quota cooldown active');
+    }
+    return;
+  }
   try {
-    const docRef = doc(db, collectionName, item.id);
-    const cleanedItem = cleanObject(item);
-    await setDoc(docRef, cleanedItem);
-    
-    // Update cache
+    const expandedDocs = expandDocForFirestore(item);
     const cacheMap = collectionCache.get(collectionName) || new Map<string, string>();
-    cacheMap.set(item.id, JSON.stringify(cleanedItem));
+    const newIds = new Set(expandedDocs.map((d) => d.id));
+
+    if (expandedDocs.length === 1) {
+      const single = expandedDocs[0];
+      const docRef = doc(db, collectionName, single.id);
+      if (isSdkDegraded()) {
+        await firestoreRestUpsert(collectionName, single.id, single);
+      } else {
+        try {
+          await withTimeout(setDoc(docRef, single), FIRESTORE_OP_TIMEOUT_MS, `setDoc(${path})`);
+        } catch (sdkErr: any) {
+          if (isTransportOrTimeoutError(sdkErr)) {
+            markSdkDegraded();
+            await firestoreRestUpsert(collectionName, single.id, single);
+          } else {
+            throw sdkErr;
+          }
+        }
+      }
+      cacheMap.set(single.id, canonicalStringify(single));
+    } else {
+      for (let i = 0; i < expandedDocs.length; i += MAX_BATCH_OPS) {
+        const slice = expandedDocs.slice(i, i + MAX_BATCH_OPS);
+        await commitBatchWithFallback(collectionName, slice, [], `batch.commit(${path})`);
+        for (const docObj of slice) {
+          cacheMap.set(docObj.id, canonicalStringify(docObj));
+        }
+      }
+    }
+
+    // Clean up any stale chunk docs for this item ID
+    const chunkPrefix = `${item.id}__chunk_`;
+    const staleChunkIds = Array.from(cacheMap.keys()).filter(
+      (k) => k.startsWith(chunkPrefix) && !newIds.has(k)
+    );
+    if (staleChunkIds.length > 0) {
+      await commitBatchWithFallback(collectionName, [], staleChunkIds, `cleanupChunks(${path})`);
+      for (const staleId of staleChunkIds) {
+        cacheMap.delete(staleId);
+      }
+    }
+
     collectionCache.set(collectionName, cacheMap);
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    if (isFirestoreQuotaError(error)) {
+      markWriteQuotaExhausted();
+    }
+    handleFirestoreError(error, OperationType.WRITE, path, {
+      rethrowOnQuota: options?.rethrowOnQuota
+    });
   }
 }
 
 /**
- * Deletes a single document from a collection
+ * Deletes a single document (and any associated chunks) from a collection
  */
-export async function dbDeleteItem(collectionName: string, id: string) {
+export async function dbDeleteItem(
+  collectionName: string,
+  id: string,
+  options?: { rethrowOnQuota?: boolean }
+) {
   const path = `${collectionName}/${id}`;
+  if (isWriteQuotaExhausted()) {
+    if (options?.rethrowOnQuota) {
+      throw new Error('QUOTA_EXCEEDED: Firestore daily write quota cooldown active');
+    }
+    return;
+  }
   try {
     const docRef = doc(db, collectionName, id);
-    await deleteDoc(docRef);
-    
-    // Update cache
+    if (isSdkDegraded()) {
+      await firestoreRestDelete(collectionName, id);
+    } else {
+      try {
+        await withTimeout(deleteDoc(docRef), FIRESTORE_OP_TIMEOUT_MS, `deleteDoc(${path})`);
+      } catch (sdkErr: any) {
+        if (isTransportOrTimeoutError(sdkErr)) {
+          markSdkDegraded();
+          await firestoreRestDelete(collectionName, id);
+        } else {
+          throw sdkErr;
+        }
+      }
+    }
+
     const cacheMap = collectionCache.get(collectionName);
     if (cacheMap) {
       cacheMap.delete(id);
+      const chunkPrefix = `${id}__chunk_`;
+      const staleChunkIds = Array.from(cacheMap.keys()).filter((k) => k.startsWith(chunkPrefix));
+      if (staleChunkIds.length > 0) {
+        await commitBatchWithFallback(collectionName, [], staleChunkIds, `deleteChunks(${path})`);
+        for (const staleId of staleChunkIds) {
+          cacheMap.delete(staleId);
+        }
+      }
     }
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+    if (isFirestoreQuotaError(error)) {
+      markWriteQuotaExhausted();
+    }
+    handleFirestoreError(error, OperationType.DELETE, path, {
+      rethrowOnQuota: options?.rethrowOnQuota
+    });
   }
 }
 
 /**
- * Fetches all documents from a Firestore collection
+ * Fetches a single document by ID from Firestore (falls back to REST on transport issues)
  */
-export async function dbFetchCollection<T>(collectionName: string): Promise<T[]> {
+export async function dbFetchItem<T>(
+  collectionName: string,
+  docId: string,
+  fromServer = false,
+  options?: { rethrowOnQuota?: boolean }
+): Promise<T | null> {
+  const path = `${collectionName}/${docId}`;
   try {
-    const querySnapshot = await getDocs(collection(db, collectionName));
-    const items: T[] = [];
-    const cacheMap = new Map<string, string>();
-    querySnapshot.forEach((doc) => {
-      const docData = doc.data();
-      const data = { id: doc.id, ...docData } as unknown as T;
-      items.push(data);
-      cacheMap.set(doc.id, JSON.stringify(data));
-    });
-    collectionCache.set(collectionName, cacheMap);
-    return items;
+    const docRef = doc(db, collectionName, docId);
+    let rawDoc: ({ id: string } & Record<string, any>) | null = null;
+
+    if (isSdkDegraded()) {
+      rawDoc = await firestoreRestGetDoc(collectionName, docId);
+    } else if (fromServer) {
+      try {
+        const snap = await withTimeout(
+          getDocFromServer(docRef),
+          FIRESTORE_OP_TIMEOUT_MS,
+          `getDocFromServer(${path})`
+        );
+        rawDoc = snap.exists() ? ({ ...snap.data(), id: snap.id } as { id: string } & Record<string, any>) : null;
+      } catch (err) {
+        if (isTransportOrTimeoutError(err)) markSdkDegraded();
+        rawDoc = await firestoreRestGetDoc(collectionName, docId);
+      }
+    } else {
+      try {
+        const snap = await withTimeout(
+          getDoc(docRef),
+          FIRESTORE_OP_TIMEOUT_MS,
+          `getDoc(${path})`
+        );
+        rawDoc = snap.exists() ? ({ ...snap.data(), id: snap.id } as { id: string } & Record<string, any>) : null;
+      } catch (err) {
+        if (isTransportOrTimeoutError(err)) markSdkDegraded();
+        rawDoc = await firestoreRestGetDoc(collectionName, docId);
+      }
+    }
+
+    return rawDoc as T | null;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, collectionName);
+    handleFirestoreError(error, OperationType.GET, path, {
+      rethrowOnQuota: options?.rethrowOnQuota
+    });
+    return null;
+  }
+}
+
+/**
+ * Fetches all documents from a Firestore collection and reassembles any chunked documents
+ */
+export async function dbFetchCollection<T>(
+  collectionName: string,
+  fromServer = false,
+  options?: { rethrowOnQuota?: boolean }
+): Promise<T[]> {
+  try {
+    const colRef = collection(db, collectionName);
+    let rawDocs: Array<{ id: string } & Record<string, any>> | null = null;
+
+    if (isSdkDegraded()) {
+      rawDocs = await firestoreRestQueryCollection(collectionName);
+    } else if (fromServer) {
+      try {
+        const querySnapshot = await withTimeout(
+          getDocsFromServer(colRef),
+          FIRESTORE_OP_TIMEOUT_MS,
+          `getDocsFromServer(${collectionName})`
+        );
+        rawDocs = [];
+        querySnapshot.forEach((d) => {
+          rawDocs!.push({ ...d.data(), id: d.id } as { id: string } & Record<string, any>);
+        });
+      } catch (err) {
+        if (isTransportOrTimeoutError(err)) markSdkDegraded();
+        try {
+          rawDocs = await firestoreRestQueryCollection(collectionName);
+        } catch {
+          const fallbackSnap = await withTimeout(
+            getDocs(colRef),
+            FIRESTORE_OP_TIMEOUT_MS,
+            `getDocs(${collectionName})`
+          );
+          rawDocs = [];
+          fallbackSnap.forEach((d) => {
+            rawDocs!.push({ ...d.data(), id: d.id } as { id: string } & Record<string, any>);
+          });
+        }
+      }
+    } else {
+      try {
+        const querySnapshot = await withTimeout(
+          getDocs(colRef),
+          FIRESTORE_OP_TIMEOUT_MS,
+          `getDocs(${collectionName})`
+        );
+        rawDocs = [];
+        querySnapshot.forEach((d) => {
+          rawDocs!.push({ ...d.data(), id: d.id } as { id: string } & Record<string, any>);
+        });
+      } catch (err) {
+        if (isTransportOrTimeoutError(err)) markSdkDegraded();
+        rawDocs = await firestoreRestQueryCollection(collectionName);
+      }
+    }
+
+    const cacheMap = new Map<string, string>();
+    for (const docItem of rawDocs) {
+      cacheMap.set(docItem.id, canonicalStringify(docItem));
+    }
+    collectionCache.set(collectionName, cacheMap);
+    return reassembleDocsFromFirestore<T>(rawDocs);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, collectionName, {
+      rethrowOnQuota: options?.rethrowOnQuota
+    });
     return [];
   }
 }
@@ -134,16 +906,17 @@ export function dbSubscribeCollection<T>(
   return onSnapshot(
     colRef,
     (snapshot) => {
-      const items: T[] = [];
+      if (snapshot.metadata.hasPendingWrites) return;
+      const rawDocs: Array<{ id: string } & Record<string, any>> = [];
       const cacheMap = new Map<string, string>();
       snapshot.forEach((d) => {
         const docData = d.data();
-        const data = { id: d.id, ...docData } as unknown as T;
-        items.push(data);
-        cacheMap.set(d.id, JSON.stringify(data));
+        const data = { ...docData, id: d.id } as { id: string } & Record<string, any>;
+        rawDocs.push(data);
+        cacheMap.set(d.id, canonicalStringify(data));
       });
       collectionCache.set(collectionName, cacheMap);
-      onData(items);
+      onData(reassembleDocsFromFirestore<T>(rawDocs));
     },
     (error) => {
       if (onError) {
@@ -163,16 +936,39 @@ export function dbSubscribeCollection<T>(
  * Clears all documents from a Firestore collection
  */
 export async function dbClearCollection(collectionName: string): Promise<boolean> {
+  if (isWriteQuotaExhausted()) {
+    return false;
+  }
   try {
-    const querySnapshot = await getDocs(collection(db, collectionName));
-    const batch = writeBatch(db);
-    querySnapshot.forEach((doc) => {
-      batch.delete(doc.ref);
-    });
-    await batch.commit();
+    let docIds: string[] = [];
+    if (isSdkDegraded()) {
+      const restDocs = await firestoreRestQueryCollection(collectionName);
+      docIds = restDocs.map((d) => d.id);
+    } else {
+      try {
+        const querySnapshot = await withTimeout(
+          getDocs(collection(db, collectionName)),
+          FIRESTORE_OP_TIMEOUT_MS,
+          `dbClearCollection:getDocs(${collectionName})`
+        );
+        docIds = querySnapshot.docs.map((d) => d.id);
+      } catch (err) {
+        if (isTransportOrTimeoutError(err)) markSdkDegraded();
+        const restDocs = await firestoreRestQueryCollection(collectionName);
+        docIds = restDocs.map((d) => d.id);
+      }
+    }
+
+    for (let i = 0; i < docIds.length; i += MAX_BATCH_OPS) {
+      const slice = docIds.slice(i, i + MAX_BATCH_OPS);
+      await commitBatchWithFallback(collectionName, [], slice, `dbClearCollection(${collectionName})`);
+    }
     collectionCache.set(collectionName, new Map());
     return true;
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      markWriteQuotaExhausted();
+    }
     handleFirestoreError(error, OperationType.DELETE, collectionName);
     return false;
   }
@@ -180,66 +976,156 @@ export async function dbClearCollection(collectionName: string): Promise<boolean
 
 /**
  * Performs a batch save of a collection (e.g. for initial seeding or bulk import)
- * Uses a memory cache to perform a differential sync, drastically reducing Firestore writes.
+ * Uses canonical key-sorted memory cache for differential sync and automatically splits oversized
+ * documents (>700KB) into chunk documents to avoid Firestore's 1MB limit.
  */
 export async function dbSaveCollection<T extends { id: string }>(collectionName: string, items: T[]) {
+  if (isWriteQuotaExhausted()) {
+    return;
+  }
   try {
     const cacheMap = collectionCache.get(collectionName) || new Map<string, string>();
     const newCacheMap = new Map<string, string>();
-    const itemsToWrite: T[] = [];
-    const itemsToDelete: string[] = [];
+    const docsToWrite: Array<{ docObj: { id: string } & Record<string, any>; byteSize: number }> = [];
+    const idsToDelete: string[] = [];
 
-    // 1. Find additions and modifications
+    // 1. Expand oversized documents and find additions/modifications
     for (const item of items) {
-      const cleanedItem = cleanObject(item);
-      const itemStr = JSON.stringify(cleanedItem);
-      newCacheMap.set(item.id, itemStr);
-      
-      if (cacheMap.get(item.id) !== itemStr) {
-        itemsToWrite.push(cleanedItem);
+      const expandedDocs = expandDocForFirestore(item);
+      for (const docObj of expandedDocs) {
+        const docStr = canonicalStringify(docObj);
+        newCacheMap.set(docObj.id, docStr);
+
+        if (cacheMap.get(docObj.id) !== docStr) {
+          docsToWrite.push({
+            docObj,
+            byteSize: utf8Encoder.encode(docStr).length
+          });
+        }
       }
     }
 
-    // 2. Find deletions (in old cache but not in new array)
+    // 2. Find deletions (in old cache but not in new array/chunks)
     for (const oldId of cacheMap.keys()) {
       if (!newCacheMap.has(oldId)) {
-        itemsToDelete.push(oldId);
+        idsToDelete.push(oldId);
       }
     }
 
     // If nothing changed, exit early to save quota
-    if (itemsToWrite.length === 0 && itemsToDelete.length === 0) {
-      return; 
+    if (docsToWrite.length === 0 && idsToDelete.length === 0) {
+      return;
     }
 
-    const CHUNK_SIZE = 450;
-    
-    // Process writes
-    for (let i = 0; i < itemsToWrite.length; i += CHUNK_SIZE) {
-      const chunk = itemsToWrite.slice(i, i + CHUNK_SIZE);
-      const batch = writeBatch(db);
-      chunk.forEach((item) => {
-        const docRef = doc(db, collectionName, item.id);
-        batch.set(docRef, item);
-      });
-      await batch.commit();
+    // 3. Process writes respecting both operation count and byte size limits per batch (with REST fallback)
+    let batchDocs: Array<{ id: string } & Record<string, any>> = [];
+    let batchBytes = 0;
+
+    for (const { docObj, byteSize } of docsToWrite) {
+      if (batchDocs.length > 0 && (batchDocs.length >= MAX_BATCH_OPS || batchBytes + byteSize > MAX_BATCH_BYTES)) {
+        await commitBatchWithFallback(collectionName, batchDocs, [], `dbSaveCollection(${collectionName})`);
+        batchDocs = [];
+        batchBytes = 0;
+      }
+      batchDocs.push(docObj);
+      batchBytes += byteSize;
     }
-    
-    // Process deletes
-    for (let i = 0; i < itemsToDelete.length; i += CHUNK_SIZE) {
-      const chunk = itemsToDelete.slice(i, i + CHUNK_SIZE);
-      const batch = writeBatch(db);
-      chunk.forEach((id) => {
-        const docRef = doc(db, collectionName, id);
-        batch.delete(docRef);
-      });
-      await batch.commit();
+
+    if (batchDocs.length > 0) {
+      await commitBatchWithFallback(collectionName, batchDocs, [], `dbSaveCollection(${collectionName})`);
     }
-    
+
+    // 4. Process deletes
+    for (let i = 0; i < idsToDelete.length; i += MAX_BATCH_OPS) {
+      const chunk = idsToDelete.slice(i, i + MAX_BATCH_OPS);
+      await commitBatchWithFallback(collectionName, [], chunk, `dbDeleteBatch(${collectionName})`);
+    }
+
     // Update cache
     collectionCache.set(collectionName, newCacheMap);
-
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      markWriteQuotaExhausted();
+    }
     handleFirestoreError(error, OperationType.WRITE, collectionName);
+  }
+}
+
+/**
+ * Optional Express Server Relay for live CBT monitoring (works even when Firestore daily write quota is exceeded)
+ */
+let serverRelayUnavailable = false;
+
+export async function saveLiveSesiServerRelay<T extends { id: string }>(sesi: T): Promise<boolean> {
+  if (serverRelayUnavailable) return false;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const res = await fetch('/api/cbt/live-sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(sesi),
+        signal: controller.signal
+      });
+      if (res.status === 404 || res.status === 405) {
+        serverRelayUnavailable = true;
+        return false;
+      }
+      return res.ok;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchLiveSesiServerRelay<T>(): Promise<{ ok: boolean; items: T[] }> {
+  if (serverRelayUnavailable) return { ok: false, items: [] };
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const res = await fetch('/api/cbt/live-sessions', {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal
+      });
+      if (res.status === 404 || res.status === 405) {
+        serverRelayUnavailable = true;
+        return { ok: false, items: [] };
+      }
+      if (!res.ok) return { ok: false, items: [] };
+      const data = (await res.json()) as { sessions?: T[] };
+      return { ok: true, items: Array.isArray(data?.sessions) ? data.sessions : [] };
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return { ok: false, items: [] };
+  }
+}
+
+export async function deleteLiveSesiServerRelay(sesiId: string): Promise<boolean> {
+  if (serverRelayUnavailable) return false;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const res = await fetch(`/api/cbt/live-sessions/${encodeURIComponent(sesiId)}`, {
+        method: 'DELETE',
+        signal: controller.signal
+      });
+      if (res.status === 404 || res.status === 405) {
+        serverRelayUnavailable = true;
+        return false;
+      }
+      return res.ok;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return false;
   }
 }

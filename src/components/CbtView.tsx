@@ -68,8 +68,20 @@ import {
   CbtSesiAktif,
   StatusSesiCbt
 } from '../types/school';
-import { dbFetchCollection, dbSaveCollection, dbSaveItem, dbSubscribeCollection } from '../lib/firebaseSync';
+import { isFirestoreQuotaError } from '../lib/firebase';
+import {
+  dbFetchCollection,
+  dbFetchItem,
+  dbSaveCollection,
+  dbSaveItem,
+  dbSubscribeCollection,
+  saveLiveSesiServerRelay,
+  fetchLiveSesiServerRelay,
+  isWriteQuotaExhausted,
+  resetWriteQuotaCooldown
+} from '../lib/firebaseSync';
 import { safeSetStorageJson } from '../utils/safeStorage';
+import { INITIAL_JADWAL_UJIAN } from '../data/mockData';
 import { DenahRuangUjian } from './cbt/DenahRuangUjian';
 import { DaftarPesertaKelas } from './cbt/DaftarPesertaKelas';
 import { DaftarPengawasUjian } from './cbt/DaftarPengawasUjian';
@@ -164,8 +176,12 @@ async function compressImageToDataUrl(
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const mimeType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-      const compressedDataUrl = canvas.toDataURL(mimeType, mimeType === 'image/png' ? undefined : quality);
+      let mimeType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+      let compressedDataUrl = canvas.toDataURL(mimeType, mimeType === 'image/png' ? undefined : quality);
+      if (mimeType === 'image/png' && compressedDataUrl.length > 250_000) {
+        mimeType = 'image/jpeg';
+        compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+      }
       const base64Part = compressedDataUrl.split(',')[1] || '';
       resolve({ dataUrl: compressedDataUrl, base64: base64Part, mimeType });
     };
@@ -336,51 +352,37 @@ export const CbtView: React.FC<CbtViewProps> = ({
   }, [mapelList, ujianList, bankSoalList, guruList, hasilUjianList]);
 
   // --- Jadwal Ujian State & Persistence ---
-  const DEFAULT_JADWAL: JadwalUjianItem[] = [
-    {
-      id: 'jdw-01',
-      ujianId: 'uj-01',
-      judulUjian: 'Penilaian Tengah Semester (PTS) Matematika Kelas VIII',
-      mataPelajaran: 'Matematika',
-      kelasTarget: 'VIII - Al Biruni',
-      tanggal: '2026-08-01',
-      jamMulai: '07:30',
-      jamSelesai: '09:00',
-      ruang: 'Lab Komputer 01',
-      pengawas: 'Siti Rahmawati, S.Si., M.Sc.',
-      status: 'Aktif'
-    },
-    {
-      id: 'jdw-02',
-      ujianId: 'uj-02',
-      judulUjian: 'PTS Bahasa Indonesia Fase D',
-      mataPelajaran: 'Bahasa Indonesia',
-      kelasTarget: 'VIII - Al Farabi',
-      tanggal: '2026-08-01',
-      jamMulai: '09:30',
-      jamSelesai: '11:00',
-      ruang: 'Lab Komputer 01',
-      pengawas: 'Rian Hidayat, S.Pd.',
-      status: 'Mendatang'
-    }
-  ];
+  const JADWAL_SAS_SEED_FLAG = 'edu_jadwal_sas_2627_seeded';
+  const isLegacyDefaultJadwal = (list: JadwalUjianItem[]) =>
+    list.length > 0 && list.every(item => item.id === 'jdw-01' || item.id === 'jdw-02');
+  const didSeedSasRef = useRef(false);
 
   const [jadwalList, setJadwalList] = useState<JadwalUjianItem[]>(() => {
     try {
+      const alreadySeeded = localStorage.getItem(JADWAL_SAS_SEED_FLAG) === 'true';
       const saved = localStorage.getItem('edu_jadwalUjianList');
       if (saved !== null) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
+          if (!alreadySeeded && (parsed.length === 0 || isLegacyDefaultJadwal(parsed))) {
+            safeSetStorageJson('edu_jadwalUjianList', INITIAL_JADWAL_UJIAN);
+            localStorage.setItem(JADWAL_SAS_SEED_FLAG, 'true');
+            didSeedSasRef.current = true;
+            return INITIAL_JADWAL_UJIAN;
+          }
           return parsed.map((item: JadwalUjianItem) => ({
             ...item,
             kelasTarget: item.kelasTarget === 'X-IPA-1' ? 'VIII - Al Biruni' : item.kelasTarget
           }));
         }
       }
+      safeSetStorageJson('edu_jadwalUjianList', INITIAL_JADWAL_UJIAN);
+      localStorage.setItem(JADWAL_SAS_SEED_FLAG, 'true');
+      didSeedSasRef.current = true;
     } catch (e) {
       console.error(e);
     }
-    return DEFAULT_JADWAL;
+    return INITIAL_JADWAL_UJIAN;
   });
 
   // Delete Confirmation Modal State
@@ -391,13 +393,27 @@ export const CbtView: React.FC<CbtViewProps> = ({
     const fetchRemoteJadwal = async () => {
       try {
         const remote = await dbFetchCollection<JadwalUjianItem>('edu_jadwalUjianList');
-        if (remote && Array.isArray(remote) && remote.length > 0) {
+        const alreadySeeded = localStorage.getItem(JADWAL_SAS_SEED_FLAG) === 'true';
+        if (remote && Array.isArray(remote) && remote.length > 0 && !isLegacyDefaultJadwal(remote)) {
           const sanitized = remote.map(item => ({
             ...item,
             kelasTarget: item.kelasTarget === 'X-IPA-1' ? 'VIII - Al Biruni' : item.kelasTarget
           }));
           setJadwalList(sanitized);
           safeSetStorageJson('edu_jadwalUjianList', sanitized);
+          localStorage.setItem(JADWAL_SAS_SEED_FLAG, 'true');
+        } else if (!remote || remote.length === 0 || isLegacyDefaultJadwal(remote)) {
+          const shouldSeedRemote =
+            didSeedSasRef.current ||
+            !alreadySeeded ||
+            isLegacyDefaultJadwal(remote || []) ||
+            jadwalList.some(item => item.id.startsWith('jdw-sas-'));
+          if (shouldSeedRemote) {
+            setJadwalList(INITIAL_JADWAL_UJIAN);
+            safeSetStorageJson('edu_jadwalUjianList', INITIAL_JADWAL_UJIAN);
+            localStorage.setItem(JADWAL_SAS_SEED_FLAG, 'true');
+            dbSaveCollection('edu_jadwalUjianList', INITIAL_JADWAL_UJIAN).catch(console.error);
+          }
         }
       } catch (err) {
         console.error('Gagal mengambil jadwal ujian remote:', err);
@@ -411,6 +427,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
       ...item,
       kelasTarget: item.kelasTarget === 'X-IPA-1' ? 'VIII - Al Biruni' : item.kelasTarget
     }));
+    localStorage.setItem(JADWAL_SAS_SEED_FLAG, 'true');
     setJadwalList(sanitized);
     safeSetStorageJson('edu_jadwalUjianList', sanitized);
     dbSaveCollection('edu_jadwalUjianList', sanitized).catch(console.error);
@@ -1112,6 +1129,21 @@ export const CbtView: React.FC<CbtViewProps> = ({
   const [inBankAiUrlDraft, setInBankAiUrlDraft] = useState('');
   const [inBankAiToast, setInBankAiToast] = useState<string | null>(null);
 
+  const CBT_CUSTOM_TOPICS_KEY = 'edu_cbt_custom_topics_v1';
+  const [customTopicsByMapel, setCustomTopicsByMapel] = useState<Record<string, string[]>>(() => {
+    try {
+      const saved = localStorage.getItem(CBT_CUSTOM_TOPICS_KEY);
+      const parsed = saved ? JSON.parse(saved) : {};
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+  const [newTopicDraft, setNewTopicDraft] = useState('');
+  const [multiTopicMode, setMultiTopicMode] = useState(false);
+  const [aiTabNewTopicDraft, setAiTabNewTopicDraft] = useState('');
+  const [aiTabMultiTopicMode, setAiTabMultiTopicMode] = useState(false);
+
   // Mapping Topik Kurikulum Merdeka Lengkap Berdasarkan Mata Pelajaran
   const SUBJECT_TOPIC_MAP: Record<string, string[]> = {
     'bahasa_jepang': [
@@ -1441,7 +1473,13 @@ export const CbtView: React.FC<CbtViewProps> = ({
     return 'custom';
   };
 
-  const getSubjectTopicSuggestions = (mapel: string): string[] => {
+  const getTopicMapelKey = (mapel: string): string => {
+    const cat = getSubjectCategoryKey(mapel);
+    if (cat !== 'custom') return cat;
+    return `mapel:${(mapel || 'umum').trim().toLowerCase()}`;
+  };
+
+  const getDefaultSubjectTopics = (mapel: string): string[] => {
     const key = getSubjectCategoryKey(mapel);
     if (key !== 'custom' && SUBJECT_TOPIC_MAP[key]) {
       return SUBJECT_TOPIC_MAP[key];
@@ -1457,6 +1495,116 @@ export const CbtView: React.FC<CbtViewProps> = ({
       `Literasi & Pemahaman Teks Kontekstual ${cleanMapel}`,
       `Integrasi Nilai Profil Pelajar Pancasila dalam ${cleanMapel}`
     ];
+  };
+
+  const getCustomTopicsForMapel = (mapel: string): string[] => {
+    const storageKey = getTopicMapelKey(mapel);
+    return customTopicsByMapel[storageKey] || [];
+  };
+
+  const isCustomTopic = (mapel: string, topic: string): boolean => {
+    const clean = topic.trim().toLowerCase();
+    return getCustomTopicsForMapel(mapel).some(t => t.trim().toLowerCase() === clean);
+  };
+
+  const getSubjectTopicSuggestions = (mapel: string): string[] => {
+    const defaults = getDefaultSubjectTopics(mapel);
+    const customs = getCustomTopicsForMapel(mapel);
+    const seen = new Set<string>();
+    const combined: string[] = [];
+    [...defaults, ...customs].forEach(item => {
+      const clean = item.trim();
+      const lower = clean.toLowerCase();
+      if (clean && !seen.has(lower)) {
+        seen.add(lower);
+        combined.push(clean);
+      }
+    });
+    return combined;
+  };
+
+  const parseTopicSegments = (value: string): string[] => {
+    return value
+      .split(/\s*,\s*(?![^()]*\))/)
+      .map(s => s.trim())
+      .filter(Boolean);
+  };
+
+  const isTopicSelectedInInput = (topic: string, currentVal: string, isMulti: boolean): boolean => {
+    const clean = topic.trim().toLowerCase();
+    if (!isMulti) {
+      return currentVal.trim().toLowerCase() === clean;
+    }
+    return parseTopicSegments(currentVal).some(seg => seg.toLowerCase() === clean);
+  };
+
+  const handleSelectOrToggleTopic = (
+    topic: string,
+    currentVal: string,
+    setter: (val: string) => void,
+    isMulti: boolean
+  ) => {
+    if (!isMulti) {
+      setter(topic);
+      return;
+    }
+    const segments = parseTopicSegments(currentVal);
+    const lower = topic.trim().toLowerCase();
+    const exists = segments.some(seg => seg.toLowerCase() === lower);
+    if (exists) {
+      const filtered = segments.filter(seg => seg.toLowerCase() !== lower);
+      setter(filtered.join(', '));
+    } else {
+      setter([...segments, topic.trim()].join(', '));
+    }
+  };
+
+  const handleAddCustomTopic = (
+    mapel: string,
+    rawTopic: string,
+    currentVal: string,
+    setter: (val: string) => void,
+    isMulti: boolean
+  ): boolean => {
+    const clean = rawTopic.trim();
+    if (!clean) return false;
+    const storageKey = getTopicMapelKey(mapel);
+    const existingAll = getSubjectTopicSuggestions(mapel);
+    const alreadyInList = existingAll.some(t => t.toLowerCase() === clean.toLowerCase());
+
+    if (!alreadyInList) {
+      setCustomTopicsByMapel(prev => {
+        const currentCustom = prev[storageKey] || [];
+        const next = {
+          ...prev,
+          [storageKey]: [...currentCustom, clean]
+        };
+        safeSetStorageJson(CBT_CUSTOM_TOPICS_KEY, next);
+        return next;
+      });
+    }
+
+    if (isMulti && currentVal.trim()) {
+      const segments = parseTopicSegments(currentVal);
+      if (!segments.some(seg => seg.toLowerCase() === clean.toLowerCase())) {
+        setter([...segments, clean].join(', '));
+      }
+    } else {
+      setter(clean);
+    }
+    return true;
+  };
+
+  const handleRemoveCustomTopic = (mapel: string, topicToRemove: string) => {
+    const storageKey = getTopicMapelKey(mapel);
+    const targetLower = topicToRemove.trim().toLowerCase();
+    setCustomTopicsByMapel(prev => {
+      const currentCustom = prev[storageKey] || [];
+      const filtered = currentCustom.filter(t => t.trim().toLowerCase() !== targetLower);
+      const next = { ...prev, [storageKey]: filtered };
+      safeSetStorageJson(CBT_CUSTOM_TOPICS_KEY, next);
+      return next;
+    });
   };
 
   const getSubjectMetadata = (mapel: string) => {
@@ -2600,7 +2748,15 @@ export const CbtView: React.FC<CbtViewProps> = ({
   const [isLockedByProctor, setIsLockedByProctor] = useState(false);
   const [proctorLockMessage, setProctorLockMessage] = useState('');
   const [proctorBannerMessage, setProctorBannerMessage] = useState('');
+  const [liveSyncState, setLiveSyncState] = useState<'idle' | 'syncing' | 'synced' | 'quota' | 'error'>('idle');
   const lastRemoteCmdTimestampRef = useRef<string>('');
+  const lastViolationAtRef = useRef<number>(0);
+  const lastPublishSignatureRef = useRef<string>('');
+  const lastPublishAtRef = useRef<number>(0);
+  const lastFirestorePublishAtRef = useRef<number>(0);
+  const lastFirestoreStatusRef = useRef<string>('');
+  const isLockedByProctorRef = useRef<boolean>(false);
+  isLockedByProctorRef.current = isLockedByProctor;
   const handleFinishExamRef = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -2689,15 +2845,20 @@ export const CbtView: React.FC<CbtViewProps> = ({
     };
   }, [showCheatAlert]);
 
-  // Window Focus / Tab Switch Detection Effect
+  // Window Focus / Tab Switch Detection Effect (debounced 1.5s so blur + visibilitychange never double-count)
   useEffect(() => {
     if (subTab !== 'simulasi_ujian' || !isExamStarted || examFinished) return;
 
-    const handleWindowBlur = () => {
+    const triggerViolation = (reason: string) => {
+      if (isLockedByProctorRef.current) return;
+      const now = Date.now();
+      if (now - lastViolationAtRef.current < 1500) return;
+      lastViolationAtRef.current = now;
+
       setCheatCount(prev => {
         const next = prev + 1;
         const timeLog = new Date().toLocaleTimeString('id-ID');
-        setCheatLogs(logs => [`[${timeLog}] Terdeteksi keluar dari aplikasi CBT (Pelanggaran ke-${next})`, ...logs]);
+        setCheatLogs(logs => [`[${timeLog}] ${reason} (Pelanggaran ke-${next})`, ...logs]);
         setShowCheatAlert(true);
 
         if (next >= 3) {
@@ -2713,8 +2874,14 @@ export const CbtView: React.FC<CbtViewProps> = ({
       });
     };
 
+    const handleWindowBlur = () => {
+      triggerViolation('Terdeteksi keluar dari jendela CBT');
+    };
+
     const handleVisibilityChange = () => {
-      if (document.hidden) handleWindowBlur();
+      if (document.hidden) {
+        triggerViolation('Terdeteksi berpindah tab browser');
+      }
     };
 
     window.addEventListener('blur', handleWindowBlur);
@@ -2753,8 +2920,10 @@ export const CbtView: React.FC<CbtViewProps> = ({
       ? 'Peringatan Pelanggaran'
       : 'Mengerjakan';
 
+    const safeSessionId = `${currentExam.id}__${activeSiswa.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+
     return {
-      id: `${currentExam.id}__${activeSiswa.id}`,
+      id: safeSessionId,
       ujianId: currentExam.id,
       judulUjian: currentExam.judul,
       mataPelajaran: currentExam.mataPelajaran,
@@ -2778,9 +2947,17 @@ export const CbtView: React.FC<CbtViewProps> = ({
     };
   };
 
-  const publishLiveExamSession = (overrides?: Partial<CbtSesiAktif>) => {
+  const publishLiveExamSession = async (overrides?: Partial<CbtSesiAktif>, forceCloudSync = false) => {
     const payload = buildLiveSesiPayload(overrides);
     if (!payload) return;
+
+    const signature = `${payload.id}|${payload.status}|${payload.soalAktifNo}|${payload.terjawabCount}|${payload.raguCount}|${payload.pelanggaranCount}`;
+    const now = Date.now();
+    if (!overrides && !forceCloudSync && lastPublishSignatureRef.current === signature && now - lastPublishAtRef.current < 15_000) {
+      return;
+    }
+    lastPublishSignatureRef.current = signature;
+    lastPublishAtRef.current = now;
 
     try {
       const raw = localStorage.getItem(CBT_SESI_AKTIF_STORAGE_KEY);
@@ -2807,7 +2984,89 @@ export const CbtView: React.FC<CbtViewProps> = ({
       }
     }
 
-    dbSaveItem('edu_cbtSesiAktifList', payload).catch(() => {});
+    const isCriticalChange =
+      forceCloudSync ||
+      payload.status === 'Selesai' ||
+      payload.status === 'Dikunci Pengawas' ||
+      payload.status === 'Peringatan Pelanggaran' ||
+      lastFirestoreStatusRef.current !== `${payload.status}|${payload.pelanggaranCount}` ||
+      lastFirestorePublishAtRef.current === 0 ||
+      now - lastFirestorePublishAtRef.current >= 25_000;
+
+    if (forceCloudSync) {
+      resetWriteQuotaCooldown();
+    }
+
+    setLiveSyncState(prev => (prev === 'synced' ? 'synced' : 'syncing'));
+
+    const shouldWriteFirestore = isCriticalChange && (forceCloudSync || !isWriteQuotaExhausted());
+    const [fsRes, relayRes] = await Promise.allSettled([
+      shouldWriteFirestore
+        ? dbSaveItem('edu_cbtSesiAktifList', payload, { rethrowOnQuota: true })
+        : Promise.reject(new Error(isWriteQuotaExhausted() ? 'QUOTA_EXCEEDED_COOLDOWN' : 'THROTTLED_SKIP')),
+      saveLiveSesiServerRelay(payload)
+    ]);
+
+    const fsOk = fsRes.status === 'fulfilled';
+    const relayOk = relayRes.status === 'fulfilled' && relayRes.value === true;
+
+    if (fsOk) {
+      lastFirestorePublishAtRef.current = now;
+      lastFirestoreStatusRef.current = `${payload.status}|${payload.pelanggaranCount}`;
+    }
+
+    if (fsOk || relayOk) {
+      setLiveSyncState('synced');
+      return;
+    }
+
+    const fsReason = fsRes.status === 'rejected' ? fsRes.reason : null;
+    const reasonMsg = String((fsReason as any)?.message || fsReason || '');
+
+    // If routine Firestore write was throttled intentionally, preserve previous synced/quota state cleanly
+    if (reasonMsg.includes('THROTTLED_SKIP')) {
+      setLiveSyncState(prev => (prev === 'synced' || prev === 'quota' ? prev : 'synced'));
+      return;
+    }
+
+    if (reasonMsg.includes('QUOTA_EXCEEDED') || isFirestoreQuotaError(fsReason)) {
+      setLiveSyncState('quota');
+      return;
+    }
+
+    console.warn('Retry live CBT session write after error:', fsReason);
+    setLiveSyncState('error');
+    setTimeout(async () => {
+      const retryPayload = {
+        ...payload,
+        lastHeartbeat: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      const [retryFs, retryRelay] = await Promise.allSettled([
+        isWriteQuotaExhausted()
+          ? Promise.reject(new Error('QUOTA_EXCEEDED_COOLDOWN'))
+          : dbSaveItem('edu_cbtSesiAktifList', retryPayload, { rethrowOnQuota: true }),
+        saveLiveSesiServerRelay(retryPayload)
+      ]);
+      if (retryFs.status === 'fulfilled') {
+        lastFirestorePublishAtRef.current = Date.now();
+        lastFirestoreStatusRef.current = `${retryPayload.status}|${retryPayload.pelanggaranCount}`;
+      }
+      if (
+        retryFs.status === 'fulfilled' ||
+        (retryRelay.status === 'fulfilled' && retryRelay.value === true)
+      ) {
+        setLiveSyncState('synced');
+      } else if (
+        retryFs.status === 'rejected' &&
+        (String((retryFs.reason as any)?.message || '').includes('QUOTA_EXCEEDED') ||
+          isFirestoreQuotaError(retryFs.reason))
+      ) {
+        setLiveSyncState('quota');
+      } else {
+        setLiveSyncState('quota');
+      }
+    }, 2000);
   };
 
   const latestPublishSessionRef = useRef(publishLiveExamSession);
@@ -2819,19 +3078,19 @@ export const CbtView: React.FC<CbtViewProps> = ({
     latestPublishSessionRef.current();
   }, [subTab, isExamStarted, examFinished, soalIndex, siswaJawaban, cheatCount, isLockedByProctor]);
 
-  // 10-second live heartbeat without recreating interval on every timeLeft tick
+  // 15-second live heartbeat without recreating interval on every timeLeft tick
   useEffect(() => {
     if (subTab !== 'simulasi_ujian' || !isExamStarted || examFinished) return;
     const heartbeatInterval = setInterval(() => {
       latestPublishSessionRef.current();
-    }, 10000);
+    }, 15_000);
     return () => clearInterval(heartbeatInterval);
   }, [subTab, isExamStarted, examFinished, currentExam?.id, activeSiswa.id]);
 
   // Remote proctor command listener (lock, unlock, reset violations, force submit, proctor message)
   useEffect(() => {
     if (subTab !== 'simulasi_ujian' || !isExamStarted || examFinished || !currentExam) return;
-    const sessionId = `${currentExam.id}__${activeSiswa.id}`;
+    const sessionId = `${currentExam.id}__${activeSiswa.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
 
     const applyRemoteCommand = (remote: CbtSesiAktif) => {
       if (!remote || remote.id !== sessionId) return;
@@ -2877,6 +3136,26 @@ export const CbtView: React.FC<CbtViewProps> = ({
       () => {}
     );
 
+    const proctorPollInterval = setInterval(() => {
+      Promise.allSettled([
+        dbFetchItem<CbtSesiAktif>('edu_cbtSesiAktifList', sessionId, true),
+        fetchLiveSesiServerRelay<CbtSesiAktif>()
+      ]).then(([fsResult, relayResult]) => {
+        const candidates: CbtSesiAktif[] = [];
+        if (fsResult.status === 'fulfilled' && fsResult.value) {
+          candidates.push(fsResult.value);
+        }
+        if (relayResult.status === 'fulfilled' && relayResult.value.ok) {
+          const match = relayResult.value.items.find(i => i.id === sessionId);
+          if (match) candidates.push(match);
+        }
+        if (candidates.length > 0) {
+          candidates.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+          applyRemoteCommand(candidates[0]);
+        }
+      });
+    }, 15_000);
+
     let bc: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== 'undefined') {
       bc = new BroadcastChannel(CBT_MONITOR_CHANNEL_NAME);
@@ -2890,6 +3169,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
 
     return () => {
       unsubscribe();
+      clearInterval(proctorPollInterval);
       if (bc) bc.close();
     };
   }, [subTab, isExamStarted, examFinished, currentExam?.id, activeSiswa.id]);
@@ -2998,6 +3278,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
     if (setHasilUjianList) {
       setHasilUjianList(prev => [...prev, newHasil]);
     }
+    dbSaveItem('edu_hasilUjianList', newHasil).catch(() => {});
 
     publishLiveExamSession({
       status: 'Selesai',
@@ -3981,25 +4262,90 @@ export const CbtView: React.FC<CbtViewProps> = ({
                 </div>
               </div>
 
-              <div>
-                <div className="text-[10px] font-bold text-slate-500 mb-1">
-                  💡 Rekomendasi Topik {getSubjectMetadata(aiMapel).label}:
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[10px] font-bold text-slate-500">
+                    💡 Rekomendasi Topik {getSubjectMetadata(aiMapel).label} ({getSubjectTopicSuggestions(aiMapel).length} materi):
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAiTabMultiTopicMode(prev => !prev)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
+                      aiTabMultiTopicMode
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    {aiTabMultiTopicMode ? '✓ Mode Gabung Banyak Topik' : 'Gabung Beberapa Topik'}
+                  </button>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {getSubjectTopicSuggestions(aiMapel).map(t => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setAiTopik(t)}
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition-all cursor-pointer ${
-                        aiTopik.trim().toLowerCase() === t.trim().toLowerCase()
-                          ? 'bg-emerald-600 text-white border-emerald-600'
-                          : 'bg-slate-50 hover:bg-emerald-50 text-slate-700 border-slate-200'
-                      }`}
-                    >
-                      {aiTopik.trim().toLowerCase() === t.trim().toLowerCase() ? `✓ ${t}` : `+ ${t}`}
-                    </button>
-                  ))}
+                  {getSubjectTopicSuggestions(aiMapel).map(t => {
+                    const selected = isTopicSelectedInInput(t, aiTopik, aiTabMultiTopicMode);
+                    const custom = isCustomTopic(aiMapel, t);
+                    return (
+                      <div
+                        key={t}
+                        className={`inline-flex items-center rounded-lg border transition-all ${
+                          selected
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : custom
+                              ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                              : 'bg-slate-50 hover:bg-emerald-50 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSelectOrToggleTopic(t, aiTopik, setAiTopik, aiTabMultiTopicMode)}
+                          className="px-2.5 py-1 text-[10px] font-semibold cursor-pointer text-left"
+                        >
+                          {selected ? `✓ ${t}` : `+ ${t}`}
+                        </button>
+                        {custom && (
+                          <button
+                            type="button"
+                            title="Hapus topik tambahan ini"
+                            onClick={() => handleRemoveCustomTopic(aiMapel, t)}
+                            className={`mr-1 rounded-full p-0.5 cursor-pointer transition-colors ${
+                              selected ? 'hover:bg-emerald-500 text-white' : 'hover:bg-amber-200 text-amber-700'
+                            }`}
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={aiTabNewTopicDraft}
+                    onChange={e => setAiTabNewTopicDraft(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (handleAddCustomTopic(aiMapel, aiTabNewTopicDraft, aiTopik, setAiTopik, aiTabMultiTopicMode)) {
+                          setAiTabNewTopicDraft('');
+                        }
+                      }
+                    }}
+                    placeholder={`Tambah topik / materi baru untuk ${aiMapel}...`}
+                    className="flex-1 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-[11px] font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (handleAddCustomTopic(aiMapel, aiTabNewTopicDraft, aiTopik, setAiTopik, aiTabMultiTopicMode)) {
+                        setAiTabNewTopicDraft('');
+                      }
+                    }}
+                    disabled={!aiTabNewTopicDraft.trim()}
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Tambah Topik</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -4204,12 +4550,12 @@ export const CbtView: React.FC<CbtViewProps> = ({
             !isExamStarted ? (
               /* Selection Screen: Choose Subject & Bank Soal */
               <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-xl space-y-8">
+                <div className="bg-[#121212] p-8 rounded-3xl border border-slate-800 shadow-2xl space-y-8">
                   
                   {/* Student Account Identity Banner */}
-                  <div className="bg-gradient-to-r from-blue-900 to-indigo-900 p-5 rounded-2xl text-white shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4 border border-blue-700/50">
+                  <div className="bg-gradient-to-r from-blue-900/90 to-indigo-900/90 p-5 rounded-2xl text-white shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4 border border-blue-700/50">
                     <div className="flex items-center gap-4">
-                      <div className="w-14 h-14 rounded-xl overflow-hidden bg-white/20 border-2 border-white/40 flex items-center justify-center shrink-0 shadow-md">
+                      <div className="w-14 h-14 rounded-xl overflow-hidden bg-white/10 border-2 border-white/30 flex items-center justify-center shrink-0 shadow-md">
                         {activeSiswa?.fotoUrl ? (
                           <img src={activeSiswa.fotoUrl} alt={activeSiswa.nama} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                         ) : (
@@ -4236,11 +4582,11 @@ export const CbtView: React.FC<CbtViewProps> = ({
                   </div>
 
                   <div className="text-center space-y-2">
-                    <div className="w-16 h-16 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-sm">
+                    <div className="w-16 h-16 bg-blue-500/15 text-blue-400 border border-blue-500/30 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-sm">
                       <BookOpen className="w-8 h-8" />
                     </div>
-                    <h3 className="text-2xl font-black text-slate-900 tracking-tight">Persiapan Ujian CBT</h3>
-                    <p className="text-sm text-slate-500 font-medium">Silakan pilih mata pelajaran dan paket soal untuk memulai simulasi ujian.</p>
+                    <h3 className="text-2xl font-black text-white tracking-tight">Persiapan Ujian CBT</h3>
+                    <p className="text-sm text-slate-400 font-medium">Silakan pilih mata pelajaran dan paket soal untuk memulai simulasi ujian.</p>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -4259,15 +4605,15 @@ export const CbtView: React.FC<CbtViewProps> = ({
                                 setExamMapelFilter(m);
                                 setSelectedExamBank(null);
                               }}
-                              className={`flex items-center justify-between p-4 rounded-2xl border-2 transition-all text-left ${
+                              className={`flex items-center justify-between p-4 rounded-2xl border-2 transition-all text-left cursor-pointer ${
                                 examMapelFilter === m
-                                  ? 'bg-blue-50 border-blue-500 text-blue-700 shadow-md'
-                                  : 'bg-slate-50 border-transparent text-slate-600 hover:border-slate-200 hover:bg-slate-100'
+                                  ? 'bg-blue-500/15 border-blue-500 text-blue-300 shadow-md'
+                                  : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-700 hover:bg-slate-800/80'
                               }`}
                             >
                               <span className="text-xs font-bold">{m}</span>
                               <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                                examMapelFilter === m ? 'bg-blue-200 text-blue-800' : 'bg-slate-200 text-slate-500'
+                                examMapelFilter === m ? 'bg-blue-500/30 text-blue-200' : 'bg-slate-800 text-slate-400'
                               }`}>
                                 {count} Soal
                               </span>
@@ -4284,14 +4630,14 @@ export const CbtView: React.FC<CbtViewProps> = ({
                       </label>
                       <div className="grid grid-cols-1 gap-2 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
                         {!examMapelFilter ? (
-                          <div className="h-[200px] flex flex-col items-center justify-center text-center p-6 border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50">
-                            <AlertCircle className="w-8 h-8 text-slate-300 mb-2" />
+                          <div className="h-[200px] flex flex-col items-center justify-center text-center p-6 border-2 border-dashed border-slate-800 rounded-2xl bg-slate-900/60">
+                            <AlertCircle className="w-8 h-8 text-slate-500 mb-2" />
                             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pilih Mata Pelajaran Terlebih Dahulu</p>
                           </div>
                         ) : (
                           bankSoalList.filter(b => b.mataPelajaran === examMapelFilter).length === 0 ? (
-                            <div className="h-[200px] flex flex-col items-center justify-center text-center p-6 border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50">
-                              <X className="w-8 h-8 text-rose-300 mb-2" />
+                            <div className="h-[200px] flex flex-col items-center justify-center text-center p-6 border-2 border-dashed border-slate-800 rounded-2xl bg-slate-900/60">
+                              <X className="w-8 h-8 text-rose-400 mb-2" />
                               <p className="text-[10px] font-bold text-rose-400 uppercase tracking-wider">Belum Ada Paket Soal Tersedia</p>
                             </div>
                           ) : (
@@ -4299,14 +4645,14 @@ export const CbtView: React.FC<CbtViewProps> = ({
                               <button
                                 key={b.id}
                                 onClick={() => setSelectedExamBank(b)}
-                                className={`flex flex-col p-4 rounded-2xl border-2 transition-all text-left ${
+                                className={`flex flex-col p-4 rounded-2xl border-2 transition-all text-left cursor-pointer ${
                                   selectedExamBank?.id === b.id
-                                    ? 'bg-emerald-50 border-emerald-500 text-emerald-700 shadow-md'
-                                    : 'bg-slate-50 border-transparent text-slate-600 hover:border-slate-200 hover:bg-slate-100'
+                                    ? 'bg-emerald-500/15 border-emerald-500 text-emerald-300 shadow-md'
+                                    : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-700 hover:bg-slate-800/80'
                                 }`}
                               >
                                 <span className="text-xs font-black">{b.judul}</span>
-                                <div className="flex items-center gap-3 mt-2 text-[10px] font-bold opacity-70">
+                                <div className="flex items-center gap-3 mt-2 text-[10px] font-bold opacity-80">
                                   <span className="flex items-center gap-1"><FileText className="w-3 h-3" /> {b.jumlahSoal} Soal</span>
                                   <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {b.durasiMenit} Menit</span>
                                 </div>
@@ -4318,12 +4664,19 @@ export const CbtView: React.FC<CbtViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="pt-6 border-t border-slate-100">
+                  <div className="pt-6 border-t border-slate-800">
                     <button
                       disabled={!selectedExamBank}
                       onClick={() => {
                         const initialSeconds = (selectedExamBank?.durasiMenit || 60) * 60;
                         const nowIso = new Date().toISOString();
+                        lastRemoteCmdTimestampRef.current = '';
+                        lastViolationAtRef.current = 0;
+                        lastPublishSignatureRef.current = '';
+                        lastPublishAtRef.current = 0;
+                        lastFirestorePublishAtRef.current = 0;
+                        lastFirestoreStatusRef.current = '';
+                        setLiveSyncState('syncing');
                         setIsExamStarted(true);
                         setExamStartedAt(nowIso);
                         setIsLockedByProctor(false);
@@ -4337,8 +4690,9 @@ export const CbtView: React.FC<CbtViewProps> = ({
                         setTimeLeft(initialSeconds);
 
                         if (selectedExamBank) {
+                          const safeSessionId = `${selectedExamBank.id}__${activeSiswa.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
                           publishLiveExamSession({
-                            id: `${selectedExamBank.id}__${activeSiswa.id}`,
+                            id: safeSessionId,
                             ujianId: selectedExamBank.id,
                             judulUjian: selectedExamBank.judul,
                             mataPelajaran: selectedExamBank.mataPelajaran,
@@ -4361,7 +4715,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
                           });
                         }
                       }}
-                      className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-2xl text-sm transition-all shadow-xl shadow-blue-600/20 disabled:opacity-50 disabled:grayscale disabled:pointer-events-none flex items-center justify-center gap-3 uppercase tracking-widest cursor-pointer group"
+                      className="w-full py-4 bg-blue-600 hover:bg-blue-500 text-white font-black rounded-2xl text-sm transition-all shadow-xl shadow-blue-600/20 disabled:opacity-50 disabled:grayscale disabled:pointer-events-none flex items-center justify-center gap-3 uppercase tracking-widest cursor-pointer group"
                     >
                       <Play className="w-5 h-5 group-hover:scale-110 transition-transform" /> Mulai Kerjakan Soal Sekarang
                     </button>
@@ -4389,12 +4743,12 @@ export const CbtView: React.FC<CbtViewProps> = ({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               
               {/* Main Question Display - Left side (8 Cols to accommodate the 4-col sidebar perfectly) */}
-              <div className="lg:col-span-8 bg-white p-6 md:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6">
+              <div className="lg:col-span-8 bg-[#121212] p-6 md:p-8 rounded-3xl border border-slate-800 shadow-2xl space-y-6">
                 
                 {/* Header: Soal No.X and Subject Badge */}
-                <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-                  <span className="text-xl font-extrabold text-slate-800 tracking-tight">Soal No.{soalIndex + 1}</span>
-                  <span className="text-xs font-bold text-[#4f46e5] bg-[#eef2ff] px-4 py-1.5 rounded-full border border-indigo-100 uppercase tracking-wider">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                  <span className="text-xl font-extrabold text-white tracking-tight">Soal No.{soalIndex + 1}</span>
+                  <span className="text-xs font-bold text-indigo-300 bg-indigo-500/15 px-4 py-1.5 rounded-full border border-indigo-500/30 uppercase tracking-wider">
                     {currentExam?.mataPelajaran || currentExam?.mapel || "Matematika"}
                   </span>
                 </div>
@@ -4402,7 +4756,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
                 {/* Question Body */}
                 {currentSoal ? (
                   <div className="space-y-6">
-                    <div className="text-slate-800 text-[15px] font-semibold leading-relaxed">
+                    <div className="text-slate-100 text-[15px] font-semibold leading-relaxed">
                       {currentSoal.pertanyaan}
                     </div>
 
@@ -4410,19 +4764,19 @@ export const CbtView: React.FC<CbtViewProps> = ({
                     {(currentSoal.imageUrl || currentSoal.videoUrl) && (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {currentSoal.imageUrl && (
-                          <div className="rounded-2xl overflow-hidden border border-slate-200 bg-white p-2 shadow-sm flex flex-col items-center justify-center">
-                            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Gambar Soal</span>
+                          <div className="rounded-2xl overflow-hidden border border-slate-800 bg-slate-900/80 p-2.5 shadow-sm flex flex-col items-center justify-center">
+                            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">Gambar Soal</span>
                             <img 
                               src={currentSoal.imageUrl} 
                               alt="Gambar Lampiran" 
-                              className="max-h-64 object-contain rounded-xl w-full"
+                              className="max-h-64 object-contain rounded-xl w-full bg-white p-1"
                               referrerPolicy="no-referrer"
                             />
                           </div>
                         )}
                         {currentSoal.videoUrl && (
-                          <div className="rounded-2xl overflow-hidden border border-slate-200 bg-white p-2 shadow-sm flex flex-col items-center justify-center">
-                            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Video Lampiran</span>
+                          <div className="rounded-2xl overflow-hidden border border-slate-800 bg-slate-900/80 p-2.5 shadow-sm flex flex-col items-center justify-center">
+                            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">Video Lampiran</span>
                             <video 
                               src={currentSoal.videoUrl} 
                               controls 
@@ -4435,7 +4789,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
 
                     {/* Answer Inputs based on Question Type */}
                     {(currentSoal.tipe === 'pg' || currentSoal.tipe === 'multiple_choice') && currentSoal.opsi && (
-                      <div className="space-y-3 pt-2">
+                      <div className="space-y-2.5 pt-2">
                         {currentSoal.opsi.map(o => {
                           const isSelected = Array.isArray(siswaJawaban[currentSoal.id]?.jawaban)
                             ? (siswaJawaban[currentSoal.id]?.jawaban as string[]).includes(o.id)
@@ -4456,19 +4810,23 @@ export const CbtView: React.FC<CbtViewProps> = ({
                                   handleAnswerSelect(currentSoal.id, newArr);
                                 }
                               }}
-                              className="group flex items-start gap-3 cursor-pointer text-slate-800 hover:text-slate-950 text-sm font-semibold transition-all py-1.5"
+                              className={`group flex items-start gap-3 cursor-pointer text-sm font-semibold transition-all p-3 rounded-2xl border ${
+                                isSelected
+                                  ? 'bg-teal-500/10 border-teal-500/50 text-white shadow-sm'
+                                  : 'bg-slate-900/60 border-slate-800/80 hover:border-slate-700 hover:bg-slate-900 text-slate-200'
+                              }`}
                             >
-                              {/* Circular Radio Indicator - matching hollow green/teal/slate style */}
-                              <span className={`w-5.5 h-5.5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 transition-all ${
+                              {/* Circular Radio Indicator */}
+                              <span className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 transition-all ${
                                 isSelected 
-                                  ? 'border-teal-500 bg-white' 
-                                  : 'border-slate-300 group-hover:border-slate-400 bg-white'
+                                  ? 'border-teal-400 bg-slate-950' 
+                                  : 'border-slate-600 group-hover:border-slate-400 bg-slate-950'
                               }`}>
-                                {isSelected && <span className="w-3 h-3 rounded-full bg-teal-500"></span>}
+                                {isSelected && <span className="w-2.5 h-2.5 rounded-full bg-teal-400"></span>}
                               </span>
                               <span className="leading-relaxed">
-                                <span className="lowercase font-bold text-slate-800 mr-2">{o.id.toLowerCase()}.</span> 
-                                <span className="text-slate-700 font-semibold group-hover:text-slate-900">{o.teks}</span>
+                                <span className={`lowercase font-bold mr-2 ${isSelected ? 'text-teal-300' : 'text-slate-300'}`}>{o.id.toLowerCase()}.</span> 
+                                <span className={isSelected ? 'text-white font-semibold' : 'text-slate-300 font-semibold group-hover:text-white'}>{o.teks}</span>
                               </span>
                             </div>
                           );
@@ -4484,7 +4842,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
                           value={(siswaJawaban[currentSoal.id]?.jawaban as string) || ''}
                           onChange={e => handleAnswerSelect(currentSoal.id, e.target.value)}
                           placeholder="Masukkan jawaban..."
-                          className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-900 outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 transition-all placeholder:font-normal"
+                          className="w-full p-3.5 bg-slate-900 border border-slate-700 rounded-2xl text-xs font-bold text-white outline-none focus:ring-4 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:font-normal placeholder:text-slate-500"
                         />
                       </div>
                     )}
@@ -4497,18 +4855,18 @@ export const CbtView: React.FC<CbtViewProps> = ({
                           value={(siswaJawaban[currentSoal.id]?.jawaban as string) || ''}
                           onChange={e => handleAnswerSelect(currentSoal.id, e.target.value)}
                           placeholder="Ketikkan uraian penjelas..."
-                          className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-semibold text-slate-900 outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 transition-all placeholder:font-normal leading-relaxed"
+                          className="w-full p-4 bg-slate-900 border border-slate-700 rounded-2xl text-xs font-semibold text-white outline-none focus:ring-4 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:font-normal placeholder:text-slate-500 leading-relaxed"
                         />
                       </div>
                     )}
 
                     {/* Bottom Question Controls */}
-                    <div className="flex items-center justify-between pt-5 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-slate-800">
                       <div className="flex items-center gap-2">
                         <button
                           disabled={soalIndex === 0}
                           onClick={() => setSoalIndex(prev => prev - 1)}
-                          className="px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-black rounded-full flex items-center gap-1 transition-all disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                          className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-black rounded-full flex items-center gap-1 transition-all disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                         >
                           <ChevronLeft className="w-4 h-4" /> Sebelum
                         </button>
@@ -4516,8 +4874,8 @@ export const CbtView: React.FC<CbtViewProps> = ({
                           onClick={() => toggleRaguRagu(currentSoal.id)}
                           className={`px-4 py-2.5 rounded-full text-xs font-bold transition-all border cursor-pointer ${
                             siswaJawaban[currentSoal.id]?.raguRagu
-                              ? 'bg-amber-400 text-slate-950 border-amber-500'
-                              : 'bg-slate-50 hover:bg-slate-100 text-slate-500 border-slate-200'
+                              ? 'bg-amber-400 text-slate-950 border-amber-400'
+                              : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
                           }`}
                         >
                           {siswaJawaban[currentSoal.id]?.raguRagu ? '✓ Ragu (Aktif)' : 'Ragu-Ragu'}
@@ -4527,16 +4885,16 @@ export const CbtView: React.FC<CbtViewProps> = ({
                       {soalIndex < (currentExam?.daftarSoal.length || 1) - 1 ? (
                         <button
                           onClick={() => setSoalIndex(prev => prev + 1)}
-                          className="px-8 py-3 bg-[#f59e0b] hover:bg-[#d97706] text-white text-xs font-black rounded-full flex items-center gap-1.5 transition-all shadow-md cursor-pointer uppercase tracking-wider"
+                          className="px-8 py-3 bg-[#f59e0b] hover:bg-[#d97706] text-slate-950 text-xs font-black rounded-full flex items-center gap-1.5 transition-all shadow-md cursor-pointer uppercase tracking-wider"
                         >
-                          Selanjutnya <ChevronRight className="w-4 h-4 text-white" />
+                          Selanjutnya <ChevronRight className="w-4 h-4 text-slate-950" />
                         </button>
                       ) : (
                         <button
                           onClick={handleFinishExam}
-                          className="px-8 py-3 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black rounded-full flex items-center gap-1.5 transition-all shadow-md cursor-pointer uppercase tracking-wider"
+                          className="px-8 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-full flex items-center gap-1.5 transition-all shadow-md cursor-pointer uppercase tracking-wider"
                         >
-                          Selesai <CheckCircle2 className="w-4 h-4 text-white" />
+                          Selesai <CheckCircle2 className="w-4 h-4 text-slate-950" />
                         </button>
                       )}
                     </div>
@@ -4550,8 +4908,8 @@ export const CbtView: React.FC<CbtViewProps> = ({
               <div className="lg:col-span-4 space-y-6">
                 
                 {/* Profil Peserta Card */}
-                <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-                  <h4 className="font-extrabold text-slate-800 text-sm tracking-wider text-center pb-2 border-b border-slate-100">
+                <div className="bg-[#121212] p-5 rounded-3xl border border-slate-800 shadow-2xl space-y-4">
+                  <h4 className="font-extrabold text-white text-sm tracking-wider text-center pb-2 border-b border-slate-800">
                     Profil Peserta
                   </h4>
                   <div className="flex items-center gap-4">
@@ -4560,30 +4918,71 @@ export const CbtView: React.FC<CbtViewProps> = ({
                         src={activeSiswa.fotoUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=256"}
                         alt={activeSiswa.nama}
                         referrerPolicy="no-referrer"
-                        className="w-14 h-14 rounded-2xl object-cover border border-slate-200 shadow-sm"
+                        className="w-14 h-14 rounded-2xl object-cover border border-slate-700 shadow-sm"
                       />
-                      <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full animate-pulse"></span>
+                      <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 border-2 border-[#121212] rounded-full animate-pulse"></span>
                     </div>
                     <div className="space-y-0.5 min-w-0">
-                      <h5 className="font-bold text-slate-900 text-sm truncate" title={activeSiswa.nama}>{activeSiswa.nama}</h5>
-                      <p className="text-[11px] text-slate-500 font-medium">NISN: {activeSiswa.nisn || activeSiswa.nis || "117899483"}</p>
-                      <p className="text-[11px] text-slate-500 font-medium">Kelas: {activeSiswa.kelas || "IX - Utsman bin Affan"}</p>
-                      <span className="inline-block text-[10px] uppercase font-black bg-emerald-50 text-emerald-600 px-2 py-0.5 rounded-md border border-emerald-100/30 mt-1">
-                        Aktif Mengikuti Ujian
-                      </span>
+                      <h5 className="font-bold text-white text-sm truncate" title={activeSiswa.nama}>{activeSiswa.nama}</h5>
+                      <p className="text-[11px] text-slate-400 font-medium">NISN: {activeSiswa.nisn || activeSiswa.nis || "117899483"}</p>
+                      <p className="text-[11px] text-slate-400 font-medium">Kelas: {activeSiswa.kelas || "IX - Utsman bin Affan"}</p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        <span className="inline-block text-[10px] uppercase font-black bg-emerald-500/15 text-emerald-400 px-2 py-0.5 rounded-md border border-emerald-500/30">
+                          Aktif Mengikuti Ujian
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => publishLiveExamSession({ lastHeartbeat: new Date().toISOString() }, true)}
+                          title={
+                            liveSyncState === 'quota'
+                              ? 'Jawaban tetap tersimpan aman secara lokal. Klik untuk mencoba sinkron ulang ke cloud.'
+                              : liveSyncState === 'error'
+                              ? 'Klik untuk menghubungkan ulang ke Monitoring Pengawas.'
+                              : 'Status koneksi ke Monitoring Ujian Pengawas'
+                          }
+                          className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border transition-colors cursor-pointer ${
+                            liveSyncState === 'synced'
+                              ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
+                              : liveSyncState === 'quota'
+                              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
+                              : liveSyncState === 'error'
+                              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
+                              : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              liveSyncState === 'synced'
+                                ? 'bg-cyan-400 animate-pulse'
+                                : liveSyncState === 'quota'
+                                ? 'bg-amber-400'
+                                : liveSyncState === 'error'
+                                ? 'bg-amber-400 animate-ping'
+                                : 'bg-slate-400 animate-pulse'
+                            }`}
+                          />
+                          {liveSyncState === 'synced'
+                            ? 'Terpantau Pengawas'
+                            : liveSyncState === 'quota'
+                            ? 'Tersimpan Lokal'
+                            : liveSyncState === 'error'
+                            ? 'Sync Ulang...'
+                            : 'Menghubungkan...'}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
                   {/* Dropdown Pemilihan Siswa khusus untuk Admin / Guru untuk simulasi */}
                   {currentRole !== 'siswa' && siswaList && siswaList.length > 0 && (
-                    <div className="pt-3 border-t border-slate-100 space-y-1">
+                    <div className="pt-3 border-t border-slate-800 space-y-1">
                       <label className="text-[9px] uppercase font-extrabold text-slate-400 tracking-wider block">
                         Ganti Akun Simulasi (Mode Admin):
                       </label>
                       <select
                         value={selectedSiswaId || activeSiswa.id}
                         onChange={(e) => setSelectedSiswaId(e.target.value)}
-                        className="w-full text-xs font-bold bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 py-1.5 px-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all cursor-pointer"
+                        className="w-full text-xs font-bold bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 py-1.5 px-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all cursor-pointer"
                       >
                         {siswaList.map(s => (
                           <option key={s.id} value={s.id}>
@@ -4596,14 +4995,14 @@ export const CbtView: React.FC<CbtViewProps> = ({
                 </div>
 
                 {/* Waktu Tersisa Card */}
-                <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm text-center space-y-4">
-                  <h4 className="font-extrabold text-slate-800 text-sm tracking-wide">Waktu Tersisa</h4>
+                <div className="bg-[#121212] p-6 rounded-3xl border border-slate-800 shadow-2xl text-center space-y-4">
+                  <h4 className="font-extrabold text-white text-sm tracking-wide">Waktu Tersisa</h4>
                   
-                  <div className="py-2 bg-amber-50/20 rounded-2xl border border-amber-100/30">
-                    <span className="text-[#f59e0b] font-black text-2xl block">
+                  <div className="py-3 bg-amber-500/10 rounded-2xl border border-amber-500/25">
+                    <span className="text-amber-400 font-black text-2xl block">
                       {Math.floor(timeLeft / 3600)} Jam
                     </span>
-                    <span className="text-[#f59e0b] font-black text-xl block mt-0.5">
+                    <span className="text-amber-400 font-black text-xl block mt-0.5">
                       {Math.floor((timeLeft % 3600) / 60)} Menit {timeLeft % 60} Detik
                     </span>
                   </div>
@@ -4612,7 +5011,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
                     <p className="text-[11px] font-semibold text-slate-400">Sudah Selesai?</p>
                     <button
                       onClick={handleFinishExam}
-                      className="w-full py-2.5 bg-[#f59e0b] hover:bg-[#d97706] text-white font-extrabold rounded-full text-xs transition-all shadow-md tracking-wider uppercase cursor-pointer"
+                      className="w-full py-2.5 bg-[#f59e0b] hover:bg-[#d97706] text-slate-950 font-extrabold rounded-full text-xs transition-all shadow-md tracking-wider uppercase cursor-pointer"
                     >
                       Selesaikan Ujian
                     </button>
@@ -4620,8 +5019,8 @@ export const CbtView: React.FC<CbtViewProps> = ({
                 </div>
 
                 {/* Nomor Soal Grid Card */}
-                <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-                  <h4 className="font-extrabold text-slate-800 text-sm tracking-wider text-center pb-2 border-b border-slate-100">
+                <div className="bg-[#121212] p-6 rounded-3xl border border-slate-800 shadow-2xl space-y-4">
+                  <h4 className="font-extrabold text-white text-sm tracking-wider text-center pb-2 border-b border-slate-800">
                     Nomor Soal
                   </h4>
 
@@ -4631,16 +5030,15 @@ export const CbtView: React.FC<CbtViewProps> = ({
                       const isRagu = siswaJawaban[s.id]?.raguRagu;
                       const isCurrent = soalIndex === idx;
 
-                      // Exact styles inspired by mockup image: pink blocks for unanswered, orange/amber for answered
-                      let btnStyle = "bg-rose-100 text-rose-700 border-rose-200 hover:bg-rose-200";
+                      let btnStyle = "bg-rose-500/15 text-rose-300 border-rose-500/30 hover:bg-rose-500/25";
                       if (isRagu) {
                         btnStyle = "bg-amber-400 text-slate-950 border-amber-400 font-black";
                       } else if (hasAnswer) {
-                        btnStyle = "bg-[#f59e0b] text-white border-[#f59e0b] font-black";
+                        btnStyle = "bg-[#f59e0b] text-slate-950 border-[#f59e0b] font-black";
                       }
 
                       if (isCurrent) {
-                        btnStyle += " ring-2 ring-slate-800 ring-offset-2 scale-105";
+                        btnStyle += " ring-2 ring-white ring-offset-2 ring-offset-[#121212] scale-105";
                       }
 
                       return (
@@ -4661,12 +5059,12 @@ export const CbtView: React.FC<CbtViewProps> = ({
           )
         ) : (
             /* Result Screen */
-            <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-md max-w-xl mx-auto text-center space-y-4">
-              <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto font-bold">
+            <div className="bg-[#121212] p-8 rounded-2xl border border-slate-800 shadow-2xl max-w-xl mx-auto text-center space-y-4">
+              <div className="w-16 h-16 bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 rounded-full flex items-center justify-center mx-auto font-bold">
                 <CheckCircle2 className="w-10 h-10" />
               </div>
-              <h3 className="text-xl font-bold text-slate-900">Ujian CBT Telah Selesai!</h3>
-              <p className="text-xs text-slate-500 leading-relaxed">
+              <h3 className="text-xl font-bold text-white">Ujian CBT Telah Selesai!</h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
                 Jawaban Anda telah berhasil disimpan dan direkap ke sistem. Nilai akhir akan diumumkan oleh guru atau pengawas ujian.
               </p>
 
@@ -4679,7 +5077,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
                   setSoalIndex(0);
                   setSiswaJawaban({});
                 }}
-                className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs cursor-pointer"
+                className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs cursor-pointer transition-all"
               >
                 Kembali ke Simulasi
               </button>
@@ -4700,6 +5098,10 @@ export const CbtView: React.FC<CbtViewProps> = ({
           cbtSettings={cbtSettings}
           showToast={showToast}
           onNavigateSubTab={next => setSubTab(next)}
+          onOpenKoreksiHasil={hasilId => {
+            setKoreksiTargetHasilId(hasilId);
+            setSubTab('koreksi_soal');
+          }}
         />
       )}
 
@@ -5677,7 +6079,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
 
                   {/* Input Topik / Materi Pembelajaran with Dynamic Suggestions */}
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <label className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
                         <span>Topik / Materi Pembelajaran Spesifik</span>
                         <span className="text-rose-500">*</span>
@@ -5687,18 +6089,43 @@ export const CbtView: React.FC<CbtViewProps> = ({
                       </span>
                     </div>
                     
-                    <input 
-                      type="text"
-                      required
-                      value={inBankAiTopik}
-                      onChange={e => setInBankAiTopik(e.target.value)}
-                      placeholder={getSubjectMetadata(inBankAiMapel).placeholder}
-                      className="w-full p-3 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none shadow-sm transition-all"
-                    />
+                    <div className="flex items-center gap-2">
+                      <input 
+                        type="text"
+                        required
+                        value={inBankAiTopik}
+                        onChange={e => setInBankAiTopik(e.target.value)}
+                        placeholder={getSubjectMetadata(inBankAiMapel).placeholder}
+                        className="flex-1 p-3 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none shadow-sm transition-all"
+                      />
+                      {inBankAiTopik.trim() &&
+                        !inBankAiTopik.includes(',') &&
+                        !getSubjectTopicSuggestions(inBankAiMapel).some(
+                          t => t.toLowerCase() === inBankAiTopik.trim().toLowerCase()
+                        ) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleAddCustomTopic(
+                                inBankAiMapel,
+                                inBankAiTopik,
+                                inBankAiTopik,
+                                setInBankAiTopik,
+                                false
+                              )
+                            }
+                            className="px-3 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer shrink-0"
+                            title="Simpan topik ini ke daftar rekomendasi mapel"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Simpan ke Daftar</span>
+                          </button>
+                        )}
+                    </div>
 
                     {/* Topic Suggestions Chips */}
-                    <div className="space-y-1.5 pt-1">
-                      <div className="flex items-center justify-between text-xs">
+                    <div className="space-y-2 pt-1">
+                      <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
                         <div className="flex items-center gap-1.5 font-bold text-slate-700">
                           <span className="text-amber-500">💡</span>
                           <span>Rekomendasi Topik Kurikulum Merdeka untuk {inBankAiMapel}:</span>
@@ -5706,30 +6133,128 @@ export const CbtView: React.FC<CbtViewProps> = ({
                             ({getSubjectTopicSuggestions(inBankAiMapel).length} materi)
                           </span>
                         </div>
-                        <span className="text-[10px] text-slate-400 hidden sm:inline">Klik rekomendasi di bawah untuk memilih</span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setMultiTopicMode(prev => !prev)}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1 ${
+                              multiTopicMode
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-700'
+                            }`}
+                            title="Aktifkan untuk memilih lebih dari satu topik/materi sekaligus"
+                          >
+                            <Layers className="w-3 h-3" />
+                            <span>{multiTopicMode ? 'Mode Gabung Aktif' : 'Gabung Beberapa Materi'}</span>
+                          </button>
+                          <span className="text-[10px] text-slate-400 hidden sm:inline">
+                            {multiTopicMode ? 'Klik beberapa materi untuk digabung' : 'Klik rekomendasi di bawah untuk memilih'}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap gap-1.5">
                         {getSubjectTopicSuggestions(inBankAiMapel).map(t => {
-                          const isSelected = inBankAiTopik.trim().toLowerCase() === t.trim().toLowerCase();
+                          const isSelected = isTopicSelectedInInput(t, inBankAiTopik, multiTopicMode);
+                          const custom = isCustomTopic(inBankAiMapel, t);
                           return (
-                            <button
+                            <div
                               key={t}
-                              type="button"
-                              onClick={() => setInBankAiTopik(t)}
-                              className={`px-3 py-1.5 text-xs rounded-xl font-medium transition-all cursor-pointer border flex items-center gap-1.5 text-left ${
+                              className={`inline-flex items-center rounded-xl border transition-all ${
                                 isSelected
                                   ? 'bg-indigo-600 text-white border-indigo-600 shadow-md ring-2 ring-indigo-300 font-bold'
-                                  : 'bg-white hover:bg-indigo-50 text-slate-700 border-slate-200 hover:border-indigo-300 hover:text-indigo-800 shadow-sm'
+                                  : custom
+                                    ? 'bg-emerald-50/80 hover:bg-emerald-100 text-emerald-900 border-emerald-300 shadow-sm'
+                                    : 'bg-white hover:bg-indigo-50 text-slate-700 border-slate-200 hover:border-indigo-300 hover:text-indigo-800 shadow-sm'
                               }`}
                             >
-                              <span className={isSelected ? 'text-amber-300 font-bold' : 'text-indigo-500 font-bold'}>
-                                {isSelected ? '✓' : '+'}
-                              </span>
-                              <span>{t}</span>
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSelectOrToggleTopic(t, inBankAiTopik, setInBankAiTopik, multiTopicMode)
+                                }
+                                className={`px-3 py-1.5 text-xs cursor-pointer flex items-center gap-1.5 text-left ${
+                                  isSelected ? 'font-bold' : 'font-medium'
+                                }`}
+                              >
+                                <span
+                                  className={
+                                    isSelected
+                                      ? 'text-amber-300 font-bold'
+                                      : custom
+                                        ? 'text-emerald-600 font-bold'
+                                        : 'text-indigo-500 font-bold'
+                                  }
+                                >
+                                  {isSelected ? '✓' : '+'}
+                                </span>
+                                <span>{t}</span>
+                              </button>
+                              {custom && (
+                                <button
+                                  type="button"
+                                  title="Hapus topik tambahan ini"
+                                  onClick={() => handleRemoveCustomTopic(inBankAiMapel, t)}
+                                  className={`mr-1.5 rounded-full p-0.5 cursor-pointer transition-colors ${
+                                    isSelected
+                                      ? 'hover:bg-indigo-500 text-indigo-100 hover:text-white'
+                                      : 'hover:bg-emerald-200 text-emerald-700'
+                                  }`}
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
                           );
                         })}
+                      </div>
+
+                      {/* Tambah Topik / Materi Baru ke Daftar Mapel */}
+                      <div className="flex items-center gap-2 pt-1.5">
+                        <input
+                          type="text"
+                          value={newTopicDraft}
+                          onChange={e => setNewTopicDraft(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              if (
+                                handleAddCustomTopic(
+                                  inBankAiMapel,
+                                  newTopicDraft,
+                                  inBankAiTopik,
+                                  setInBankAiTopik,
+                                  multiTopicMode
+                                )
+                              ) {
+                                setNewTopicDraft('');
+                              }
+                            }
+                          }}
+                          placeholder={`Tambah topik atau materi baru untuk ${inBankAiMapel}...`}
+                          className="flex-1 px-3 py-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (
+                              handleAddCustomTopic(
+                                inBankAiMapel,
+                                newTopicDraft,
+                                inBankAiTopik,
+                                setInBankAiTopik,
+                                multiTopicMode
+                              )
+                            ) {
+                              setNewTopicDraft('');
+                            }
+                          }}
+                          disabled={!newTopicDraft.trim()}
+                          className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Tambah Materi</span>
+                        </button>
                       </div>
                     </div>
                   </div>

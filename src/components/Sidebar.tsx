@@ -213,17 +213,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
   });
 
   return (
-    <aside className={`w-full md:w-64 ${theme === 'light' ? 'bg-white text-slate-800 border-slate-200 shadow-xl' : 'bg-slate-950/70 text-slate-300 border-slate-800/80 shadow-2xl'} backdrop-blur-xl border flex-shrink-0 rounded-2xl p-4 relative overflow-hidden transition-all duration-300 animate-in fade-in slide-in-from-left duration-300`}>
-      <div className="space-y-3">
+    <aside className={`w-full md:w-64 ${theme === 'light' ? 'bg-white text-slate-800 border-slate-200 shadow-xl' : 'glossy-panel text-slate-200 border-white/15'} border flex-shrink-0 rounded-2xl p-4 relative overflow-hidden transition-all duration-300 animate-in fade-in slide-in-from-left duration-300`}>
+      {theme === 'dark' && (
+        <>
+          <div aria-hidden="true" className="pointer-events-none absolute -top-20 -left-10 -right-10 h-40 rounded-[100%] bg-gradient-to-b from-white/[0.09] via-white/[0.02] to-transparent" />
+          <div aria-hidden="true" className="pointer-events-none absolute top-0 left-5 right-5 h-[1px] bg-gradient-to-r from-transparent via-white/55 to-transparent" />
+        </>
+      )}
+      <div className="space-y-3 relative z-10">
         {/* Active Role Indicator Box */}
-        <div className={`p-3 rounded-xl border flex items-center justify-between ${
-          currentRole === 'kepsek' ? 'bg-indigo-950/50 border-indigo-700/60 text-indigo-300' :
-          currentRole === 'guru_bk' ? 'bg-teal-950/50 border-teal-700/60 text-teal-300' :
-          currentRole === 'guru' ? 'bg-purple-950/40 border-purple-800/60 text-purple-300' :
-          currentRole === 'petugas_absensi' ? 'bg-cyan-950/40 border-cyan-800/60 text-cyan-300' :
-          currentRole === 'admin' ? 'bg-blue-950/40 border-blue-800/60 text-blue-300' :
-          currentRole === 'staf' ? 'bg-amber-950/40 border-amber-800/60 text-amber-300' :
-          'bg-emerald-950/40 border-emerald-800/60 text-emerald-300'
+        <div className={`glossy-subcard p-3 rounded-xl border flex items-center justify-between ${
+          currentRole === 'kepsek' ? 'bg-indigo-950/55 border-indigo-400/35 text-indigo-200' :
+          currentRole === 'guru_bk' ? 'bg-teal-950/55 border-teal-400/35 text-teal-200' :
+          currentRole === 'guru' ? 'bg-purple-950/45 border-purple-400/35 text-purple-200' :
+          currentRole === 'petugas_absensi' ? 'bg-cyan-950/45 border-cyan-400/35 text-cyan-200' :
+          currentRole === 'admin' ? 'bg-blue-950/50 border-sky-400/35 text-sky-200' :
+          currentRole === 'staf' ? 'bg-amber-950/45 border-amber-400/35 text-amber-200' :
+          'bg-emerald-950/45 border-emerald-400/35 text-emerald-200'
         }`}>
           <div className="flex items-center gap-2">
             {currentRole === 'kepsek' && <Building className="w-4 h-4 text-indigo-400" />}
@@ -262,8 +268,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-slate-800/90 text-blue-400 font-bold border border-slate-700/80 shadow-md ring-1 ring-blue-500/20'
-                        : 'hover:bg-slate-800/50 hover:text-white text-slate-400'
+                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
+                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -412,8 +418,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-3 rounded-xl transition-all flex items-center justify-between group cursor-pointer ${
                       isKepsekActive
-                        ? 'bg-slate-800/90 text-orange-400 font-bold border border-slate-700/80 shadow-md ring-1 ring-orange-500/20'
-                        : 'hover:bg-slate-800/50 hover:text-white text-slate-400'
+                        ? 'bg-gradient-to-b from-white/[0.14] via-orange-500/[0.15] to-slate-900/65 text-orange-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(249,115,22,0.3),inset_0_1px_0_rgba(255,255,255,0.34)]'
+                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -443,8 +449,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-slate-800/90 text-blue-400 font-bold border border-slate-700/80 shadow-md ring-1 ring-blue-500/20'
-                        : 'hover:bg-slate-800/50 hover:text-white text-slate-400'
+                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
+                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -580,8 +586,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-slate-800/90 text-blue-400 font-bold border border-slate-700/80 shadow-md ring-1 ring-blue-500/20'
-                        : 'hover:bg-slate-800/50 hover:text-white text-slate-400'
+                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
+                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -922,8 +928,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-slate-800/90 text-blue-400 font-bold border border-slate-700/80 shadow-md ring-1 ring-blue-500/20'
-                        : 'hover:bg-slate-800/50 hover:text-white text-slate-400'
+                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
+                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -1055,8 +1061,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-slate-800/90 text-indigo-400 font-bold border border-slate-700/80 shadow-md ring-1 ring-indigo-500/20'
-                        : 'hover:bg-slate-800/50 hover:text-white text-slate-400'
+                        ? 'bg-gradient-to-b from-white/[0.14] via-indigo-500/[0.15] to-slate-900/65 text-indigo-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(99,102,241,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
+                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -1199,8 +1205,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-slate-800/90 text-emerald-400 font-bold border border-slate-700/80 shadow-md ring-1 ring-emerald-500/20'
-                        : 'hover:bg-slate-800/50 hover:text-white text-slate-400'
+                        ? 'bg-gradient-to-b from-white/[0.14] via-emerald-500/[0.15] to-slate-900/65 text-emerald-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(16,185,129,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
+                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -1339,8 +1345,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-slate-800/90 text-blue-400 font-bold border border-slate-700/80 shadow-md ring-1 ring-blue-500/20'
-                        : 'hover:bg-slate-800/50 hover:text-white text-slate-400'
+                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
+                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -1443,8 +1449,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-slate-800/90 text-blue-400 font-bold border border-slate-700/80 shadow-md ring-1 ring-blue-500/20'
-                        : 'hover:bg-slate-800/50 hover:text-white text-slate-400'
+                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
+                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -1566,17 +1572,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => setActiveTab(item.id)}
                 className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                   isActive
-                    ? 'bg-slate-800/90 text-blue-400 font-bold border border-slate-700/80 shadow-md ring-1 ring-blue-500/20'
-                    : 'hover:bg-slate-800/50 hover:text-white text-slate-400'
+                    ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
+                    : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <div className={`${isActive ? 'text-blue-400' : 'text-slate-500 group-hover:text-slate-300'}`}>
+                  <div className={`${isActive ? 'text-sky-300' : 'text-slate-500 group-hover:text-slate-200'}`}>
                     {item.icon}
                   </div>
                   <div>
                     <div className="text-xs font-bold leading-none">{item.label}</div>
-                    <div className={`text-[10px] mt-1 ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
+                    <div className={`text-[10px] mt-1 ${isActive ? 'text-slate-200' : 'text-slate-500'}`}>
                       {item.desc}
                     </div>
                   </div>
@@ -1585,8 +1591,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {item.badge && (
                   <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
                     isActive
-                      ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
-                      : 'bg-slate-800 text-slate-400 border border-slate-700'
+                      ? 'bg-sky-500/20 text-sky-300 border border-sky-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                      : 'bg-white/[0.06] text-slate-300 border border-white/10'
                   }`}>
                     {item.badge}
                   </span>
@@ -1597,12 +1603,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Integration Callout */}
-        <div className="mt-4 pt-3 border-t border-slate-800/80 px-0.5">
-          <div className="bg-[#0A0A0A] rounded-xl p-3 border border-slate-800 text-xs">
-            <div className="flex items-center gap-1.5 font-semibold text-blue-400 mb-1">
+        <div className="mt-4 pt-3 border-t border-white/12 px-0.5">
+          <div className="glossy-subcard rounded-xl p-3 border border-white/15 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-sky-300 mb-1 relative z-10">
               <Sparkles className="w-3.5 h-3.5" /> Workspace Sekolah 2026
             </div>
-            <p className="text-[11px] text-slate-500 leading-relaxed">
+            <p className="text-[11px] text-slate-300/80 leading-relaxed relative z-10">
               {currentRole === 'guru' 
                 ? 'Terhubung dengan Google Drive untuk menyimpan Modul Ajar, ATP & Bank Soal Ujian.'
                 : 'Ekspor rekap keuangan & absensi langsung ke Google Drive & Spreadsheet secara otomatis.'}

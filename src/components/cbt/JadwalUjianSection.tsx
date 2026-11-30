@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   Calendar,
@@ -327,9 +328,21 @@ export const JadwalUjianSection: React.FC<JadwalUjianSectionProps> = ({
     jadwalList.forEach(j => {
       if (j.ruang?.trim()) set.add(j.ruang.trim());
     });
-    ['Ruang 1', 'Ruang 2', 'Ruang 3', 'Ruang 4', 'Ruang 5', 'Ruang 6', 'Lab Komputer 01'].forEach(r => {
-      if (set.size < 12) set.add(r);
-    });
+    [
+      'Ruang 1',
+      'Ruang 2',
+      'Ruang 3',
+      'Ruang 4',
+      'Ruang 5',
+      'Ruang 6',
+      'Ruang 7',
+      'Ruang 8',
+      'Ruang 9',
+      'Ruang 10',
+      'Ruang 11',
+      'Ruang 12',
+      'Lab Komputer 01'
+    ].forEach(r => set.add(r));
     return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   }, [denahRooms, rombelList, jadwalList]);
 
@@ -1168,9 +1181,16 @@ export const JadwalUjianSection: React.FC<JadwalUjianSectionProps> = ({
       {/* =====================================================================
           MODAL: TAMBAH / EDIT DATA JADWAL UJIAN (Dark Theme)
          ===================================================================== */}
-      {showModal && (
-        <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
-          <div className="bg-[#121212] text-slate-100 rounded-2xl max-w-xl w-full shadow-2xl border border-slate-800 overflow-hidden flex flex-col max-h-[90vh]">
+      {showModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 print:hidden overflow-y-auto"
+            onClick={e => {
+              if (e.target === e.currentTarget) setShowModal(false);
+            }}
+          >
+            <div className="bg-[#121212] text-slate-100 rounded-2xl max-w-xl w-full shadow-2xl border border-slate-800 overflow-hidden flex flex-col my-auto max-h-[88vh]">
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
               <h3 className="text-base font-bold text-white tracking-tight">
@@ -1382,76 +1402,93 @@ export const JadwalUjianSection: React.FC<JadwalUjianSectionProps> = ({
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
       {/* =====================================================================
           MODAL KONFIRMASI HAPUS SATU JADWAL
          ===================================================================== */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
-          <div className="bg-[#121212] text-slate-100 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-800 space-y-4">
-            <div className="space-y-1.5">
-              <h3 className="text-base font-bold text-white">Hapus Data Jadwal Ujian?</h3>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Jadwal ujian <span className="font-semibold text-white">{deleteTarget.mataPelajaran}</span> untuk{' '}
-                <span className="font-semibold text-white">{deleteTarget.rombel || deleteTarget.kelasTarget}</span> pada{' '}
-                <span className="tabular-nums font-medium text-slate-200">{formatTanggalIndo(deleteTarget.tanggal)}</span> ({deleteTarget.jamMulai}–{deleteTarget.jamSelesai}) di{' '}
-                <span className="font-medium text-slate-200">{deleteTarget.ruang}</span> akan dihapus permanen.
-              </p>
+      {deleteTarget &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[130] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 print:hidden"
+            onClick={e => {
+              if (e.target === e.currentTarget) setDeleteTarget(null);
+            }}
+          >
+            <div className="bg-[#121212] text-slate-100 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-800 space-y-4">
+              <div className="space-y-1.5">
+                <h3 className="text-base font-bold text-white">Hapus Data Jadwal Ujian?</h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Jadwal ujian <span className="font-semibold text-white">{deleteTarget.mataPelajaran}</span> untuk{' '}
+                  <span className="font-semibold text-white">{deleteTarget.rombel || deleteTarget.kelasTarget}</span> pada{' '}
+                  <span className="tabular-nums font-medium text-slate-200">{formatTanggalIndo(deleteTarget.tanggal)}</span> ({deleteTarget.jamMulai}–{deleteTarget.jamSelesai}) di{' '}
+                  <span className="font-medium text-slate-200">{deleteTarget.ruang}</span> akan dihapus permanen.
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDeleteOne}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Ya, Hapus Data
+                </button>
+              </div>
             </div>
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteOne}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Ya, Hapus Data
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* =====================================================================
           MODAL KONFIRMASI HAPUS SEMUA JADWAL
          ===================================================================== */}
-      {showDeleteAllConfirm && (
-        <div className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
-          <div className="bg-[#121212] text-slate-100 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-800 space-y-4">
-            <div className="space-y-1.5">
-              <h3 className="text-base font-bold text-white">Hapus Semua Jadwal Ujian?</h3>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Tindakan ini akan menghapus seluruh{' '}
-                <span className="font-bold text-rose-400 tabular-nums">{jadwalList.length}</span> data jadwal ujian yang tersimpan. Pastikan Anda sudah mengekspor data jika masih diperlukan.
-              </p>
+      {showDeleteAllConfirm &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[130] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 print:hidden"
+            onClick={e => {
+              if (e.target === e.currentTarget) setShowDeleteAllConfirm(false);
+            }}
+          >
+            <div className="bg-[#121212] text-slate-100 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-800 space-y-4">
+              <div className="space-y-1.5">
+                <h3 className="text-base font-bold text-white">Hapus Semua Jadwal Ujian?</h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Tindakan ini akan menghapus seluruh{' '}
+                  <span className="font-bold text-rose-400 tabular-nums">{jadwalList.length}</span> data jadwal ujian yang tersimpan. Pastikan Anda sudah mengekspor data jika masih diperlukan.
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteAllConfirm(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDeleteAll}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Ya, Hapus Semua
+                </button>
+              </div>
             </div>
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setShowDeleteAllConfirm(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteAll}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Ya, Hapus Semua
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { getStudentPhoto } from '../lib/studentPhoto';
 import { 
   Users, 
   GraduationCap, 
@@ -49,15 +50,18 @@ import {
   ChevronDown,
   FileDown,
   Loader2,
-  CopyCheck
+  CopyCheck,
+  KeyRound
 } from 'lucide-react';
 import { Siswa, Guru, Staf, RombelKelas, MataPelajaranItem, ScheduleSlot, SubTab, EkstrakurikulerItem } from '../types/school';
 import { INITIAL_ROMBEL, INITIAL_MAPEL, INITIAL_EKSKUL } from '../data/mockData';
 import { KartuDigitalModal } from './KartuDigitalModal';
 import { SiswaDuplicateModal } from './SiswaDuplicateModal';
+import { SiswaCredentialsModal } from './SiswaCredentialsModal';
 import { exportAllToGoogleSheets } from '../lib/googleDriveSync';
-import { exportSiswaToExcel, exportSiswaToCsv, exportSiswaToPdf } from '../lib/exportSiswa';
+import { exportSiswaToExcel, exportSiswaToCsv, exportSiswaToPdf, exportSiswaCredentialsToExcel } from '../lib/exportSiswa';
 import { summarizeSiswaDuplicates } from '../lib/duplicateSiswa';
+import { generateSingleSiswaCredential } from '../lib/credentialGenerator';
 
 interface DatabaseViewProps {
   rombelList?: RombelKelas[];
@@ -352,6 +356,39 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     showToast(`Berhasil menambahkan ${newRombels.length} kelas baru dari Data Siswa.`, 'success');
   };
 
+  const classOptions = useMemo(() => {
+    const set = new Set<string>();
+    activeRombelList.forEach(r => {
+      if (r.namaRombel) set.add(r.namaRombel.trim());
+    });
+    if (set.size === 0) {
+      ['VII - Ibnu Khaldun', 'VII - Ibnu Sina', 'VII - Ibnu Al Haytam', 'VIII - Al Kindi', 'VIII - Al Khawarizmi', 'VIII - Al Farabi', 'VIII - Al Biruni', 'IX - Umar bin Khattab', 'IX - Utsman bin Affan'].forEach(k => set.add(k));
+    }
+    return Array.from(set).sort();
+  }, [activeRombelList]);
+
+  const handleBatchChangeClass = (targetKelas: string) => {
+    if (!targetKelas) return;
+    setSiswaList(prev => prev.map(s => selectedSiswaIds.includes(s.id) ? { ...s, kelas: targetKelas } : s));
+    showToast(`Berhasil memindahkan ${selectedSiswaIds.length} siswa terpilih ke kelas ${targetKelas}!`, 'success');
+    setSelectedSiswaIds([]);
+  };
+
+  const handleDistributeClasses = () => {
+    const rombels = activeRombelList.map(r => r.namaRombel).filter(Boolean);
+    if (rombels.length === 0) {
+      showToast('Belum ada data Rombel / Kelas aktif.', 'warning');
+      return;
+    }
+    if (window.confirm(`Distribusikan ulang seluruh ${siswaList.length} siswa secara merata ke dalam ${rombels.length} kelas aktif (${rombels.join(', ')})?`)) {
+      setSiswaList(prev => prev.map((s, index) => ({
+        ...s,
+        kelas: rombels[index % rombels.length]
+      })));
+      showToast(`Berhasil mendistribusikan ${siswaList.length} siswa secara merata ke ${rombels.length} kelas!`, 'success');
+    }
+  };
+
   const handleExportRombelCsv = () => {
     let csv = 'Nama Kelas / Rombel,Tingkat,Jurusan / Peminatan,Wali Kelas,Ruangan,Kurikulum,Tahun Ajaran,Semester,Ketua Kelas,Total Siswa,Laki-laki,Perempuan,Kapasitas,Catatan,Daftar Nama Siswa\n';
     activeRombelList.forEach(r => {
@@ -422,6 +459,13 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
 
   // Cek Data Ganda Siswa Modal State
   const [showSiswaDuplicateModal, setShowSiswaDuplicateModal] = useState(false);
+
+  // Generate Username & Password Siswa Modal State
+  const [showGenerateCredentialsModal, setShowGenerateCredentialsModal] = useState(false);
+  const siswaMissingCredentialsCount = useMemo(
+    () => siswaList.filter(s => !s.username?.trim() || !s.password?.trim()).length,
+    [siswaList]
+  );
 
   useEffect(() => {
     if (!showSiswaExportMenu) return;
@@ -1041,7 +1085,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     });
   };
 
-  const handleDownloadSiswa = async (format: 'xlsx' | 'csv' | 'pdf') => {
+  const handleDownloadSiswa = async (format: 'xlsx' | 'csv' | 'pdf' | 'akun_xlsx') => {
     if (siswaExportTargetList.length === 0) {
       showToast('Tidak ada data siswa yang dapat diunduh.', 'warning');
       return;
@@ -1069,6 +1113,11 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         fileName = await exportSiswaToExcel(siswaExportTargetList, { filterLabel, fileNamePrefix });
       } else if (format === 'csv') {
         fileName = exportSiswaToCsv(siswaExportTargetList, { filterLabel, fileNamePrefix });
+      } else if (format === 'akun_xlsx') {
+        fileName = await exportSiswaCredentialsToExcel(siswaExportTargetList, {
+          filterLabel,
+          fileNamePrefix: fileNamePrefix.replace(/^data_siswa/, 'akun_login_siswa')
+        });
       } else {
         fileName = exportSiswaToPdf(siswaExportTargetList, { filterLabel, fileNamePrefix });
       }
@@ -2287,6 +2336,37 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                 )}
 
                 {subTab === 'siswa' && (
+                  <button
+                    type="button"
+                    onClick={handleDistributeClasses}
+                    className="px-3 py-2 bg-purple-950/80 hover:bg-purple-900/90 text-purple-200 border border-purple-500/40 font-bold rounded-lg text-xs transition-all flex items-center gap-1.5 shadow-sm whitespace-nowrap"
+                    title="Distribusikan siswa secara merata ke seluruh rombel kelas"
+                  >
+                    <Users className="w-3.5 h-3.5 text-purple-400" />
+                    <span>Distribusi Kelas</span>
+                  </button>
+                )}
+
+                {subTab === 'siswa' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowGenerateCredentialsModal(true)}
+                    className="px-3 py-2 bg-amber-950/80 hover:bg-amber-900/90 text-amber-200 border border-amber-500/45 font-bold rounded-lg text-xs transition-all flex items-center gap-1.5 shadow-sm whitespace-nowrap"
+                    title="Generate username dan password login siswa & CBT secara otomatis"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Generate Akun</span>
+                    {siswaMissingCredentialsCount > 0 ? (
+                      <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black leading-none">
+                        {siswaMissingCredentialsCount}
+                      </span>
+                    ) : (
+                      <span className="w-2 h-2 rounded-full bg-emerald-400" title="Semua siswa memiliki akun lengkap" />
+                    )}
+                  </button>
+                )}
+
+                {subTab === 'siswa' && (
                   <div className="relative" ref={siswaExportMenuRef}>
                     <button
                       type="button"
@@ -2417,6 +2497,23 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                               <div className="text-xs font-bold text-slate-100">Unduh CSV (.csv)</div>
                               <div className="text-[10px] text-slate-400 truncate">
                                 Format teks UTF-8 untuk spreadsheet
+                              </div>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isExportingSiswa || siswaExportTargetList.length === 0}
+                            onClick={() => handleDownloadSiswa('akun_xlsx')}
+                            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-amber-950/60 border border-transparent hover:border-amber-700/40 transition-all text-left disabled:opacity-50"
+                          >
+                            <div className="w-8 h-8 rounded-lg bg-amber-950/90 border border-amber-700/50 flex items-center justify-center shrink-0">
+                              <KeyRound className="w-4 h-4 text-amber-400" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-100">Daftar Akun Login (.xlsx)</div>
+                              <div className="text-[10px] text-slate-400 truncate">
+                                Username &amp; Password untuk Login / CBT
                               </div>
                             </div>
                           </button>
@@ -2837,6 +2934,32 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               <X className="w-3.5 h-3.5" /> Batalkan Pilihan
             </button>
 
+            <div className="flex items-center gap-1.5">
+              <select
+                onChange={(e) => {
+                  if (e.target.value) {
+                    handleBatchChangeClass(e.target.value);
+                    e.target.value = '';
+                  }
+                }}
+                className="px-3 py-1.5 bg-blue-900/60 border border-blue-500/60 text-white rounded-lg text-xs font-bold focus:outline-none focus:border-blue-400 cursor-pointer"
+                defaultValue=""
+              >
+                <option value="" disabled>Pindah Kelas ({selectedSiswaIds.length})...</option>
+                {classOptions.map(k => (
+                  <option key={k} value={k}>{k}</option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowGenerateCredentialsModal(true)}
+              className="px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/45 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5"
+            >
+              <KeyRound className="w-3.5 h-3.5" /> Generate Akun ({selectedSiswaIds.length})
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -2910,7 +3033,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                             title="Klik untuk ganti foto"
                           >
                             <img 
-                              src={s.fotoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'} 
+                              src={getStudentPhoto(s)} 
                               alt={s.nama} 
                               className="w-10 h-10 rounded-full object-cover border-2 border-slate-700 group-hover:border-blue-500 transition-all shadow-md"
                             />
@@ -4262,26 +4385,58 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-[11px] font-bold text-slate-400">Username Akun</label>
-                        <input 
-                          type="text" 
-                          placeholder="username_siswa"
-                          value={formSiswa.username || ''} 
-                          onChange={e => setFormSiswa({ ...formSiswa, username: e.target.value as any })}
-                          className="w-full p-2 bg-[#181818] border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500" 
-                        />
+                    <div className="bg-[#161616] border border-slate-800 rounded-xl p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+                          <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                          Akun Login &amp; Ujian CBT
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const creds = generateSingleSiswaCredential(
+                              {
+                                id: editingId || '',
+                                nama: formSiswa.nama || 'siswa',
+                                nisn: formSiswa.nisn,
+                                nis: formSiswa.nis,
+                                tanggalLahir: formSiswa.tanggalLahir
+                              },
+                              siswaList
+                            );
+                            setFormSiswa(prev => ({
+                              ...prev,
+                              username: creds.username,
+                              password: creds.password
+                            }));
+                          }}
+                          className="px-2.5 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-colors"
+                          title="Buat username unik dan password otomatis dari data siswa"
+                        >
+                          <Sparkles className="w-3 h-3" /> Generate Otomatis
+                        </button>
                       </div>
-                      <div>
-                        <label className="text-[11px] font-bold text-slate-400">Password Akun</label>
-                        <input 
-                          type="text" 
-                          placeholder="password"
-                          value={formSiswa.password || ''} 
-                          onChange={e => setFormSiswa({ ...formSiswa, password: e.target.value as any })}
-                          className="w-full p-2 bg-[#181818] border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500" 
-                        />
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-400">Username Akun</label>
+                          <input 
+                            type="text" 
+                            placeholder="username_siswa"
+                            value={formSiswa.username || ''} 
+                            onChange={e => setFormSiswa({ ...formSiswa, username: e.target.value as any })}
+                            className="w-full p-2 bg-[#181818] border border-slate-800 rounded-lg text-xs text-white font-mono focus:outline-none focus:border-amber-500" 
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-400">Password Akun</label>
+                          <input 
+                            type="text" 
+                            placeholder="password"
+                            value={formSiswa.password || ''} 
+                            onChange={e => setFormSiswa({ ...formSiswa, password: e.target.value as any })}
+                            className="w-full p-2 bg-[#181818] border border-slate-800 rounded-lg text-xs text-white font-mono focus:outline-none focus:border-amber-500" 
+                          />
+                        </div>
                       </div>
                     </div>
 
@@ -6741,7 +6896,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               {/* Preview Avatar */}
               <div className="relative group">
                 <img
-                  src={quickPhotoData.data.fotoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80'}
+                  src={getStudentPhoto(quickPhotoData.data)}
                   alt={quickPhotoData.data.nama}
                   className="w-28 h-32 object-cover rounded-2xl border-2 border-emerald-500 shadow-xl bg-slate-900"
                 />
@@ -6824,7 +6979,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               {/* Photo */}
               <div className="relative group mt-2">
                 <img 
-                  src={selectedSiswaDetail.fotoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80'} 
+                  src={getStudentPhoto(selectedSiswaDetail)} 
                   alt={selectedSiswaDetail.nama} 
                   className="w-32 h-36 object-cover rounded-2xl border-4 border-slate-800 group-hover:border-blue-500/50 shadow-xl transition-all"
                 />
@@ -6966,6 +7121,37 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                     <p className="text-sm font-bold text-white">
                       {selectedSiswaDetail.asalSekolah || '-'} <span className="text-slate-500">({selectedSiswaDetail.email || 'Email tidak diset'})</span>
                     </p>
+                  </div>
+
+                  <div className="bg-[#181818] p-3.5 rounded-xl border border-amber-500/25 space-y-1.5 sm:col-span-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[10px] font-bold text-amber-400 uppercase flex items-center gap-1">
+                        <KeyRound className="w-3 h-3" /> Akun Login Siswa &amp; CBT
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const creds = generateSingleSiswaCredential(selectedSiswaDetail, siswaList);
+                          const updated = { ...selectedSiswaDetail, username: creds.username, password: creds.password };
+                          setSiswaList(prev => prev.map(item => item.id === selectedSiswaDetail.id ? updated : item));
+                          setSelectedSiswaDetail(updated);
+                          showToast(`Akun baru untuk ${selectedSiswaDetail.nama} berhasil dibuat.`, 'success');
+                        }}
+                        className="px-2 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 rounded-md text-[10px] font-bold flex items-center gap-1 transition-colors"
+                      >
+                        <Sparkles className="w-3 h-3" /> {selectedSiswaDetail.username && selectedSiswaDetail.password ? 'Buat Ulang' : 'Generate Akun'}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <span className="text-[10px] text-slate-500 block">Username</span>
+                        <span className="font-mono font-bold text-white">{selectedSiswaDetail.username || '-'}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-500 block">Password</span>
+                        <span className="font-mono font-bold text-emerald-300">{selectedSiswaDetail.password || '-'}</span>
+                      </div>
+                    </div>
                   </div>
 
                   <div className="bg-[#181818] p-3.5 rounded-xl border border-slate-800/60 space-y-1">
@@ -7249,6 +7435,21 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         onBulkAutoClean={handleBulkAutoCleanDuplicates}
         onEditStudent={handleEditStudentFromDuplicate}
         onSelectDuplicatesInTable={handleSelectDuplicatesInTable}
+        onNotify={showToast}
+      />
+
+      {/* GENERATE USERNAME & PASSWORD SISWA MODAL */}
+      <SiswaCredentialsModal
+        isOpen={showGenerateCredentialsModal}
+        onClose={() => setShowGenerateCredentialsModal(false)}
+        siswaList={siswaList}
+        filteredSiswa={filteredSiswa}
+        selectedSiswaIds={selectedSiswaIds}
+        isFiltered={isSiswaFiltered}
+        onApplyCredentials={(updatedList, summaryMsg) => {
+          setSiswaList(updatedList);
+          showToast(summaryMsg, 'success');
+        }}
         onNotify={showToast}
       />
 

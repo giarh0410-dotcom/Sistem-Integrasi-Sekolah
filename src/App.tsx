@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
 import { Sidebar, TabType } from './components/Sidebar';
 import { DashboardView } from './components/DashboardView';
@@ -88,15 +88,18 @@ import {
   INITIAL_RAPOR_TAHFIDZ
 } from './data/mockData';
 
-import { initAuth, googleSignOut, db } from './lib/firebase';
-import { onSnapshot, collection, doc } from 'firebase/firestore';
+import { initAuth, googleSignOut, db, isFirestoreQuotaError } from './lib/firebase';
+import { onSnapshot, doc } from 'firebase/firestore';
 import { exportAllToGoogleSheets } from './lib/googleDriveSync';
 import { 
   validateFirestoreConnection, 
   dbSaveItem, 
   dbFetchCollection, 
   dbSaveCollection,
-  dbClearCollection
+  dbClearCollection,
+  dbSubscribeCollection,
+  canonicalStringify,
+  isWriteQuotaExhausted
 } from './lib/firebaseSync';
 import { safeSetStorageItem, safeSetStorageJson } from './utils/safeStorage';
 
@@ -176,7 +179,17 @@ export default function App() {
     return email;
   });
   const [isDbLoaded, setIsDbLoaded] = useState<boolean>(false);
-  const [firebaseSyncStatus, setFirebaseSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [firebaseSyncStatus, setFirebaseSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'local' | 'error'>('idle');
+  const syncStatusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scheduleSyncStatusReset = (delayMs = 2500) => {
+    if (syncStatusTimerRef.current) {
+      clearTimeout(syncStatusTimerRef.current);
+    }
+    syncStatusTimerRef.current = setTimeout(() => {
+      setFirebaseSyncStatus('idle');
+    }, delayMs);
+  };
 
   // POS State
   const [posTab, setPosTab] = useState('kasir');
@@ -331,7 +344,7 @@ export default function App() {
     safeSetStorageJson('edu_schoolSettings', normalizedSettings);
     return normalizedSettings;
   });
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('edu_theme') as 'dark' | 'light') || 'light');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('edu_theme') as 'dark' | 'light') || 'dark');
   const [colorTheme, setColorTheme] = useState<string>(() => localStorage.getItem('edu_colorTheme') || 'emerald');
 
   useEffect(() => {
@@ -378,73 +391,196 @@ export default function App() {
     };
   }, [isLoggedIn]);
 
+  const remoteCollectionHashRef = useRef<Map<string, string>>(new Map());
+  const remoteSettingsHashRef = useRef<string>('');
+
+  const computeCollectionHash = (items: any[]) =>
+    canonicalStringify(
+      [...(items || [])].sort((a, b) => String(a?.id || '').localeCompare(String(b?.id || '')))
+    );
+
   // Load database from Firestore upon user login
   useEffect(() => {
     if (isLoggedIn) {
+      const safeFetch = async <T,>(colName: string): Promise<{ ok: boolean; data: T[] }> => {
+        try {
+          const data = await dbFetchCollection<T>(colName, false, { rethrowOnQuota: true });
+          return { ok: true, data };
+        } catch {
+          return { ok: false, data: [] };
+        }
+      };
+
       const loadAllFromFirestore = async () => {
         try {
           await validateFirestoreConnection();
 
-          // Fetch all collections
-          const rombelData = await dbFetchCollection<RombelKelas>('edu_rombelList');
-          const siswaData = await dbFetchCollection<Siswa>('edu_siswaList');
-          const guruData = await dbFetchCollection<Guru>('edu_guruList');
-          const stafData = await dbFetchCollection<Staf>('edu_stafList');
-          const mapelData = await dbFetchCollection<MataPelajaranItem>('edu_mapelList');
-          const ekskulData = await dbFetchCollection<EkstrakurikulerItem>('edu_ekskulList');
-          const absensiData = await dbFetchCollection<AbsensiSiswaHarian>('edu_absensiHarian');
-          const absensiKelasData = await dbFetchCollection<AbsensiSiswaKelas>('edu_absensiKelasList');
-          const absensiGuruData = await dbFetchCollection<AbsensiGuru>('edu_absensiGuruList');
-          const bankSoalData = await dbFetchCollection<BankSoal>('edu_bankSoalList');
-          const ujianData = await dbFetchCollection<UjianCBT>('edu_ujianList');
-          const administrasiData = await dbFetchCollection<AdministrasiGuru>('edu_administrasiList');
-          const tagihanData = await dbFetchCollection<TagihanKeuangan>('edu_tagihanList');
-          const transaksiData = await dbFetchCollection<TransaksiKeuangan>('edu_transaksiList');
-          const tarifBiayaData = await dbFetchCollection<TarifBiaya>('edu_tarifBiayaList');
-          const hasilUjianData = await dbFetchCollection<HasilUjian>('edu_hasilUjianList');
-          const settingsData = await dbFetchCollection<SchoolSettings>('edu_schoolSettings');
-          const gajiData = await dbFetchCollection<GajiPembayaran>('edu_gajiList');
-          const raporData = await dbFetchCollection<RaporSiswa>('edu_raporList');
-          const tahfidzData = await dbFetchCollection<RaporTahfidzSiswa>('edu_raporTahfidzList');
-
-          // Sync data back to React state or seed empty Firestore
-          if (rombelData.length > 0) setRombelList(rombelData);
-          else await dbSaveCollection('edu_rombelList', rombelList);
-
-          if (guruData.length > 0) setGuruList(guruData);
-          else await dbSaveCollection('edu_guruList', guruList);
-
-          if (stafData.length > 0) setStafList(stafData);
-          else await dbSaveCollection('edu_stafList', stafList);
-
-          if (mapelData.length > 0) setMapelList(mapelData);
-          else await dbSaveCollection('edu_mapelList', mapelList);
-
-          if (ekskulData.length > 0) setEkskulList(ekskulData);
-          else await dbSaveCollection('edu_ekskulList', ekskulList);
-
-          if (absensiData.length > 0) setAbsensiHarian(absensiData);
-          else await dbSaveCollection('edu_absensiHarian', absensiHarian);
-
-          if (absensiKelasData.length > 0) setAbsensiKelasList(absensiKelasData);
-          else await dbSaveCollection('edu_absensiKelasList', absensiKelasList);
-
-          if (absensiGuruData.length > 0) setAbsensiGuruList(absensiGuruData);
-          else await dbSaveCollection('edu_absensiGuruList', absensiGuruList);
-
-          if (bankSoalData.length > 0) setBankSoalList(bankSoalData);
-          else await dbSaveCollection('edu_bankSoalList', bankSoalList);
-
-          if (ujianData.length > 0) setUjianList(ujianData);
-          else await dbSaveCollection('edu_ujianList', ujianList);
-
-          if (raporData.length > 0) setRaporList(raporData);
-          else await dbSaveCollection('edu_raporList', raporList);
-
-          if (tahfidzData.length > 0) setRaporTahfidzList(tahfidzData);
-          else await dbSaveCollection('edu_raporTahfidzList', raporTahfidzList);
-
           const isSystemReset = localStorage.getItem('edu_system_reset') === 'true';
+
+          // Student session: fetch only student/CBT collections in parallel and NEVER overwrite admin collections
+          if (currentRole === 'siswa') {
+            if (isSystemReset) {
+              setIsDbLoaded(true);
+              return;
+            }
+            const [
+              rombelRes,
+              siswaRes,
+              guruRes,
+              mapelRes,
+              bankSoalRes,
+              ujianRes,
+              hasilUjianRes,
+              settingsRes,
+              raporRes,
+              tahfidzRes
+            ] = await Promise.all([
+              safeFetch<RombelKelas>('edu_rombelList'),
+              safeFetch<Siswa>('edu_siswaList'),
+              safeFetch<Guru>('edu_guruList'),
+              safeFetch<MataPelajaranItem>('edu_mapelList'),
+              safeFetch<BankSoal>('edu_bankSoalList'),
+              safeFetch<UjianCBT>('edu_ujianList'),
+              safeFetch<HasilUjian>('edu_hasilUjianList'),
+              safeFetch<SchoolSettings>('edu_schoolSettings'),
+              safeFetch<RaporSiswa>('edu_raporList'),
+              safeFetch<RaporTahfidzSiswa>('edu_raporTahfidzList')
+            ]);
+
+            if (rombelRes.data.length > 0) {
+              remoteCollectionHashRef.current.set('edu_rombelList', computeCollectionHash(rombelRes.data));
+              setRombelList(rombelRes.data);
+            }
+            if (siswaRes.data.length > 0) {
+              remoteCollectionHashRef.current.set('edu_siswaList', computeCollectionHash(siswaRes.data));
+              setSiswaList(siswaRes.data);
+            }
+            if (guruRes.data.length > 0) {
+              remoteCollectionHashRef.current.set('edu_guruList', computeCollectionHash(guruRes.data));
+              setGuruList(guruRes.data);
+            }
+            if (mapelRes.data.length > 0) {
+              remoteCollectionHashRef.current.set('edu_mapelList', computeCollectionHash(mapelRes.data));
+              setMapelList(mapelRes.data);
+            }
+            if (bankSoalRes.data.length > 0) {
+              remoteCollectionHashRef.current.set('edu_bankSoalList', computeCollectionHash(bankSoalRes.data));
+              setBankSoalList(bankSoalRes.data);
+            }
+            if (ujianRes.data.length > 0) {
+              remoteCollectionHashRef.current.set('edu_ujianList', computeCollectionHash(ujianRes.data));
+              setUjianList(ujianRes.data);
+            }
+            if (hasilUjianRes.ok && hasilUjianRes.data.length > 0) {
+              remoteCollectionHashRef.current.set('edu_hasilUjianList', computeCollectionHash(hasilUjianRes.data));
+              setHasilUjianList(hasilUjianRes.data);
+            } else {
+              remoteCollectionHashRef.current.set('edu_hasilUjianList', computeCollectionHash(hasilUjianList));
+            }
+            if (raporRes.data.length > 0) {
+              remoteCollectionHashRef.current.set('edu_raporList', computeCollectionHash(raporRes.data));
+              setRaporList(raporRes.data);
+            }
+            if (tahfidzRes.data.length > 0) {
+              remoteCollectionHashRef.current.set('edu_raporTahfidzList', computeCollectionHash(tahfidzRes.data));
+              setRaporTahfidzList(tahfidzRes.data);
+            }
+            if (settingsRes.data.length > 0) {
+              const foundSetting = settingsRes.data.find(s => s.namaSekolah);
+              if (foundSetting) {
+                remoteSettingsHashRef.current = canonicalStringify(foundSetting);
+                setSchoolSettings(foundSetting);
+              }
+            }
+
+            setIsDbLoaded(true);
+            return;
+          }
+
+          // Fetch all collections in parallel for admin/guru/staf
+          const [
+            rombelRes,
+            siswaRes,
+            guruRes,
+            stafRes,
+            mapelRes,
+            ekskulRes,
+            absensiRes,
+            absensiKelasRes,
+            absensiGuruRes,
+            bankSoalRes,
+            ujianRes,
+            administrasiRes,
+            tagihanRes,
+            transaksiRes,
+            tarifBiayaRes,
+            hasilUjianRes,
+            settingsRes,
+            gajiRes,
+            raporRes,
+            tahfidzRes
+          ] = await Promise.all([
+            safeFetch<RombelKelas>('edu_rombelList'),
+            safeFetch<Siswa>('edu_siswaList'),
+            safeFetch<Guru>('edu_guruList'),
+            safeFetch<Staf>('edu_stafList'),
+            safeFetch<MataPelajaranItem>('edu_mapelList'),
+            safeFetch<EkstrakurikulerItem>('edu_ekskulList'),
+            safeFetch<AbsensiSiswaHarian>('edu_absensiHarian'),
+            safeFetch<AbsensiSiswaKelas>('edu_absensiKelasList'),
+            safeFetch<AbsensiGuru>('edu_absensiGuruList'),
+            safeFetch<BankSoal>('edu_bankSoalList'),
+            safeFetch<UjianCBT>('edu_ujianList'),
+            safeFetch<AdministrasiGuru>('edu_administrasiList'),
+            safeFetch<TagihanKeuangan>('edu_tagihanList'),
+            safeFetch<TransaksiKeuangan>('edu_transaksiList'),
+            safeFetch<TarifBiaya>('edu_tarifBiayaList'),
+            safeFetch<HasilUjian>('edu_hasilUjianList'),
+            safeFetch<SchoolSettings>('edu_schoolSettings'),
+            safeFetch<GajiPembayaran>('edu_gajiList'),
+            safeFetch<RaporSiswa>('edu_raporList'),
+            safeFetch<RaporTahfidzSiswa>('edu_raporTahfidzList')
+          ]);
+
+          const syncFetchedOrSeed = async <T extends { id: string }>(
+            colName: string,
+            res: { ok: boolean; data: T[] },
+            localState: T[],
+            setter: React.Dispatch<React.SetStateAction<T[]>>
+          ) => {
+            if (!res.ok) {
+              // Fetch failed; keep current local state and mark hash so we don't overwrite Firestore on load
+              remoteCollectionHashRef.current.set(colName, computeCollectionHash(localState));
+              return;
+            }
+            if (res.data.length > 0) {
+              remoteCollectionHashRef.current.set(colName, computeCollectionHash(res.data));
+              setter(res.data);
+            } else {
+              remoteCollectionHashRef.current.set(colName, computeCollectionHash(localState));
+              if (localState.length > 0) {
+                try {
+                  await dbSaveCollection(colName, localState);
+                } catch (seedErr) {
+                  console.warn(`Initial seed skipped for ${colName}, keeping local state:`, seedErr);
+                }
+              }
+            }
+          };
+
+          await syncFetchedOrSeed('edu_rombelList', rombelRes, rombelList, setRombelList);
+          await syncFetchedOrSeed('edu_guruList', guruRes, guruList, setGuruList);
+          await syncFetchedOrSeed('edu_stafList', stafRes, stafList, setStafList);
+          await syncFetchedOrSeed('edu_mapelList', mapelRes, mapelList, setMapelList);
+          await syncFetchedOrSeed('edu_ekskulList', ekskulRes, ekskulList, setEkskulList);
+          await syncFetchedOrSeed('edu_absensiHarian', absensiRes, absensiHarian, setAbsensiHarian);
+          await syncFetchedOrSeed('edu_absensiKelasList', absensiKelasRes, absensiKelasList, setAbsensiKelasList);
+          await syncFetchedOrSeed('edu_absensiGuruList', absensiGuruRes, absensiGuruList, setAbsensiGuruList);
+          await syncFetchedOrSeed('edu_bankSoalList', bankSoalRes, bankSoalList, setBankSoalList);
+          await syncFetchedOrSeed('edu_ujianList', ujianRes, ujianList, setUjianList);
+          await syncFetchedOrSeed('edu_raporList', raporRes, raporList, setRaporList);
+          await syncFetchedOrSeed('edu_raporTahfidzList', tahfidzRes, raporTahfidzList, setRaporTahfidzList);
+
           const isTagihanForceCleared = localStorage.getItem('edu_tagihan_force_clear') === 'true' || isSystemReset;
           const isTransaksiForceCleared = localStorage.getItem('edu_transaksi_force_clear') === 'true' || isSystemReset;
           const isTarifForceCleared = localStorage.getItem('edu_tarif_force_clear') === 'true' || isSystemReset;
@@ -473,72 +609,79 @@ export default function App() {
             return;
           }
 
-          // Optimized load logic with force_clear guards
           if (isSiswaForceCleared) {
+            remoteCollectionHashRef.current.set('edu_siswaList', computeCollectionHash([]));
             setSiswaList([]);
             dbClearCollection('edu_siswaList').then(success => { if (success) localStorage.removeItem('edu_siswa_force_clear'); });
-          } else if (siswaData.length > 0) {
-            setSiswaList(siswaData);
           } else {
-            await dbSaveCollection('edu_siswaList', siswaList);
+            await syncFetchedOrSeed('edu_siswaList', siswaRes, siswaList, setSiswaList);
           }
 
           if (isTarifForceCleared) {
+            remoteCollectionHashRef.current.set('edu_tarifBiayaList', computeCollectionHash([]));
             setTarifBiayaList([]);
             dbClearCollection('edu_tarifBiayaList').then(success => { if (success) localStorage.removeItem('edu_tarif_force_clear'); });
-          } else if (tarifBiayaData.length > 0) {
-            setTarifBiayaList(tarifBiayaData);
           } else {
-            await dbSaveCollection('edu_tarifBiayaList', tarifBiayaList);
+            await syncFetchedOrSeed('edu_tarifBiayaList', tarifBiayaRes, tarifBiayaList, setTarifBiayaList);
           }
 
           if (isTagihanForceCleared) {
+            remoteCollectionHashRef.current.set('edu_tagihanList', computeCollectionHash([]));
             setTagihanList([]);
             dbClearCollection('edu_tagihanList').then(success => { if (success) localStorage.removeItem('edu_tagihan_force_clear'); });
-          } else if (tagihanData.length > 0) {
-            setTagihanList(tagihanData);
           } else {
-            await dbSaveCollection('edu_tagihanList', tagihanList);
+            await syncFetchedOrSeed('edu_tagihanList', tagihanRes, tagihanList, setTagihanList);
           }
 
           if (isTransaksiForceCleared) {
+            remoteCollectionHashRef.current.set('edu_transaksiList', computeCollectionHash([]));
             setTransaksiList([]);
             dbClearCollection('edu_transaksiList').then(success => { if (success) localStorage.removeItem('edu_transaksi_force_clear'); });
-          } else if (transaksiData.length > 0) {
-            setTransaksiList(transaksiData);
           } else {
-            await dbSaveCollection('edu_transaksiList', transaksiList);
+            await syncFetchedOrSeed('edu_transaksiList', transaksiRes, transaksiList, setTransaksiList);
           }
 
-          // One-time cleanup for example administration documents as requested
           const admClearFlag = localStorage.getItem('edu_clear_adm_v1');
           if (!admClearFlag) {
-            await dbClearCollection('edu_administrasiList');
+            try {
+              await dbClearCollection('edu_administrasiList');
+            } catch (admErr) {
+              console.warn('Initial administrasi clear skipped:', admErr);
+            }
             setAdministrasiList([]);
             safeSetStorageItem('edu_clear_adm_v1', 'true');
-          } else if (administrasiData.length > 0) {
-            setAdministrasiList(administrasiData);
-          } else {
-            await dbSaveCollection('edu_administrasiList', administrasiList);
+          } else if (administrasiRes.ok && administrasiRes.data.length > 0) {
+            setAdministrasiList(administrasiRes.data);
           }
 
-          if (hasilUjianData.length > 0) setHasilUjianList(hasilUjianData);
-          if (gajiData.length > 0) {
-            setGajiList(gajiData);
+          if (hasilUjianRes.ok && hasilUjianRes.data.length > 0) {
+            remoteCollectionHashRef.current.set('edu_hasilUjianList', computeCollectionHash(hasilUjianRes.data));
+            setHasilUjianList(hasilUjianRes.data);
           } else {
-            await dbSaveCollection('edu_gajiList', gajiList);
+            remoteCollectionHashRef.current.set('edu_hasilUjianList', computeCollectionHash(hasilUjianList));
           }
 
-          if (settingsData.length > 0) {
-            const foundSetting = settingsData.find(s => s.namaSekolah);
-            if (foundSetting) setSchoolSettings(foundSetting);
-          } else {
-            await dbSaveItem('edu_schoolSettings', { id: 'current', ...schoolSettings });
+          await syncFetchedOrSeed('edu_gajiList', gajiRes, gajiList, setGajiList);
+
+          if (settingsRes.ok && settingsRes.data.length > 0) {
+            const foundSetting = settingsRes.data.find(s => s.namaSekolah);
+            if (foundSetting) {
+              remoteSettingsHashRef.current = canonicalStringify({ id: 'current', ...foundSetting });
+              setSchoolSettings(foundSetting);
+            }
+          } else if (settingsRes.ok) {
+            const payload = { id: 'current', ...schoolSettings };
+            remoteSettingsHashRef.current = canonicalStringify(payload);
+            try {
+              await dbSaveItem('edu_schoolSettings', payload);
+            } catch (settingsErr) {
+              console.warn('Initial settings seed skipped:', settingsErr);
+            }
           }
 
           setIsDbLoaded(true);
         } catch (error) {
-          console.error('Error in initial load from Firestore:', error);
+          console.warn('Initial load from Firestore completed with local fallback:', error);
           setIsDbLoaded(true); // fall back to local storage
         }
       };
@@ -550,28 +693,74 @@ export default function App() {
 
   // Status-reporting wrappers for Firebase saves
   const saveCollectionWithStatus = async (collectionName: string, items: any[]) => {
+    const nextHash = computeCollectionHash(items);
+    if (remoteCollectionHashRef.current.get(collectionName) === nextHash) {
+      return;
+    }
+    if (isWriteQuotaExhausted()) {
+      remoteCollectionHashRef.current.set(collectionName, nextHash);
+      setFirebaseSyncStatus('local');
+      scheduleSyncStatusReset(3500);
+      return;
+    }
     setFirebaseSyncStatus('saving');
     try {
       await dbSaveCollection(collectionName, items);
-      setFirebaseSyncStatus('saved');
-      const timer = setTimeout(() => setFirebaseSyncStatus('idle'), 2000);
-      return () => clearTimeout(timer);
+      remoteCollectionHashRef.current.set(collectionName, nextHash);
+      if (isWriteQuotaExhausted()) {
+        setFirebaseSyncStatus('local');
+        scheduleSyncStatusReset(3500);
+      } else {
+        setFirebaseSyncStatus('saved');
+        scheduleSyncStatusReset(2000);
+      }
     } catch (e) {
-      if (!String(e).includes('resource-exhausted')) { console.error(`Error syncing ${collectionName} to Firebase:`, e); }
-      setFirebaseSyncStatus('error');
+      if (isFirestoreQuotaError(e)) {
+        setFirebaseSyncStatus('local');
+        scheduleSyncStatusReset(3500);
+      } else {
+        console.warn(`Sync warning (${collectionName}):`, e);
+        setFirebaseSyncStatus('error');
+        scheduleSyncStatusReset(5000);
+      }
     }
   };
 
   const saveItemWithStatus = async (collectionName: string, item: any) => {
+    const nextHash = canonicalStringify(item);
+    if (collectionName === 'edu_schoolSettings' && remoteSettingsHashRef.current === nextHash) {
+      return;
+    }
+    if (isWriteQuotaExhausted()) {
+      if (collectionName === 'edu_schoolSettings') {
+        remoteSettingsHashRef.current = nextHash;
+      }
+      setFirebaseSyncStatus('local');
+      scheduleSyncStatusReset(3500);
+      return;
+    }
     setFirebaseSyncStatus('saving');
     try {
       await dbSaveItem(collectionName, item);
-      setFirebaseSyncStatus('saved');
-      const timer = setTimeout(() => setFirebaseSyncStatus('idle'), 2000);
-      return () => clearTimeout(timer);
+      if (collectionName === 'edu_schoolSettings') {
+        remoteSettingsHashRef.current = nextHash;
+      }
+      if (isWriteQuotaExhausted()) {
+        setFirebaseSyncStatus('local');
+        scheduleSyncStatusReset(3500);
+      } else {
+        setFirebaseSyncStatus('saved');
+        scheduleSyncStatusReset(2000);
+      }
     } catch (e) {
-      if (!String(e).includes('resource-exhausted')) { console.error(`Error syncing item ${collectionName} to Firebase:`, e); }
-      setFirebaseSyncStatus('error');
+      if (isFirestoreQuotaError(e)) {
+        setFirebaseSyncStatus('local');
+        scheduleSyncStatusReset(3500);
+      } else {
+        console.warn(`Sync warning (${collectionName}):`, e);
+        setFirebaseSyncStatus('error');
+        scheduleSyncStatusReset(5000);
+      }
     }
   };
 
@@ -582,80 +771,80 @@ export default function App() {
 
   useEffect(() => {
     safeSetStorageJson('edu_rombelList', rombelList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_rombelList', rombelList);
     }
-  }, [rombelList, isDbLoaded, isLoggedIn]);
+  }, [rombelList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_siswaList', siswaList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_siswaList', siswaList);
     }
-  }, [siswaList, isDbLoaded, isLoggedIn]);
+  }, [siswaList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_guruList', guruList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_guruList', guruList);
     }
-  }, [guruList, isDbLoaded, isLoggedIn]);
+  }, [guruList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_stafList', stafList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_stafList', stafList);
     }
-  }, [stafList, isDbLoaded, isLoggedIn]);
+  }, [stafList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_mapelList', mapelList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_mapelList', mapelList);
     }
-  }, [mapelList, isDbLoaded, isLoggedIn]);
+  }, [mapelList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_ekskulList', ekskulList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_ekskulList', ekskulList);
     }
-  }, [ekskulList, isDbLoaded, isLoggedIn]);
+  }, [ekskulList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_absensiHarian', absensiHarian);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_absensiHarian', absensiHarian);
     }
-  }, [absensiHarian, isDbLoaded, isLoggedIn]);
+  }, [absensiHarian, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_absensiKelasList', absensiKelasList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_absensiKelasList', absensiKelasList);
     }
-  }, [absensiKelasList, isDbLoaded, isLoggedIn]);
+  }, [absensiKelasList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_absensiGuruList', absensiGuruList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_absensiGuruList', absensiGuruList);
     }
-  }, [absensiGuruList, isDbLoaded, isLoggedIn]);
+  }, [absensiGuruList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_bankSoalList', bankSoalList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_bankSoalList', bankSoalList);
     }
-  }, [bankSoalList, isDbLoaded, isLoggedIn]);
+  }, [bankSoalList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_ujianList', ujianList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_ujianList', ujianList);
     }
-  }, [ujianList, isDbLoaded, isLoggedIn]);
+  }, [ujianList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_administrasiList', administrasiList);
@@ -666,59 +855,59 @@ export default function App() {
 
   useEffect(() => {
     safeSetStorageJson('edu_tagihanList', tagihanList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_tagihanList', tagihanList);
     }
-  }, [tagihanList, isDbLoaded, isLoggedIn]);
+  }, [tagihanList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_transaksiList', transaksiList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_transaksiList', transaksiList);
     }
-  }, [transaksiList, isDbLoaded, isLoggedIn]);
+  }, [transaksiList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_tarifBiayaList', tarifBiayaList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_tarifBiayaList', tarifBiayaList);
     }
-  }, [tarifBiayaList, isDbLoaded, isLoggedIn]);
+  }, [tarifBiayaList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_hasilUjianList', hasilUjianList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_hasilUjianList', hasilUjianList);
     }
-  }, [hasilUjianList, isDbLoaded, isLoggedIn]);
+  }, [hasilUjianList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_gajiList', gajiList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_gajiList', gajiList);
     }
-  }, [gajiList, isDbLoaded, isLoggedIn]);
+  }, [gajiList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_raporList', raporList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_raporList', raporList);
     }
-  }, [raporList, isDbLoaded, isLoggedIn]);
+  }, [raporList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_raporTahfidzList', raporTahfidzList);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_raporTahfidzList', raporTahfidzList);
     }
-  }, [raporTahfidzList, isDbLoaded, isLoggedIn]);
+  }, [raporTahfidzList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
     safeSetStorageJson('edu_schoolSettings', schoolSettings);
-    if (isDbLoaded && isLoggedIn) {
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveItemWithStatus('edu_schoolSettings', { id: 'current', ...schoolSettings });
     }
-  }, [schoolSettings, isDbLoaded, isLoggedIn]);
+  }, [schoolSettings, isDbLoaded, isLoggedIn, currentRole]);
 
   // Realtime synchronization from Firestore (Admin <-> TU/Staf/Guru integration)
   useEffect(() => {
@@ -728,29 +917,28 @@ export default function App() {
 
     const listenCollection = <T extends { id: string }>(colName: string, setter: React.Dispatch<React.SetStateAction<T[]>>) => {
       try {
-        const unsub = onSnapshot(collection(db, colName), (snapshot) => {
-          if (snapshot.metadata.hasPendingWrites) return;
-          
-          if (colName === 'edu_tagihanList' && localStorage.getItem('edu_tagihan_force_clear') === 'true') return;
-          if (colName === 'edu_transaksiList' && localStorage.getItem('edu_transaksi_force_clear') === 'true') return;
-          if (colName === 'edu_tarifBiayaList' && localStorage.getItem('edu_tarif_force_clear') === 'true') return;
-          if (colName === 'edu_siswaList' && localStorage.getItem('edu_siswa_force_clear') === 'true') return;
+        const unsub = dbSubscribeCollection<T>(
+          colName,
+          (items) => {
+            if (colName === 'edu_tagihanList' && localStorage.getItem('edu_tagihan_force_clear') === 'true') return;
+            if (colName === 'edu_transaksiList' && localStorage.getItem('edu_transaksi_force_clear') === 'true') return;
+            if (colName === 'edu_tarifBiayaList' && localStorage.getItem('edu_tarif_force_clear') === 'true') return;
+            if (colName === 'edu_siswaList' && localStorage.getItem('edu_siswa_force_clear') === 'true') return;
 
-          const items: T[] = [];
-          snapshot.forEach((doc) => {
-            items.push({ id: doc.id, ...doc.data() } as T);
-          });
-          setter((prev) => {
-            // Sort to ensure stable comparison
-            const sortKey = (a: any, b: any) => (a.id || '').localeCompare(b.id || '');
-            const sortedPrev = [...prev].sort(sortKey);
-            const sortedItems = [...items].sort(sortKey);
-            if (JSON.stringify(sortedPrev) !== JSON.stringify(sortedItems)) {
-              return items;
-            }
-            return prev;
-          });
-        });
+            const incomingHash = computeCollectionHash(items);
+            remoteCollectionHashRef.current.set(colName, incomingHash);
+
+            setter((prev) => {
+              if (computeCollectionHash(prev) !== incomingHash) {
+                return items;
+              }
+              return prev;
+            });
+          },
+          (err) => {
+            console.warn(`Realtime listener warning (${colName}):`, err);
+          }
+        );
         unsubs.push(unsub);
       } catch (err) {
         console.error(`Error subscribing to ${colName}:`, err);
@@ -759,36 +947,47 @@ export default function App() {
 
     listenCollection<RombelKelas>('edu_rombelList', setRombelList);
     listenCollection<Siswa>('edu_siswaList', setSiswaList);
-    listenCollection<Guru>('edu_guruList', setGuruList);
-    listenCollection<Staf>('edu_stafList', setStafList);
     listenCollection<MataPelajaranItem>('edu_mapelList', setMapelList);
-    listenCollection<EkstrakurikulerItem>('edu_ekskulList', setEkskulList);
-    listenCollection<AbsensiSiswaHarian>('edu_absensiHarian', setAbsensiHarian);
-    listenCollection<AbsensiSiswaKelas>('edu_absensiKelasList', setAbsensiKelasList);
-    listenCollection<AbsensiGuru>('edu_absensiGuruList', setAbsensiGuruList);
     listenCollection<BankSoal>('edu_bankSoalList', setBankSoalList);
     listenCollection<UjianCBT>('edu_ujianList', setUjianList);
-    listenCollection<AdministrasiGuru>('edu_administrasiList', setAdministrasiList);
-    listenCollection<TagihanKeuangan>('edu_tagihanList', setTagihanList);
-    listenCollection<TransaksiKeuangan>('edu_transaksiList', setTransaksiList);
-    listenCollection<TarifBiaya>('edu_tarifBiayaList', setTarifBiayaList);
     listenCollection<HasilUjian>('edu_hasilUjianList', setHasilUjianList);
-    listenCollection<GajiPembayaran>('edu_gajiList', setGajiList);
+
+    if (currentRole !== 'siswa') {
+      listenCollection<Guru>('edu_guruList', setGuruList);
+      listenCollection<Staf>('edu_stafList', setStafList);
+      listenCollection<EkstrakurikulerItem>('edu_ekskulList', setEkskulList);
+      listenCollection<AbsensiSiswaHarian>('edu_absensiHarian', setAbsensiHarian);
+      listenCollection<AbsensiSiswaKelas>('edu_absensiKelasList', setAbsensiKelasList);
+      listenCollection<AbsensiGuru>('edu_absensiGuruList', setAbsensiGuruList);
+      listenCollection<AdministrasiGuru>('edu_administrasiList', setAdministrasiList);
+      listenCollection<TagihanKeuangan>('edu_tagihanList', setTagihanList);
+      listenCollection<TransaksiKeuangan>('edu_transaksiList', setTransaksiList);
+      listenCollection<TarifBiaya>('edu_tarifBiayaList', setTarifBiayaList);
+      listenCollection<GajiPembayaran>('edu_gajiList', setGajiList);
+    }
 
     // Document listener for school settings
     try {
-      const unsubSettings = onSnapshot(doc(db, 'edu_schoolSettings', 'current'), (snapshot) => {
-        if (snapshot.metadata.hasPendingWrites) return;
-        if (snapshot.exists()) {
-          const data = snapshot.data() as SchoolSettings;
-          setSchoolSettings((prev) => {
-            if (JSON.stringify(prev) !== JSON.stringify(data)) {
-              return data;
-            }
-            return prev;
-          });
+      const unsubSettings = onSnapshot(
+        doc(db, 'edu_schoolSettings', 'current'),
+        (snapshot) => {
+          if (snapshot.metadata.hasPendingWrites) return;
+          if (snapshot.exists()) {
+            const data = snapshot.data() as SchoolSettings;
+            const incomingHash = canonicalStringify({ id: 'current', ...data });
+            remoteSettingsHashRef.current = incomingHash;
+            setSchoolSettings((prev) => {
+              if (canonicalStringify({ id: 'current', ...prev }) !== incomingHash) {
+                return data;
+              }
+              return prev;
+            });
+          }
+        },
+        (err) => {
+          console.warn('Realtime settings listener warning:', err);
         }
-      });
+      );
       unsubs.push(unsubSettings);
     } catch (err) {
       console.error('Error subscribing to edu_schoolSettings:', err);
@@ -797,7 +996,7 @@ export default function App() {
     return () => {
       unsubs.forEach((unsub) => unsub());
     };
-  }, [isLoggedIn, isDbLoaded]);
+  }, [isLoggedIn, isDbLoaded, currentRole]);
 
   // Auto-sync effect to Google Drive when master data changes and auto-sync is enabled
   useEffect(() => {
@@ -1019,9 +1218,25 @@ export default function App() {
     );
   }
 
+  const effectiveTheme: 'dark' | 'light' =
+    currentRole === 'siswa' || (activeTab === 'cbt' && cbtSubTab === 'simulasi_ujian')
+      ? 'dark'
+      : theme;
+
   return (
-    <div className={`min-h-screen ${theme === 'light' ? 'bg-slate-50 text-slate-900' : 'bg-[#0A0A0A] text-slate-200'} font-sans flex flex-col antialiased selection:bg-blue-600 selection:text-white transition-colors`}>
+    <div className={`min-h-screen ${effectiveTheme === 'light' ? 'bg-slate-50 text-slate-900' : 'dark-glossy-theme bg-gradient-to-br from-[#040916] via-[#071329] to-[#030711] text-slate-100'} font-sans flex flex-col antialiased selection:bg-sky-500/40 selection:text-white relative overflow-x-hidden transition-colors`}>
       
+      {/* Luminous Ambient Refraction Backdrop so Glossy Glass Panels Reflect Light */}
+      {effectiveTheme === 'dark' && (
+        <div className="pointer-events-none fixed inset-0 overflow-hidden print:hidden" aria-hidden="true">
+          <div className="animate-glossy-orb absolute -top-24 left-[8%] w-[520px] h-[520px] rounded-full bg-gradient-to-br from-sky-400/25 via-blue-600/18 to-transparent blur-[125px]" />
+          <div className="animate-glossy-orb-reverse absolute top-[22%] right-[6%] w-[480px] h-[440px] rounded-full bg-gradient-to-bl from-emerald-400/22 via-teal-500/15 to-transparent blur-[130px]" />
+          <div className="animate-glossy-orb absolute -bottom-28 left-[32%] w-[560px] h-[380px] rounded-full bg-gradient-to-tr from-indigo-500/20 via-cyan-400/15 to-transparent blur-[130px]" />
+          <div className="absolute -top-36 left-1/2 -translate-x-1/2 w-[920px] h-[260px] rounded-full bg-gradient-to-b from-white/[0.09] via-sky-200/[0.05] to-transparent blur-[90px]" />
+          <div className="absolute inset-0 opacity-[0.045] bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.85)_1px,transparent_0)] [background-size:28px_28px]" />
+        </div>
+      )}
+
       {/* Navbar Header */}
       <Header
         currentRole={currentRole}
@@ -1032,7 +1247,7 @@ export default function App() {
         setUserEmail={setUserEmail}
         schoolSettings={schoolSettings}
         onLogout={handleLogout}
-        theme={theme}
+        theme={effectiveTheme}
         setTheme={setTheme}
         firebaseSyncStatus={firebaseSyncStatus}
         colorTheme={colorTheme}
@@ -1040,7 +1255,7 @@ export default function App() {
       />
 
       {/* Main App Layout */}
-      <div className="flex-1 max-w-[1400px] w-full mx-auto flex flex-col md:flex-row my-4 px-3 sm:px-6 gap-6">
+      <div className="relative z-10 flex-1 max-w-[1400px] w-full mx-auto flex flex-col md:flex-row my-4 px-3 sm:px-6 gap-6">
         
         {/* Navigation Sidebar */}
         {!(activeTab === 'cbt' && cbtSubTab === 'simulasi_ujian' && currentRole === 'siswa') && (
@@ -1072,12 +1287,24 @@ export default function App() {
             mapelCount={mapelList.length}
             ekskulCount={ekskulList.length}
             bankSoalCount={bankSoalList.length}
-            theme={theme}
+            theme={effectiveTheme}
           />
         )}
 
         {/* Content View Area */}
-        <main className={`flex-1 min-w-0 ${theme === 'light' ? 'bg-white text-slate-900 border-slate-200 shadow-xl' : 'bg-[#0A0A0A] text-slate-200 border-slate-800 shadow-2xl'} border rounded-2xl p-4 sm:p-6 transition-all duration-300 animate-in fade-in zoom-in-95 duration-300`}>
+        <main className={`flex-1 min-w-0 relative isolate ${effectiveTheme === 'light' ? 'bg-white text-slate-900 border-slate-200 shadow-xl' : 'text-slate-100 border-white/15'} border rounded-2xl p-4 sm:p-6 transition-colors duration-300`}>
+          {effectiveTheme === 'dark' && (
+            <>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 -z-10 rounded-2xl glossy-panel print:hidden"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 left-8 right-8 h-[1px] bg-gradient-to-r from-transparent via-white/50 to-transparent print:hidden"
+              />
+            </>
+          )}
           {activeTab === 'dashboard' && (
             <DashboardView
               siswaList={siswaList}
@@ -1257,15 +1484,15 @@ export default function App() {
           {activeTab === 'kasir' && (
             <div className="space-y-6">
               {/* POS Sub-Navigation Header */}
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/60 p-4 rounded-2xl border border-slate-800">
-                <div className="flex items-center gap-2">
-                  <span className="p-2 rounded-xl bg-blue-600 text-white shadow-lg shadow-blue-600/30 font-bold">🛒</span>
+              <div className="glossy-card flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl border border-white/15">
+                <div className="flex items-center gap-2.5">
+                  <span className="glossy-icon-well p-2 rounded-xl bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-lg shadow-blue-600/30 font-bold border border-sky-200/40">🛒</span>
                   <div>
                     <h2 className="text-base font-black text-white">KASIR TOKO / KOPERASI MINIMARKET</h2>
-                    <p className="text-xs text-slate-400">Kelola penjualan kasir, stok barang, katalog, dan laporan harian.</p>
+                    <p className="text-xs text-slate-300/80">Kelola penjualan kasir, stok barang, katalog, dan laporan harian.</p>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                <div className="flex flex-wrap gap-1.5 bg-slate-950/65 backdrop-blur-md p-1 rounded-xl border border-white/12 shadow-inner">
                   {[
                     { id: 'kasir', label: 'Kasir POS' },
                     { id: 'transaksi', label: 'Transaksi' },
@@ -1387,7 +1614,7 @@ export default function App() {
       </div>
 
       {/* Footer */}
-      <footer className={`${theme === 'light' ? 'bg-white text-slate-500 border-slate-200' : 'bg-[#0A0A0A] text-slate-500 border-slate-800'} border-t py-4 text-center text-xs uppercase font-medium tracking-wider transition-colors`}>
+      <footer className={`relative z-10 ${effectiveTheme === 'light' ? 'bg-white text-slate-500 border-slate-200' : 'bg-slate-950/55 backdrop-blur-xl text-slate-400 border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'} border-t py-4 text-center text-xs uppercase font-medium tracking-wider transition-colors`}>
         <p>© 2026 Sisma Pro Integrated • by gie-technologi</p>
       </footer>
 

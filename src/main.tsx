@@ -1,4 +1,4 @@
-import {StrictMode} from 'react';
+import {StrictMode, Component, type ErrorInfo, type ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
@@ -134,9 +134,61 @@ if (typeof window !== 'undefined') {
   }, { capture: true });
 }
 
+class AppErrorBoundary extends Component<{children: ReactNode}, {hasError: boolean; message: string}> {
+  constructor(props: {children: ReactNode}) {
+    super(props);
+    this.state = {hasError: false, message: ''};
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return {hasError: true, message: error?.message || 'Terjadi kesalahan saat memuat tampilan.'};
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.warn('App render error caught:', error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#0b0f19] text-slate-100 flex items-center justify-center p-6">
+          <div className="max-w-md w-full rounded-2xl border border-white/15 bg-slate-900/90 p-6 text-center space-y-4 shadow-2xl">
+            <h1 className="text-lg font-bold text-white">Tampilan Perlu Dimuat Ulang</h1>
+            <p className="text-sm text-slate-300">{this.state.message}</p>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold cursor-pointer"
+              >
+                Muat Ulang Halaman
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    localStorage.removeItem('edu_denahRuangList');
+                  } catch {}
+                  window.location.reload();
+                }}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/15 text-sm font-semibold cursor-pointer"
+              >
+                Reset Cache Denah &amp; Muat Ulang
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <AppErrorBoundary>
+      <App />
+    </AppErrorBoundary>
   </StrictMode>,
 );
 

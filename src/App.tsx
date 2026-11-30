@@ -1,27 +1,42 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Header } from './components/Header';
-import { Sidebar, TabType } from './components/Sidebar';
-import { DashboardView } from './components/DashboardView';
-import { DatabaseView } from './components/DatabaseView';
-import { AbsensiView } from './components/AbsensiView';
-import { CbtView } from './components/CbtView';
-import { AdministrasiGuruView } from './components/AdministrasiGuruView';
-import { SupervisiGuruView } from './components/SupervisiGuruView';
-import { BimbinganKonselingView } from './components/BimbinganKonselingView';
-import { KeuanganView } from './components/KeuanganView';
-import { PengaturanView } from './components/PengaturanView';
-import { RaporView } from './components/RaporView';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { LoginView } from './components/LoginView';
-import { PublicSlipGajiView } from './components/PublicSlipGajiView';
-import { KasirPOSView } from './components/pos/KasirPOSView';
-import { TransaksiView as PosTransaksiView } from './components/pos/TransaksiView';
-import { ProdukView as PosProdukView } from './components/pos/ProdukView';
-import { KatalogView as PosKatalogView } from './components/pos/KatalogView';
-import { StokView as PosStokView } from './components/pos/StokView';
-import { PelangganView as PosPelangganView } from './components/pos/PelangganView';
-import { SupplierView as PosSupplierView } from './components/pos/SupplierView';
-import { LaporanView as PosLaporanView } from './components/pos/LaporanView';
-import { PengaturanView as PosPengaturanView } from './components/pos/PengaturanView';
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  importer: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return React.lazy(async () => {
+    try {
+      return await importer();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return await importer();
+    }
+  });
+}
+
+const Header = lazyWithRetry(() => import('./components/Header').then(m => ({ default: m.Header })));
+const Sidebar = lazyWithRetry(() => import('./components/Sidebar').then(m => ({ default: m.Sidebar })));
+const DashboardView = lazyWithRetry(() => import('./components/DashboardView').then(m => ({ default: m.DashboardView })));
+const DatabaseView = lazyWithRetry(() => import('./components/DatabaseView').then(m => ({ default: m.DatabaseView })));
+const AbsensiView = lazyWithRetry(() => import('./components/AbsensiView').then(m => ({ default: m.AbsensiView })));
+const CbtView = lazyWithRetry(() => import('./components/CbtView').then(m => ({ default: m.CbtView })));
+const AdministrasiGuruView = lazyWithRetry(() => import('./components/AdministrasiGuruView').then(m => ({ default: m.AdministrasiGuruView })));
+const SupervisiGuruView = lazyWithRetry(() => import('./components/SupervisiGuruView').then(m => ({ default: m.SupervisiGuruView })));
+const BimbinganKonselingView = lazyWithRetry(() => import('./components/BimbinganKonselingView').then(m => ({ default: m.BimbinganKonselingView })));
+const KeuanganView = lazyWithRetry(() => import('./components/KeuanganView').then(m => ({ default: m.KeuanganView })));
+const PengaturanView = lazyWithRetry(() => import('./components/PengaturanView').then(m => ({ default: m.PengaturanView })));
+const RaporView = lazyWithRetry(() => import('./components/RaporView').then(m => ({ default: m.RaporView })));
+const PublicSlipGajiView = lazyWithRetry(() => import('./components/PublicSlipGajiView').then(m => ({ default: m.PublicSlipGajiView })));
+const KasirPOSView = lazyWithRetry(() => import('./components/pos/KasirPOSView').then(m => ({ default: m.KasirPOSView })));
+const PosTransaksiView = lazyWithRetry(() => import('./components/pos/TransaksiView').then(m => ({ default: m.TransaksiView })));
+const PosProdukView = lazyWithRetry(() => import('./components/pos/ProdukView').then(m => ({ default: m.ProdukView })));
+const PosKatalogView = lazyWithRetry(() => import('./components/pos/KatalogView').then(m => ({ default: m.KatalogView })));
+const PosStokView = lazyWithRetry(() => import('./components/pos/StokView').then(m => ({ default: m.StokView })));
+const PosPelangganView = lazyWithRetry(() => import('./components/pos/PelangganView').then(m => ({ default: m.PelangganView })));
+const PosSupplierView = lazyWithRetry(() => import('./components/pos/SupplierView').then(m => ({ default: m.SupplierView })));
+const PosLaporanView = lazyWithRetry(() => import('./components/pos/LaporanView').then(m => ({ default: m.LaporanView })));
+const PosPengaturanView = lazyWithRetry(() => import('./components/pos/PengaturanView').then(m => ({ default: m.PengaturanView })));
+import type { TabType } from './components/Sidebar';
 
 import {
   INITIAL_PRODUCTS,
@@ -101,7 +116,7 @@ import {
   canonicalStringify,
   isWriteQuotaExhausted
 } from './lib/firebaseSync';
-import { safeSetStorageItem, safeSetStorageJson } from './utils/safeStorage';
+import { safeGetStorageItem, safeSetStorageItem, safeSetStorageJson } from './utils/safeStorage';
 
 function getSavedData<T>(key: string, initial: T): T {
   try {
@@ -109,12 +124,16 @@ function getSavedData<T>(key: string, initial: T): T {
     if (!saved) return initial;
     if (typeof initial === 'string') {
       try {
-        return JSON.parse(saved) as T;
+        const parsed = JSON.parse(saved);
+        return (typeof parsed === 'string' ? parsed : saved) as unknown as T;
       } catch {
         return saved as unknown as T;
       }
     }
-    return JSON.parse(saved);
+    const parsed = JSON.parse(saved);
+    if (parsed === null || parsed === undefined) return initial;
+    if (Array.isArray(initial) && !Array.isArray(parsed)) return initial;
+    return parsed as T;
   } catch (e) {
     console.error(`Error loading ${key} from localStorage:`, e);
     return initial;
@@ -154,10 +173,10 @@ export default function App() {
   });
 
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
-    return localStorage.getItem('edu_isLoggedIn') === 'true';
+    return safeGetStorageItem('edu_isLoggedIn') === 'true';
   });
   const [currentRole, setCurrentRole] = useState<Role>(() => {
-    return (localStorage.getItem('edu_currentRole') as Role) || 'admin';
+    return (safeGetStorageItem('edu_currentRole') as Role) || 'admin';
   });
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
   const [databaseSubTab, setDatabaseSubTab] = useState<SubTab>('siswa');
@@ -172,7 +191,7 @@ export default function App() {
   // Google OAuth Auth State
   const [userGoogleToken, setUserGoogleToken] = useState<string>('');
   const [userEmail, setUserEmail] = useState<string>(() => {
-    const email = localStorage.getItem('edu_userEmail') || '';
+    const email = safeGetStorageItem('edu_userEmail') || '';
     if (!email || email.includes('belajar.id') || email.includes('giar.hermawan4')) {
       return 'giarh0410@gmail.com';
     }
@@ -344,8 +363,8 @@ export default function App() {
     safeSetStorageJson('edu_schoolSettings', normalizedSettings);
     return normalizedSettings;
   });
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('edu_theme') as 'dark' | 'light') || 'dark');
-  const [colorTheme, setColorTheme] = useState<string>(() => localStorage.getItem('edu_colorTheme') || 'emerald');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => (safeGetStorageItem('edu_theme') as 'dark' | 'light') || 'dark');
+  const [colorTheme, setColorTheme] = useState<string>(() => safeGetStorageItem('edu_colorTheme') || 'emerald');
 
   useEffect(() => {
     safeSetStorageItem('edu_theme', theme);
@@ -1178,23 +1197,25 @@ export default function App() {
   // If public slip link is accessed, render PublicSlipGajiView directly
   if (publicSlipId) {
     return (
-      <PublicSlipGajiView
-        slipId={publicSlipId}
-        schoolSettings={schoolSettings}
-        gajiList={gajiList}
-        stafList={stafList}
-        guruList={guruList}
-        onBackToApp={() => {
-          setPublicSlipId(null);
-          try {
-            const url = new URL(window.location.href);
-            url.searchParams.delete('slip');
-            url.searchParams.delete('view');
-            url.searchParams.delete('id');
-            window.history.pushState({}, '', url.pathname);
-          } catch {}
-        }}
-      />
+      <Suspense fallback={<div className="min-h-screen bg-[#0b0f19] text-slate-300 flex items-center justify-center text-sm">Memuat slip gaji...</div>}>
+        <PublicSlipGajiView
+          slipId={publicSlipId}
+          schoolSettings={schoolSettings}
+          gajiList={gajiList}
+          stafList={stafList}
+          guruList={guruList}
+          onBackToApp={() => {
+            setPublicSlipId(null);
+            try {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('slip');
+              url.searchParams.delete('view');
+              url.searchParams.delete('id');
+              window.history.pushState({}, '', url.pathname);
+            } catch {}
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -1238,57 +1259,61 @@ export default function App() {
       )}
 
       {/* Navbar Header */}
-      <Header
-        currentRole={currentRole}
-        setCurrentRole={setCurrentRole}
-        userGoogleToken={userGoogleToken}
-        setUserGoogleToken={setUserGoogleToken}
-        userEmail={userEmail}
-        setUserEmail={setUserEmail}
-        schoolSettings={schoolSettings}
-        onLogout={handleLogout}
-        theme={effectiveTheme}
-        setTheme={setTheme}
-        firebaseSyncStatus={firebaseSyncStatus}
-        colorTheme={colorTheme}
-        setColorTheme={setColorTheme}
-      />
+      <Suspense fallback={<div className="h-16 border-b border-white/10 bg-slate-950/60" />}>
+        <Header
+          currentRole={currentRole}
+          setCurrentRole={setCurrentRole}
+          userGoogleToken={userGoogleToken}
+          setUserGoogleToken={setUserGoogleToken}
+          userEmail={userEmail}
+          setUserEmail={setUserEmail}
+          schoolSettings={schoolSettings}
+          onLogout={handleLogout}
+          theme={effectiveTheme}
+          setTheme={setTheme}
+          firebaseSyncStatus={firebaseSyncStatus}
+          colorTheme={colorTheme}
+          setColorTheme={setColorTheme}
+        />
+      </Suspense>
 
       {/* Main App Layout */}
       <div className="relative z-10 flex-1 max-w-[1400px] w-full mx-auto flex flex-col md:flex-row my-4 px-3 sm:px-6 gap-6">
         
         {/* Navigation Sidebar */}
         {!(activeTab === 'cbt' && cbtSubTab === 'simulasi_ujian' && currentRole === 'siswa') && (
-          <Sidebar
-            activeTab={activeTab}
-            setActiveTab={setActiveTab}
-            userGoogleToken={userGoogleToken}
-            currentRole={currentRole}
-            databaseSubTab={databaseSubTab}
-            setDatabaseSubTab={setDatabaseSubTab}
-            absensiSubTab={absensiSubTab}
-            setAbsensiSubTab={setAbsensiSubTab}
-            cbtSubTab={cbtSubTab}
-            setCbtSubTab={setCbtSubTab}
-            administrasiSubTab={administrasiSubTab}
-            setAdministrasiSubTab={setAdministrasiSubTab}
-            keuanganSubTab={keuanganSubTab}
-            setKeuanganSubTab={setKeuanganSubTab}
-            pengaturanSubTab={pengaturanSubTab}
-            setPengaturanSubTab={setPengaturanSubTab}
-            raporSubTab={raporSubTab}
-            setRaporSubTab={setRaporSubTab}
-            bimbinganSubTab={bimbinganSubTab}
-            setBimbinganSubTab={setBimbinganSubTab}
-            siswaCount={siswaList.length}
-            guruCount={guruList.length}
-            stafCount={stafList.length}
-            rombelCount={rombelList.length}
-            mapelCount={mapelList.length}
-            ekskulCount={ekskulList.length}
-            bankSoalCount={bankSoalList.length}
-            theme={effectiveTheme}
-          />
+          <Suspense fallback={<div className="w-64 shrink-0 hidden md:block" />}>
+            <Sidebar
+              activeTab={activeTab}
+              setActiveTab={setActiveTab}
+              userGoogleToken={userGoogleToken}
+              currentRole={currentRole}
+              databaseSubTab={databaseSubTab}
+              setDatabaseSubTab={setDatabaseSubTab}
+              absensiSubTab={absensiSubTab}
+              setAbsensiSubTab={setAbsensiSubTab}
+              cbtSubTab={cbtSubTab}
+              setCbtSubTab={setCbtSubTab}
+              administrasiSubTab={administrasiSubTab}
+              setAdministrasiSubTab={setAdministrasiSubTab}
+              keuanganSubTab={keuanganSubTab}
+              setKeuanganSubTab={setKeuanganSubTab}
+              pengaturanSubTab={pengaturanSubTab}
+              setPengaturanSubTab={setPengaturanSubTab}
+              raporSubTab={raporSubTab}
+              setRaporSubTab={setRaporSubTab}
+              bimbinganSubTab={bimbinganSubTab}
+              setBimbinganSubTab={setBimbinganSubTab}
+              siswaCount={siswaList.length}
+              guruCount={guruList.length}
+              stafCount={stafList.length}
+              rombelCount={rombelList.length}
+              mapelCount={mapelList.length}
+              ekskulCount={ekskulList.length}
+              bankSoalCount={bankSoalList.length}
+              theme={effectiveTheme}
+            />
+          </Suspense>
         )}
 
         {/* Content View Area */}
@@ -1305,6 +1330,7 @@ export default function App() {
               />
             </>
           )}
+          <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Memuat modul...</div>}>
           {activeTab === 'dashboard' && (
             <DashboardView
               siswaList={siswaList}
@@ -1609,6 +1635,7 @@ export default function App() {
               setTheme={setTheme}
             />
           )}
+          </Suspense>
         </main>
 
       </div>

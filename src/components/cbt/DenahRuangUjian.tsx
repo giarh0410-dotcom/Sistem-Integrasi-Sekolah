@@ -180,6 +180,474 @@ function buildExamAttendanceDays(jadwalList: JadwalUjianItem[]): ExamAttendanceD
 
 const DEFAULT_JUDUL_UJIAN = 'SUMATIF AKHIR SEMESTER (SAS) GANJIL TAHUN PELAJARAN 2026/2027';
 
+const RUANG_2_PRESET_SEED_FLAG = 'edu_denah_ruang2_sas2627_seeded';
+const RUANG_3_PRESET_SEED_FLAG = 'edu_denah_ruang3_sas2627_v2_seeded';
+const RUANG_5_PRESET_SEED_FLAG = 'edu_denah_ruang5_sas2627_seeded';
+const RUANG_6_PRESET_SEED_FLAG = 'edu_denah_ruang6_sas2627_seeded';
+const RUANG_7_PRESET_SEED_FLAG = 'edu_denah_ruang7_sas2627_seeded';
+const RUANG_8_PRESET_SEED_FLAG = 'edu_denah_ruang8_sas2627_seeded';
+const RUANG_9_PRESET_SEED_FLAG = 'edu_denah_ruang9_sas2627_seeded';
+const RUANG_10_PRESET_SEED_FLAG = 'edu_denah_ruang10_sas2627_seeded';
+const RUANG_11_PRESET_SEED_FLAG = 'edu_denah_ruang11_sas2627_seeded';
+const RUANG_12_PRESET_SEED_FLAG = 'edu_denah_ruang12_sas2627_v3_seeded';
+
+interface RuangPresetSeatDef {
+  nomorKursi: number;
+  namaSiswa: string;
+  kelasSiswa: string;
+  nis: string;
+  tableIndex?: number;
+  slotIndex?: number;
+}
+
+const RUANG_2_PRESET_SEATS: RuangPresetSeatDef[] = [
+  { nomorKursi: 1, namaSiswa: 'Gendhis Ayuningtyas', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270042' },
+  { nomorKursi: 2, namaSiswa: 'Hawari Muhammad Fajar Ash S.', kelasSiswa: 'VIII - Al Khawarizmi', nis: '26270113' },
+  { nomorKursi: 3, namaSiswa: 'Shezan Mauren Ibrahim', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270100' },
+  { nomorKursi: 4, namaSiswa: 'Zalfa Nur Fatimatuzahra', kelasSiswa: 'VII - Ibnu Sina', nis: '26270109' },
+  { nomorKursi: 5, namaSiswa: 'Khansa Fadlika Awlya Ansar', kelasSiswa: 'VIII - Al Biruni', nis: '25260049' },
+  { nomorKursi: 6, namaSiswa: 'Shakila Azzalea Veli', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270097' },
+  { nomorKursi: 7, namaSiswa: 'Joa Suta Naeryszki', kelasSiswa: 'VIII - Al Farabi', nis: '25260042' },
+  { nomorKursi: 8, namaSiswa: 'Anindita Keisha Zahra Winarta', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270021' },
+  { nomorKursi: 9, namaSiswa: 'Salwa Haifa', kelasSiswa: 'VIII - Al Farabi', nis: '25260091' },
+  { nomorKursi: 10, namaSiswa: 'MUHAMMAD ZIDAN ARAFAT', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250028' },
+  { nomorKursi: 11, namaSiswa: 'Ratna Gumilang', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270096' },
+  { nomorKursi: 12, namaSiswa: 'Irsyad Maulana Badrani', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270051' },
+  { nomorKursi: 13, namaSiswa: 'Muhammad Addin Al Qarni Ma.', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260057' },
+  { nomorKursi: 14, namaSiswa: 'Alifah Fauziyah', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260004' },
+  { nomorKursi: 15, namaSiswa: 'DZAKIRA NURUL MATINE', kelasSiswa: 'IX - Umar bin Khattab', nis: '24250010' },
+  { nomorKursi: 16, namaSiswa: 'Aqeela Balqis Khaira', kelasSiswa: 'VIII - Al Farabi', nis: '25260013' },
+  { nomorKursi: 17, namaSiswa: 'Muhammad Farhan Ridwan', kelasSiswa: 'VIII - Al Kindi', nis: '25260064' },
+  { nomorKursi: 18, namaSiswa: 'Omar Bachdim Assalam', kelasSiswa: 'VIII - Al Kindi', nis: '25260078' },
+  { nomorKursi: 19, namaSiswa: 'Shafa Maharani', kelasSiswa: 'VIII - Al Farabi', nis: '25260093' },
+  { nomorKursi: 20, namaSiswa: 'Aryasatya Pratama Arneldi', kelasSiswa: 'VIII - Al Kindi', nis: '25260016' },
+  { nomorKursi: 21, namaSiswa: 'Muhammad Furqon Jadid', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270076' },
+  { nomorKursi: 22, namaSiswa: 'HAFIDZAH NUR RADHWA', kelasSiswa: 'IX - Umar bin Khattab', nis: '24250017' },
+  { nomorKursi: 23, namaSiswa: 'Muhammad Arfan Arrizky', kelasSiswa: 'VII - Ibnu Sina', nis: '26270072' },
+  { nomorKursi: 24, namaSiswa: 'Dhaffa Adzriel Ghifarry', kelasSiswa: 'VII - Ibnu Sina', nis: '26270036' }
+];
+
+const RUANG_3_PRESET_SEATS: RuangPresetSeatDef[] = [
+  // Meja 1 (4/4 Peserta)
+  { nomorKursi: 1, namaSiswa: 'Tabina Zaffarani Syahmi', kelasSiswa: 'Al Khawarizmi', nis: '25260100', tableIndex: 1, slotIndex: 0 },
+  { nomorKursi: 2, namaSiswa: 'Muhammad Naufal Akbar', kelasSiswa: 'Al Kindi', nis: '25260067', tableIndex: 1, slotIndex: 1 },
+  { nomorKursi: 3, namaSiswa: 'Naraya Raissa Oktaryandra', kelasSiswa: 'Al Biruni', nis: '25260072', tableIndex: 1, slotIndex: 2 },
+  { nomorKursi: 4, namaSiswa: 'Zahra Almaira Rahman', kelasSiswa: 'Ibnu Sina', nis: '26270108', tableIndex: 1, slotIndex: 3 },
+  // Meja 2 (4/4 Peserta)
+  { nomorKursi: 5, namaSiswa: 'Alifa Nayla Syakira', kelasSiswa: 'Ibnu Rusyd', nis: '26270013', tableIndex: 2, slotIndex: 0 },
+  { nomorKursi: 6, namaSiswa: 'Safaniya Ghassani Darmawan', kelasSiswa: 'Al Khawarizmi', nis: '25260090', tableIndex: 2, slotIndex: 1 },
+  { nomorKursi: 7, namaSiswa: 'Muhammad Yasa Fawwaz Jiilan', kelasSiswa: 'Al Khawarizmi', nis: '25260069', tableIndex: 2, slotIndex: 2 },
+  { nomorKursi: 8, namaSiswa: 'Hawa Nur Salsabilla', kelasSiswa: 'Ibnu Khaldun', nis: '26270050', tableIndex: 2, slotIndex: 3 },
+  // Meja 3 (3/3 Peserta)
+  { nomorKursi: 9, namaSiswa: 'Syifa Anindita', kelasSiswa: 'Umar bin Khattab', nis: '24250031', tableIndex: 3, slotIndex: 0 },
+  { nomorKursi: 10, namaSiswa: 'Al Fatih Sakha Keandra Irawan', kelasSiswa: 'Al Kindi', nis: '25260002', tableIndex: 3, slotIndex: 1 },
+  { nomorKursi: 11, namaSiswa: 'Shakila Aqila Nazifa', kelasSiswa: 'Al Khawarizmi', nis: '25260094', tableIndex: 3, slotIndex: 2 },
+  // Meja 4 (3/3 Peserta)
+  { nomorKursi: 12, namaSiswa: 'GISELLA ANASTASYA', kelasSiswa: 'Umar bin Khattab', nis: '24250016', tableIndex: 4, slotIndex: 0 },
+  { nomorKursi: 13, namaSiswa: 'Hanifa Razita Pelangi', kelasSiswa: 'Ibnu Al Haytam', nis: '26270047', tableIndex: 4, slotIndex: 1 },
+  { nomorKursi: 14, namaSiswa: 'Jasmine Zevanya Siahaan', kelasSiswa: 'Ibnu Al Haytam', nis: '26270052', tableIndex: 4, slotIndex: 2 },
+  // Meja 5 (3/3 Peserta)
+  { nomorKursi: 15, namaSiswa: 'Caesar Alfatih Damantha', kelasSiswa: 'Al Biruni', nis: '25260019', tableIndex: 5, slotIndex: 0 },
+  { nomorKursi: 16, namaSiswa: 'Inayah Putri Azmi', kelasSiswa: 'Al Kindi', nis: '25260040', tableIndex: 5, slotIndex: 1 },
+  { nomorKursi: 17, namaSiswa: 'FAIQAH KAMILAH RAMADHANI', kelasSiswa: 'Umar bin Khattab', nis: '24250012', tableIndex: 5, slotIndex: 2 }
+];
+
+const RUANG_5_PRESET_SEATS: RuangPresetSeatDef[] = [
+  // Meja 1 (4/4 Peserta)
+  { nomorKursi: 1, namaSiswa: 'Endang Dian Nurlestari', kelasSiswa: 'VIII - Al Farabi', nis: '25260024', tableIndex: 1, slotIndex: 0 },
+  { nomorKursi: 2, namaSiswa: 'Syifa Nisrina Putri Wahyudi', kelasSiswa: 'VIII - Al Biruni', nis: '25260099', tableIndex: 1, slotIndex: 1 },
+  { nomorKursi: 3, namaSiswa: 'Azfar Syauqi Zulfan', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270029', tableIndex: 1, slotIndex: 2 },
+  { nomorKursi: 4, namaSiswa: 'Alfi Azaria Ramadhan', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260003', tableIndex: 1, slotIndex: 3 },
+  // Meja 2 (4/4 Peserta)
+  { nomorKursi: 5, namaSiswa: 'Zafran Khairy Rahman', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270107', tableIndex: 2, slotIndex: 0 },
+  { nomorKursi: 6, namaSiswa: 'Noorhamada Uwais Kusumahadi', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270093', tableIndex: 2, slotIndex: 1 },
+  { nomorKursi: 7, namaSiswa: 'Muhammad Akmal Hidayat', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270070', tableIndex: 2, slotIndex: 2 },
+  { nomorKursi: 8, namaSiswa: 'BAYU ADITYA RIFAI', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250006', tableIndex: 2, slotIndex: 3 },
+  // Meja 3 (4/4 Peserta)
+  { nomorKursi: 9, namaSiswa: 'Winoto Kosasih', kelasSiswa: 'VIII - Al Farabi', nis: '25260102', tableIndex: 3, slotIndex: 0 },
+  { nomorKursi: 10, namaSiswa: 'Muhammad Ghaniy Al Fatih Ro.', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260109', tableIndex: 3, slotIndex: 1 },
+  { nomorKursi: 11, namaSiswa: 'Muhammad Fathan Sofyansyah', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260065', tableIndex: 3, slotIndex: 2 },
+  { nomorKursi: 12, namaSiswa: 'Raysa Aqila Putri Dafa', kelasSiswa: 'VIII - Al Farabi', nis: '25260084', tableIndex: 3, slotIndex: 3 },
+  // Meja 4 (4/4 Peserta)
+  { nomorKursi: 13, namaSiswa: 'Maritza Arshya Badzlin', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270065', tableIndex: 4, slotIndex: 0 },
+  { nomorKursi: 14, namaSiswa: 'Muhammad Arsyi Farazy Rasyid', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260061', tableIndex: 4, slotIndex: 1 },
+  { nomorKursi: 15, namaSiswa: 'Tasya Khalida', kelasSiswa: 'VIII - Al Biruni', nis: '25260101', tableIndex: 4, slotIndex: 2 },
+  { nomorKursi: 16, namaSiswa: 'Faliqa Olivia', kelasSiswa: 'VIII - Al Farabi', nis: '25260027', tableIndex: 4, slotIndex: 3 },
+  // Meja 5 (4/4 Peserta)
+  { nomorKursi: 17, namaSiswa: 'Nasywah Safa Asmara', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270090', tableIndex: 5, slotIndex: 0 },
+  { nomorKursi: 18, namaSiswa: 'Giandra Nata Byantara', kelasSiswa: 'VIII - Al Farabi', nis: '25260035', tableIndex: 5, slotIndex: 1 },
+  { nomorKursi: 19, namaSiswa: 'Mikayla Aldea', kelasSiswa: 'VII - Ibnu Sina', nis: '26270067', tableIndex: 5, slotIndex: 2 },
+  { nomorKursi: 20, namaSiswa: 'Latifa Zahra Pratiwi', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270063', tableIndex: 5, slotIndex: 3 },
+  // Meja 6 (4/4 Peserta)
+  { nomorKursi: 21, namaSiswa: 'Perceka Dzakwan Tajusa', kelasSiswa: 'VIII - Al Farabi', nis: '25260079', tableIndex: 6, slotIndex: 0 },
+  { nomorKursi: 22, namaSiswa: 'QUINN WIDYA ANANTA', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250030', tableIndex: 6, slotIndex: 1 },
+  { nomorKursi: 23, namaSiswa: 'Kanaya Amora Zafira', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270056', tableIndex: 6, slotIndex: 2 },
+  { nomorKursi: 24, namaSiswa: 'Akbar Maulana Debianto', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270009', tableIndex: 6, slotIndex: 3 }
+];
+
+const RUANG_6_PRESET_SEATS: RuangPresetSeatDef[] = [
+  // Meja 1 (4/4 Peserta)
+  { nomorKursi: 1, namaSiswa: 'Ameera Khairani Raisa', kelasSiswa: 'VII - Ibnu Sina', nis: '26270017', tableIndex: 1, slotIndex: 0 },
+  { nomorKursi: 2, namaSiswa: 'Hamid Alfarisi Lubis', kelasSiswa: 'VIII - Al Farabi', nis: '25260110', tableIndex: 1, slotIndex: 1 },
+  { nomorKursi: 3, namaSiswa: 'Azka Al Farabi', kelasSiswa: 'VIII - Al Khawarizmi', nis: '26270114', tableIndex: 1, slotIndex: 2 },
+  { nomorKursi: 4, namaSiswa: 'Azalea Dzahira', kelasSiswa: 'VII - Ibnu Sina', nis: '26270028', tableIndex: 1, slotIndex: 3 },
+  // Meja 2 (4/4 Peserta)
+  { nomorKursi: 5, namaSiswa: 'Natasya Julia Azzahra', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260073', tableIndex: 2, slotIndex: 0 },
+  { nomorKursi: 6, namaSiswa: 'Zhifani Lhatisya', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250034', tableIndex: 2, slotIndex: 1 },
+  { nomorKursi: 7, namaSiswa: 'Sheza Raisha Calista', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270099', tableIndex: 2, slotIndex: 2 },
+  { nomorKursi: 8, namaSiswa: 'Earlyta Arsyifa Asha Safitri', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270038', tableIndex: 2, slotIndex: 3 },
+  // Meja 3 (4/4 Peserta)
+  { nomorKursi: 9, namaSiswa: 'Muhammad Rangga Al-Fatih', kelasSiswa: 'VIII - Al Biruni', nis: '25260068', tableIndex: 3, slotIndex: 0 },
+  { nomorKursi: 10, namaSiswa: 'Abyaz Al Khalifi Kurniawan', kelasSiswa: 'VII - Ibnu Sina', nis: '26270003', tableIndex: 3, slotIndex: 1 },
+  { nomorKursi: 11, namaSiswa: 'Cinta Yasa Wira Cantika Irwan', kelasSiswa: 'VIII - Al Farabi', nis: '25260021', tableIndex: 3, slotIndex: 2 },
+  { nomorKursi: 12, namaSiswa: 'Newada Aydia Sarisha', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270111', tableIndex: 3, slotIndex: 3 },
+  // Meja 4 (4/4 Peserta)
+  { nomorKursi: 13, namaSiswa: 'Izzati Kirana Zalika', kelasSiswa: 'VIII - Al Kindi', nis: '25260041', tableIndex: 4, slotIndex: 0 },
+  { nomorKursi: 14, namaSiswa: 'Teuku Rashya Farghani', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270104', tableIndex: 4, slotIndex: 1 },
+  { nomorKursi: 15, namaSiswa: 'Awala Anahil Mahkota Indra', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270026', tableIndex: 4, slotIndex: 2 },
+  { nomorKursi: 16, namaSiswa: 'Shakila Novita', kelasSiswa: 'VIII - Al Kindi', nis: '25260095', tableIndex: 4, slotIndex: 3 },
+  // Meja 5 (4/4 Peserta)
+  { nomorKursi: 17, namaSiswa: 'Annisa Karunia Putri', kelasSiswa: 'VIII - Al Farabi', nis: '25260011', tableIndex: 5, slotIndex: 0 },
+  { nomorKursi: 18, namaSiswa: 'Haikal Febri Alamsyah', kelasSiswa: 'VIII - Al Biruni', nis: '25260037', tableIndex: 5, slotIndex: 1 },
+  { nomorKursi: 19, namaSiswa: 'Shadiq Fauzi Taib', kelasSiswa: 'VIII - Al Kindi', nis: '25260092', tableIndex: 5, slotIndex: 2 },
+  { nomorKursi: 20, namaSiswa: 'Zahira Afiyah Mufidah', kelasSiswa: 'VIII - Al Kindi', nis: '25260104', tableIndex: 5, slotIndex: 3 },
+  // Meja 6 (4/4 Peserta)
+  { nomorKursi: 21, namaSiswa: 'Zavier Alinsky Gesvinder Rao', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250033', tableIndex: 6, slotIndex: 0 },
+  { nomorKursi: 22, namaSiswa: 'Alif Rizqi Elrusyahputra', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270012', tableIndex: 6, slotIndex: 1 },
+  { nomorKursi: 23, namaSiswa: 'Richie Perwira Negara', kelasSiswa: 'VIII - Al Farabi', nis: '25260087', tableIndex: 6, slotIndex: 2 },
+  { nomorKursi: 24, namaSiswa: 'Adzkia Kamila Jasmine', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270005', tableIndex: 6, slotIndex: 3 }
+];
+
+const RUANG_7_PRESET_SEATS: RuangPresetSeatDef[] = [
+  // Meja 1 (4/4 Peserta)
+  { nomorKursi: 1, namaSiswa: 'Alifqi Putra Nur Wie', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270014', tableIndex: 1, slotIndex: 0 },
+  { nomorKursi: 2, namaSiswa: 'Khairul Arya Ghautama S.K.L.', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260048', tableIndex: 1, slotIndex: 1 },
+  { nomorKursi: 3, namaSiswa: 'Shofie Alyandra Sasikirana', kelasSiswa: 'VIII - Al Kindi', nis: '26270112', tableIndex: 1, slotIndex: 2 },
+  { nomorKursi: 4, namaSiswa: 'Kenzie Aidin Hamizan', kelasSiswa: 'VIII - Al Farabi', nis: '25260047', tableIndex: 1, slotIndex: 3 },
+  // Meja 2 (4/4 Peserta)
+  { nomorKursi: 5, namaSiswa: 'Kayla Najwa Azzahra', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260046', tableIndex: 2, slotIndex: 0 },
+  { nomorKursi: 6, namaSiswa: 'Kirana Aulia Saharani', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270062', tableIndex: 2, slotIndex: 1 },
+  { nomorKursi: 7, namaSiswa: 'Muhammad Aqsobhya Al Firdaus', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270071', tableIndex: 2, slotIndex: 2 },
+  { nomorKursi: 8, namaSiswa: 'Juli Afliandra', kelasSiswa: 'VIII - Al Biruni', nis: '25260043', tableIndex: 2, slotIndex: 3 },
+  // Meja 3 (4/4 Peserta)
+  { nomorKursi: 9, namaSiswa: 'Alya Zahra Irawan', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260007', tableIndex: 3, slotIndex: 0 },
+  { nomorKursi: 10, namaSiswa: 'Tisya Aulia Azzahra', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270106', tableIndex: 3, slotIndex: 1 },
+  { nomorKursi: 11, namaSiswa: 'Khanza Khairunnisa Andrea Za...', kelasSiswa: 'VIII - Al Farabi', nis: '25260051', tableIndex: 3, slotIndex: 2 },
+  { nomorKursi: 12, namaSiswa: 'Muhammad Danendra Zumar ...', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270073', tableIndex: 3, slotIndex: 3 },
+  // Meja 4 (4/4 Peserta)
+  { nomorKursi: 13, namaSiswa: 'Aruna Aprilia Putri Arido', kelasSiswa: 'VII - Ibnu Sina', nis: '26270024', tableIndex: 4, slotIndex: 0 },
+  { nomorKursi: 14, namaSiswa: 'Fatan Athallah Riyadi', kelasSiswa: 'VII - Ibnu Sina', nis: '26270040', tableIndex: 4, slotIndex: 1 },
+  { nomorKursi: 15, namaSiswa: 'Nada Nazwa Kamila', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270086', tableIndex: 4, slotIndex: 2 },
+  { nomorKursi: 16, namaSiswa: 'Khansa Fayyola Nadhifa', kelasSiswa: 'VIII - Al Biruni', nis: '25260050', tableIndex: 4, slotIndex: 3 }
+];
+
+const RUANG_8_PRESET_SEATS: RuangPresetSeatDef[] = [
+  // Meja 1 (4/4 Peserta)
+  { nomorKursi: 1, namaSiswa: 'Alya Salsabila Amani', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250035', tableIndex: 1, slotIndex: 0 },
+  { nomorKursi: 2, namaSiswa: 'Tinov Naufal Eryus', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270105', tableIndex: 1, slotIndex: 1 },
+  { nomorKursi: 3, namaSiswa: 'Lintang Khairy Adnan', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270064', tableIndex: 1, slotIndex: 2 },
+  { nomorKursi: 4, namaSiswa: 'Nafisa Fitri Nailah', kelasSiswa: 'VIII - Al Farabi', nis: '25260071', tableIndex: 1, slotIndex: 3 },
+  // Meja 2 (4/4 Peserta)
+  { nomorKursi: 5, namaSiswa: 'Abidzar Bilal Novanto Matulessy', kelasSiswa: 'VII - Ibnu Sina', nis: '26270001', tableIndex: 2, slotIndex: 0 },
+  { nomorKursi: 6, namaSiswa: 'Ranggini Maheswari', kelasSiswa: 'VII - Ibnu Sina', nis: '26270095', tableIndex: 2, slotIndex: 1 },
+  { nomorKursi: 7, namaSiswa: 'Marvel Ananda Raihan', kelasSiswa: 'IX - Umar bin Khattab', nis: '24250023', tableIndex: 2, slotIndex: 2 },
+  { nomorKursi: 8, namaSiswa: 'Anandita Azahra Septa Wintoko', kelasSiswa: 'VII - Ibnu Sina', nis: '26270019', tableIndex: 2, slotIndex: 3 },
+  // Meja 3 (3/3 Peserta: Top, Left, Right)
+  { nomorKursi: 9, namaSiswa: 'Muhammad Sulthon', kelasSiswa: 'IX - Umar bin Khattab', nis: '24250027', tableIndex: 3, slotIndex: 0 },
+  { nomorKursi: 10, namaSiswa: 'Ahmad Raihan Al Kahfari', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270008', tableIndex: 3, slotIndex: 1 },
+  { nomorKursi: 11, namaSiswa: 'Erlangga Alfattah', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260026', tableIndex: 3, slotIndex: 2 },
+  // Meja 4 (3/3 Peserta: Top, Left, Right)
+  { nomorKursi: 12, namaSiswa: 'Almagest Dzakira Aftani', kelasSiswa: 'VIII - Al Farabi', nis: '25260005', tableIndex: 4, slotIndex: 0 },
+  { nomorKursi: 13, namaSiswa: 'Muhammad Zidan Baihaqi', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250040', tableIndex: 4, slotIndex: 1 },
+  { nomorKursi: 14, namaSiswa: 'Nesya Meyra Azallea', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270092', tableIndex: 4, slotIndex: 2 },
+  // Meja 5 (2/2 Peserta: Left=#16, Right=#15 as depicted in Ruang 8 blueprint)
+  { nomorKursi: 15, namaSiswa: 'Kamilatif Rafasakhiy', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270055', tableIndex: 5, slotIndex: 2 },
+  { nomorKursi: 16, namaSiswa: 'NAZLA UMMU FATIMAH', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250039', tableIndex: 5, slotIndex: 1 }
+];
+
+const RUANG_9_PRESET_SEATS: RuangPresetSeatDef[] = [
+  // Meja 1 (4/4 Peserta)
+  { nomorKursi: 1, namaSiswa: 'BERLIAN CAHYA ZAMAICA', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250007', tableIndex: 1, slotIndex: 0 },
+  { nomorKursi: 2, namaSiswa: 'Naufal Abdul Aziz Apandi', kelasSiswa: 'VIII - Al Biruni', nis: '25260074', tableIndex: 1, slotIndex: 1 },
+  { nomorKursi: 3, namaSiswa: 'Dzakeera Allea Zahra', kelasSiswa: 'VIII - Al Kindi', nis: '25260023', tableIndex: 1, slotIndex: 2 },
+  { nomorKursi: 4, namaSiswa: 'Muhammad Emir Rabbani', kelasSiswa: 'VIII - Al Kindi', nis: '25260063', tableIndex: 1, slotIndex: 3 },
+  // Meja 2 (4/4 Peserta)
+  { nomorKursi: 5, namaSiswa: 'Kailendra Abidzarabbani', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270054', tableIndex: 2, slotIndex: 0 },
+  { nomorKursi: 6, namaSiswa: 'Nada Citra Kirani', kelasSiswa: 'VII - Ibnu Sina', nis: '26270085', tableIndex: 2, slotIndex: 1 },
+  { nomorKursi: 7, namaSiswa: 'Shanum Aulia Izzatunnisa', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270098', tableIndex: 2, slotIndex: 2 },
+  { nomorKursi: 8, namaSiswa: 'Syafira Daffania Almira Putri', kelasSiswa: 'VIII - Al Farabi', nis: '25260097', tableIndex: 2, slotIndex: 3 },
+  // Meja 3 (4/4 Peserta)
+  { nomorKursi: 9, namaSiswa: 'CHANTIKA ANANDA PUTRI', kelasSiswa: 'IX - Umar bin Khattab', nis: '24250008', tableIndex: 3, slotIndex: 0 },
+  { nomorKursi: 10, namaSiswa: 'Razka Shafiq Farizky', kelasSiswa: 'VIII - Al Biruni', nis: '25260085', tableIndex: 3, slotIndex: 1 },
+  { nomorKursi: 11, namaSiswa: 'CINTA AZZAHRA RISTANTRY', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250009', tableIndex: 3, slotIndex: 2 },
+  { nomorKursi: 12, namaSiswa: 'Hari Nurwaji Ilham', kelasSiswa: 'IX - Umar bin Khattab', nis: '24250018', tableIndex: 3, slotIndex: 3 },
+  // Meja 4 (4/4 Peserta)
+  { nomorKursi: 13, namaSiswa: 'Ameera Princess Le Freya', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270018', tableIndex: 4, slotIndex: 0 },
+  { nomorKursi: 14, namaSiswa: 'Naura Althea Fadya', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270091', tableIndex: 4, slotIndex: 1 },
+  { nomorKursi: 15, namaSiswa: 'Fairel Atharis Calief Harianto', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270039', tableIndex: 4, slotIndex: 2 },
+  { nomorKursi: 16, namaSiswa: 'Bimasaka Alkali Yulyanto', kelasSiswa: 'VIII - Al Biruni', nis: '26270032', tableIndex: 4, slotIndex: 3 },
+  // Meja 5 (4/4 Peserta)
+  { nomorKursi: 17, namaSiswa: 'Fatimah Azzahra', kelasSiswa: 'IX - Umar bin Khattab', nis: '24250014', tableIndex: 5, slotIndex: 0 },
+  { nomorKursi: 18, namaSiswa: 'Muhammad Ahsan Ali', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260058', tableIndex: 5, slotIndex: 1 },
+  { nomorKursi: 19, namaSiswa: 'Laiqa Tanisha Laya', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260053', tableIndex: 5, slotIndex: 2 },
+  { nomorKursi: 20, namaSiswa: 'Mackaarle Haikal Hail', kelasSiswa: 'VIII - Al Biruni', nis: '25260055', tableIndex: 5, slotIndex: 3 },
+  // Meja 6 (4/4 Peserta)
+  { nomorKursi: 21, namaSiswa: 'Arjuna Furi Pratama', kelasSiswa: 'VIII - Al Biruni', nis: '25260014', tableIndex: 6, slotIndex: 0 },
+  { nomorKursi: 22, namaSiswa: 'Maleeka Izzaty Firdauzy', kelasSiswa: 'VIII - Al Kindi', nis: '1168', tableIndex: 6, slotIndex: 1 },
+  { nomorKursi: 23, namaSiswa: 'Hamzah Muhammad Yasir', kelasSiswa: 'VIII - Al Kindi', nis: '25260038', tableIndex: 6, slotIndex: 2 },
+  { nomorKursi: 24, namaSiswa: 'Muhammad Zahran Attallah Ha...', kelasSiswa: 'VIII - Al Farabi', nis: '25260111', tableIndex: 6, slotIndex: 3 }
+];
+
+const RUANG_10_PRESET_SEATS: RuangPresetSeatDef[] = [
+  // Meja 1 (4/4 Peserta)
+  { nomorKursi: 1, namaSiswa: 'Fathir Abiyyu Alvaro', kelasSiswa: 'VIII - Al Farabi', nis: '25260030', tableIndex: 1, slotIndex: 0 },
+  { nomorKursi: 2, namaSiswa: 'Muhammad Ridwan', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250026', tableIndex: 1, slotIndex: 1 },
+  { nomorKursi: 3, namaSiswa: 'Nadia Aiyra Putri', kelasSiswa: 'VIII - Al Kindi', nis: '25260070', tableIndex: 1, slotIndex: 2 },
+  { nomorKursi: 4, namaSiswa: 'Gendis Keenan Rinjani', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260033', tableIndex: 1, slotIndex: 3 },
+  // Meja 2 (4/4 Peserta)
+  { nomorKursi: 5, namaSiswa: 'Ghithrif Jaza Mourinho', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270045', tableIndex: 2, slotIndex: 0 },
+  { nomorKursi: 6, namaSiswa: 'Khaira Azaara Hasanudin', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270059', tableIndex: 2, slotIndex: 1 },
+  { nomorKursi: 7, namaSiswa: 'Kanza Zahira Humairah', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260045', tableIndex: 2, slotIndex: 2 },
+  { nomorKursi: 8, namaSiswa: 'Khansa Khaliza Alifia', kelasSiswa: 'IX - Umar bin Khattab', nis: '24250021', tableIndex: 2, slotIndex: 3 },
+  // Meja 3 (4/4 Peserta)
+  { nomorKursi: 9, namaSiswa: 'Andara Dzakiyah Fadhilah Fatin', kelasSiswa: 'VIII - Al Biruni', nis: '25260008', tableIndex: 3, slotIndex: 0 },
+  { nomorKursi: 10, namaSiswa: 'Fathin Nur Adjani Laananila', kelasSiswa: 'VIII - Al Kindi', nis: '25260029', tableIndex: 3, slotIndex: 1 },
+  { nomorKursi: 11, namaSiswa: 'Muhammad Khafid Putra Nasu...', kelasSiswa: 'VII - Ibnu Sina', nis: '26270077', tableIndex: 3, slotIndex: 2 },
+  { nomorKursi: 12, namaSiswa: 'Anindya Shila Nadhira', kelasSiswa: 'VIII - Al Farabi', nis: '25260009', tableIndex: 3, slotIndex: 3 },
+  // Meja 4 (4/4 Peserta)
+  { nomorKursi: 13, namaSiswa: 'Kezia Irina Syah', kelasSiswa: 'VII - Ibnu Sina', nis: '26270058', tableIndex: 4, slotIndex: 0 },
+  { nomorKursi: 14, namaSiswa: 'Artanti Amelia Wijaya', kelasSiswa: 'VIII - Al Farabi', nis: '25260015', tableIndex: 4, slotIndex: 1 },
+  { nomorKursi: 15, namaSiswa: 'Halim Arif Wiguna', kelasSiswa: 'VII - Ibnu Sina', nis: '26270046', tableIndex: 4, slotIndex: 2 },
+  { nomorKursi: 16, namaSiswa: 'Nasheeta Aikoziefandi Putri', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270088', tableIndex: 4, slotIndex: 3 },
+  // Meja 5 (4/4 Peserta)
+  { nomorKursi: 17, namaSiswa: 'Alysha Azzalea Putri Sasono', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270016', tableIndex: 5, slotIndex: 0 },
+  { nomorKursi: 18, namaSiswa: 'Calief Mudhaffar Ghaly', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270033', tableIndex: 5, slotIndex: 1 },
+  { nomorKursi: 19, namaSiswa: 'SYIFA FATIMATUZAHRA QURA...', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250032', tableIndex: 5, slotIndex: 2 },
+  { nomorKursi: 20, namaSiswa: 'Rafi Khairul Azam', kelasSiswa: 'VIII - Al Kindi', nis: '25260083', tableIndex: 5, slotIndex: 3 },
+  // Meja 6 (4/4 Peserta)
+  { nomorKursi: 21, namaSiswa: 'Hanif Shufi Al Rifai', kelasSiswa: 'VIII - Al Kindi', nis: '25260039', tableIndex: 6, slotIndex: 0 },
+  { nomorKursi: 22, namaSiswa: 'Muhammad Rafid Mazayya', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270080', tableIndex: 6, slotIndex: 1 },
+  { nomorKursi: 23, namaSiswa: 'Azka Achmad Ganesha', kelasSiswa: 'VIII - Al Biruni', nis: '25260018', tableIndex: 6, slotIndex: 2 },
+  { nomorKursi: 24, namaSiswa: 'Almira Edgina Az Zahra', kelasSiswa: 'VIII - Al Kindi', nis: '1000', tableIndex: 6, slotIndex: 3 }
+];
+
+const RUANG_11_PRESET_SEATS: RuangPresetSeatDef[] = [
+  // Meja 1 (4/4 Peserta)
+  { nomorKursi: 1, namaSiswa: 'Syahmi Keanu Ahmed', kelasSiswa: 'VIII - Al Biruni', nis: '25260098', tableIndex: 1, slotIndex: 0 },
+  { nomorKursi: 2, namaSiswa: 'Muhammad Rafi Arsyad Maulana', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270079', tableIndex: 1, slotIndex: 1 },
+  { nomorKursi: 3, namaSiswa: 'Aghata Khalifi Agustio Althaf', kelasSiswa: 'VII - Ibnu Sina', nis: '26270007', tableIndex: 1, slotIndex: 2 },
+  { nomorKursi: 4, namaSiswa: 'Alfian Kafie Firdaus', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270011', tableIndex: 1, slotIndex: 3 },
+  // Meja 2 (4/4 Peserta)
+  { nomorKursi: 5, namaSiswa: 'Rendiansyah Alfarizhi', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260086', tableIndex: 2, slotIndex: 0 },
+  { nomorKursi: 6, namaSiswa: 'Abidzar Hamzi Syarif', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270002', tableIndex: 2, slotIndex: 1 },
+  { nomorKursi: 7, namaSiswa: 'Raissa Indah Shalihah', kelasSiswa: 'VIII - Al Biruni', nis: '25260108', tableIndex: 2, slotIndex: 2 },
+  { nomorKursi: 8, namaSiswa: 'Ghatan Faheem Ar-Rayyan', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270044', tableIndex: 2, slotIndex: 3 },
+  // Meja 3 (4/4 Peserta)
+  { nomorKursi: 9, namaSiswa: 'Dzaky Zahran Al Kautsar', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250011', tableIndex: 3, slotIndex: 0 },
+  { nomorKursi: 10, namaSiswa: 'Gibran Kenzie Rosidi', kelasSiswa: 'VIII - Al Farabi', nis: '25260036', tableIndex: 3, slotIndex: 1 },
+  { nomorKursi: 11, namaSiswa: 'ALIA DINA SYAHIRA', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250002', tableIndex: 3, slotIndex: 2 },
+  { nomorKursi: 12, namaSiswa: 'Farasy Naila Ramadhani', kelasSiswa: 'IX - Utsman bin Affan', nis: '24250013', tableIndex: 3, slotIndex: 3 },
+  // Meja 4 (4/4 Peserta)
+  { nomorKursi: 13, namaSiswa: 'Rafa Khairul Azam', kelasSiswa: 'VIII - Al Biruni', nis: '25260081', tableIndex: 4, slotIndex: 0 },
+  { nomorKursi: 14, namaSiswa: 'Bima Panjalu Sudaryanto', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270031', tableIndex: 4, slotIndex: 1 },
+  { nomorKursi: 15, namaSiswa: 'Sky Zumar Ardiansyah', kelasSiswa: 'VII - Ibnu Khaldun', nis: '26270101', tableIndex: 4, slotIndex: 2 },
+  { nomorKursi: 16, namaSiswa: 'SAKHA DAFFAHIMSA BISRI', kelasSiswa: 'IX - Umar bin Khattab', nis: '24250037', tableIndex: 4, slotIndex: 3 },
+  // Meja 5 (4/4 Peserta)
+  { nomorKursi: 17, namaSiswa: 'Marsha Aprilia Hakim', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270066', tableIndex: 5, slotIndex: 0 },
+  { nomorKursi: 18, namaSiswa: 'Yumna Myzahrah Maaidah', kelasSiswa: 'VIII - Al Khawarizmi', nis: '25260103', tableIndex: 5, slotIndex: 1 },
+  { nomorKursi: 19, namaSiswa: 'Muhammad Yazid Ilmany', kelasSiswa: 'VII - Ibnu Sina', nis: '26270082', tableIndex: 5, slotIndex: 2 },
+  { nomorKursi: 20, namaSiswa: 'Ibrahim Aryesta Munif', kelasSiswa: 'IX - Umar bin Khattab', nis: '24250041', tableIndex: 5, slotIndex: 3 },
+  // Meja 6 (4/4 Peserta)
+  { nomorKursi: 21, namaSiswa: 'Bilqis Aqilah Zulaikha', kelasSiswa: 'VII - Ibnu Rusyd', nis: '26270030', tableIndex: 6, slotIndex: 0 },
+  { nomorKursi: 22, namaSiswa: 'Antika Pranaya Kusuma', kelasSiswa: 'VIII - Al Biruni', nis: '25260012', tableIndex: 6, slotIndex: 1 },
+  { nomorKursi: 23, namaSiswa: 'Feisya Kinara Adzra', kelasSiswa: 'VII - Ibnu Al Haytam', nis: '26270041', tableIndex: 6, slotIndex: 2 },
+  { nomorKursi: 24, namaSiswa: 'Rafa Syazani Fikry', kelasSiswa: 'VIII - Al Kindi', nis: '25260082', tableIndex: 6, slotIndex: 3 }
+];
+
+const RUANG_12_PRESET_SEATS: RuangPresetSeatDef[] = [
+  // Meja 1 (4/4 Peserta)
+  { nomorKursi: 1, namaSiswa: 'Muhammad Athallah Raqilla', kelasSiswa: 'Umar bin Khattab', nis: '24250025', tableIndex: 1, slotIndex: 0 },
+  { nomorKursi: 2, namaSiswa: 'Zahra Winata Tahiyyah', kelasSiswa: 'Al Khawarizmi', nis: '25260105', tableIndex: 1, slotIndex: 1 },
+  { nomorKursi: 3, namaSiswa: 'Ryuzie Aidin Khalfani', kelasSiswa: 'Al Biruni', nis: '25260089', tableIndex: 1, slotIndex: 2 },
+  { nomorKursi: 4, namaSiswa: 'Ayla Azzura Jasmine', kelasSiswa: 'Ibnu Sina', nis: '26270027', tableIndex: 1, slotIndex: 3 },
+  // Meja 2 (4/4 Peserta)
+  { nomorKursi: 5, namaSiswa: 'Alesha Lamia Kaureen', kelasSiswa: 'Ibnu Khaldun', nis: '26270010', tableIndex: 2, slotIndex: 0 },
+  { nomorKursi: 6, namaSiswa: 'Aliya Syakira Arneldi', kelasSiswa: 'Ibnu Sina', nis: '26270015', tableIndex: 2, slotIndex: 1 },
+  { nomorKursi: 7, namaSiswa: 'Gendhis Fitri Prasetya', kelasSiswa: 'Ibnu Al Haytam', nis: '26270043', tableIndex: 2, slotIndex: 2 },
+  { nomorKursi: 8, namaSiswa: 'Kikandrya Queenova', kelasSiswa: 'Ibnu Khaldun', nis: '26270061', tableIndex: 2, slotIndex: 3 },
+  // Meja 3 (4/4 Peserta)
+  { nomorKursi: 9, namaSiswa: 'Hasna Nabila', kelasSiswa: 'Ibnu Khaldun', nis: '26270049', tableIndex: 3, slotIndex: 0 },
+  { nomorKursi: 10, namaSiswa: 'Khaerul Azam', kelasSiswa: 'Utsman bin Affan', nis: '24250020', tableIndex: 3, slotIndex: 1 },
+  { nomorKursi: 11, namaSiswa: 'Rizky Permana', kelasSiswa: 'Al Farabi', nis: '25260088', tableIndex: 3, slotIndex: 2 },
+  { nomorKursi: 12, namaSiswa: 'Fazli Altaf Rayitno', kelasSiswa: 'Al Khawarizmi', nis: '25260031', tableIndex: 3, slotIndex: 3 },
+  // Meja 4 (4/4 Peserta)
+  { nomorKursi: 13, namaSiswa: 'Muhammad Nizam Mursalin', kelasSiswa: 'Ibnu Al Haytam', nis: '26270078', tableIndex: 4, slotIndex: 0 },
+  { nomorKursi: 14, namaSiswa: 'Radittya Nidji Ramadhan', kelasSiswa: 'Al Biruni', nis: '25260080', tableIndex: 4, slotIndex: 1 },
+  { nomorKursi: 15, namaSiswa: 'Talyssa Fayola Widhoputro', kelasSiswa: 'Ibnu Rusyd', nis: '26270102', tableIndex: 4, slotIndex: 2 },
+  { nomorKursi: 16, namaSiswa: 'Mohammad Sean Zia Althair', kelasSiswa: 'Ibnu Sina', nis: '26270068', tableIndex: 4, slotIndex: 3 },
+  // Meja 5 (4/4 Peserta)
+  { nomorKursi: 17, namaSiswa: 'Muhammad Rioiggo Asadfaiq', kelasSiswa: 'Ibnu Rusyd', nis: '26270081', tableIndex: 5, slotIndex: 0 },
+  { nomorKursi: 18, namaSiswa: 'Tasmira Tsani Adiba', kelasSiswa: 'Ibnu Al Haytam', nis: '26270103', tableIndex: 5, slotIndex: 1 },
+  { nomorKursi: 19, namaSiswa: 'Al Faqih Ardysta Faizullah', kelasSiswa: 'Al Kindi', nis: '25260001', tableIndex: 5, slotIndex: 2 },
+  { nomorKursi: 20, namaSiswa: 'Annisa Gusti Maharani', kelasSiswa: 'Al Khawarizmi', nis: '25260010', tableIndex: 5, slotIndex: 3 },
+  // Meja 6 (4/4 Peserta)
+  { nomorKursi: 21, namaSiswa: 'Nasyamah Amirah Warso', kelasSiswa: 'Ibnu Al Haytam', nis: '26270089', tableIndex: 6, slotIndex: 0 },
+  { nomorKursi: 22, namaSiswa: 'Raden Roro Chaira Luna Kusuma Wardhani', kelasSiswa: 'Ibnu Sina', nis: '26270094', tableIndex: 6, slotIndex: 1 },
+  { nomorKursi: 23, namaSiswa: 'Myesha Syakira Qanita', kelasSiswa: 'Ibnu Rusyd', nis: '26270084', tableIndex: 6, slotIndex: 2 },
+  { nomorKursi: 24, namaSiswa: 'Muhammad Adhyasta Febtian', kelasSiswa: 'Ibnu Sina', nis: '26270069', tableIndex: 6, slotIndex: 3 }
+];
+
+function findMatchedSiswaForPreset(preset: RuangPresetSeatDef, siswaList: Siswa[]): Siswa | undefined {
+  const cleanNis = preset.nis.trim();
+  const cleanPrefix = preset.namaSiswa.replace(/\.+$/, '').trim().toLowerCase();
+  return siswaList.find(s => {
+    if (cleanNis && (s.nis || '').trim() === cleanNis) return true;
+    const sNama = (s.nama || '').trim().toLowerCase();
+    return sNama === cleanPrefix || (cleanPrefix.length >= 12 && sNama.startsWith(cleanPrefix));
+  });
+}
+
+function buildSeatsFromPreset(presetSeats: RuangPresetSeatDef[], siswaList: Siswa[]): DenahKursi[] {
+  return presetSeats.map(preset => {
+    const matched = findMatchedSiswaForPreset(preset, siswaList);
+    return {
+      nomorKursi: preset.nomorKursi,
+      siswaId: matched?.id,
+      namaSiswa: matched?.nama || preset.namaSiswa,
+      kelasSiswa: matched?.kelas || preset.kelasSiswa,
+      nomorPeserta: matched?.nis || preset.nis,
+      tableIndex: preset.tableIndex ?? Math.floor((preset.nomorKursi - 1) / 4) + 1,
+      slotIndex: preset.slotIndex ?? (preset.nomorKursi - 1) % 4
+    };
+  });
+}
+
+function buildRuang2SeatsFromPreset(siswaList: Siswa[]): DenahKursi[] {
+  return buildSeatsFromPreset(RUANG_2_PRESET_SEATS, siswaList);
+}
+
+function buildRuang3SeatsFromPreset(siswaList: Siswa[]): DenahKursi[] {
+  return buildSeatsFromPreset(RUANG_3_PRESET_SEATS, siswaList);
+}
+
+function buildRuang5SeatsFromPreset(siswaList: Siswa[]): DenahKursi[] {
+  return buildSeatsFromPreset(RUANG_5_PRESET_SEATS, siswaList);
+}
+
+function buildRuang6SeatsFromPreset(siswaList: Siswa[]): DenahKursi[] {
+  return buildSeatsFromPreset(RUANG_6_PRESET_SEATS, siswaList);
+}
+
+function buildRuang7SeatsFromPreset(siswaList: Siswa[]): DenahKursi[] {
+  return buildSeatsFromPreset(RUANG_7_PRESET_SEATS, siswaList);
+}
+
+function buildRuang8SeatsFromPreset(siswaList: Siswa[]): DenahKursi[] {
+  return buildSeatsFromPreset(RUANG_8_PRESET_SEATS, siswaList);
+}
+
+function buildRuang9SeatsFromPreset(siswaList: Siswa[]): DenahKursi[] {
+  return buildSeatsFromPreset(RUANG_9_PRESET_SEATS, siswaList);
+}
+
+function buildRuang10SeatsFromPreset(siswaList: Siswa[]): DenahKursi[] {
+  return buildSeatsFromPreset(RUANG_10_PRESET_SEATS, siswaList);
+}
+
+function buildRuang11SeatsFromPreset(siswaList: Siswa[]): DenahKursi[] {
+  return buildSeatsFromPreset(RUANG_11_PRESET_SEATS, siswaList);
+}
+
+function buildRuang12SeatsFromPreset(siswaList: Siswa[]): DenahKursi[] {
+  return buildSeatsFromPreset(RUANG_12_PRESET_SEATS, siswaList);
+}
+
+function upsertRoomPreset(
+  rooms: DenahRuangItem[],
+  roomNo: number,
+  presetSeats: RuangPresetSeatDef[],
+  siswaList: Siswa[]
+): DenahRuangItem[] {
+  const seats = buildSeatsFromPreset(presetSeats, siswaList);
+  const targetId = `denah-ruang-${roomNo}`;
+  const targetName = `Ruang ${roomNo}`;
+  const isTarget = (r: DenahRuangItem) =>
+    r.id === targetId || (r.namaRuang || '').trim().toLowerCase() === targetName.toLowerCase();
+
+  const nowIso = new Date().toISOString();
+  if (rooms.some(isTarget)) {
+    return rooms.map(r =>
+      isTarget(r)
+        ? {
+            ...r,
+            jumlahKursi: seats.length,
+            kursiPerMeja: 4,
+            kursiList: seats,
+            updatedAt: nowIso
+          }
+        : r
+    );
+  }
+
+  const created: DenahRuangItem = {
+    id: targetId,
+    namaRuang: targetName,
+    pengawas: '-',
+    jumlahKursi: seats.length,
+    kursiPerMeja: 4,
+    judulUjian: DEFAULT_JUDUL_UJIAN,
+    labelPintu: 'Pintu (di sebelah kiri)',
+    labelJendela: 'Jendela (samping kiri)',
+    ketentuanTambahan: 'Jaga ketertiban dan ikuti arahan pengawas.',
+    kursiList: seats,
+    updatedAt: nowIso
+  };
+
+  return [...rooms, created].sort((a, b) =>
+    (a.namaRuang || '').localeCompare(b.namaRuang || '', undefined, { numeric: true })
+  );
+}
+
+function applyRuang2PresetToRooms(rooms: DenahRuangItem[], siswaList: Siswa[]): DenahRuangItem[] {
+  return upsertRoomPreset(rooms, 2, RUANG_2_PRESET_SEATS, siswaList);
+}
+
+function applyRuang3PresetToRooms(rooms: DenahRuangItem[], siswaList: Siswa[]): DenahRuangItem[] {
+  return upsertRoomPreset(rooms, 3, RUANG_3_PRESET_SEATS, siswaList);
+}
+
+function applyRuang5PresetToRooms(rooms: DenahRuangItem[], siswaList: Siswa[]): DenahRuangItem[] {
+  return upsertRoomPreset(rooms, 5, RUANG_5_PRESET_SEATS, siswaList);
+}
+
+function applyRuang6PresetToRooms(rooms: DenahRuangItem[], siswaList: Siswa[]): DenahRuangItem[] {
+  return upsertRoomPreset(rooms, 6, RUANG_6_PRESET_SEATS, siswaList);
+}
+
+function applyRuang7PresetToRooms(rooms: DenahRuangItem[], siswaList: Siswa[]): DenahRuangItem[] {
+  return upsertRoomPreset(rooms, 7, RUANG_7_PRESET_SEATS, siswaList);
+}
+
+function applyRuang8PresetToRooms(rooms: DenahRuangItem[], siswaList: Siswa[]): DenahRuangItem[] {
+  return upsertRoomPreset(rooms, 8, RUANG_8_PRESET_SEATS, siswaList);
+}
+
+function applyRuang9PresetToRooms(rooms: DenahRuangItem[], siswaList: Siswa[]): DenahRuangItem[] {
+  return upsertRoomPreset(rooms, 9, RUANG_9_PRESET_SEATS, siswaList);
+}
+
+function applyRuang10PresetToRooms(rooms: DenahRuangItem[], siswaList: Siswa[]): DenahRuangItem[] {
+  return upsertRoomPreset(rooms, 10, RUANG_10_PRESET_SEATS, siswaList);
+}
+
+function applyRuang11PresetToRooms(rooms: DenahRuangItem[], siswaList: Siswa[]): DenahRuangItem[] {
+  return upsertRoomPreset(rooms, 11, RUANG_11_PRESET_SEATS, siswaList);
+}
+
+function applyRuang12PresetToRooms(rooms: DenahRuangItem[], siswaList: Siswa[]): DenahRuangItem[] {
+  return upsertRoomPreset(rooms, 12, RUANG_12_PRESET_SEATS, siswaList);
+}
+
 function escapeHtmlStr(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -402,7 +870,167 @@ function resizeRoomSeatsPreservingLayout(room: DenahRuangItem, targetCount: numb
 function buildDefaultRooms(siswaList: Siswa[], guruList: Guru[]): DenahRuangItem[] {
   const activeSiswa = siswaList.filter(s => s.status === 'Aktif');
   const rooms: DenahRuangItem[] = [];
-  for (let r = 1; r <= 6; r++) {
+  for (let r = 1; r <= 12; r++) {
+    if (r === 2) {
+      rooms.push({
+        id: 'denah-ruang-2',
+        namaRuang: 'Ruang 2',
+        pengawas: guruList[1 % Math.max(guruList.length, 1)]?.nama || 'Pengawas Ruang 2',
+        jumlahKursi: 24,
+        kursiPerMeja: 4,
+        judulUjian: DEFAULT_JUDUL_UJIAN,
+        labelPintu: 'Pintu (di sebelah kiri)',
+        labelJendela: 'Jendela (samping kiri)',
+        ketentuanTambahan: 'Jaga ketertiban dan ikuti arahan pengawas.',
+        kursiList: buildRuang2SeatsFromPreset(siswaList),
+        updatedAt: new Date().toISOString()
+      });
+      continue;
+    }
+    if (r === 3) {
+      rooms.push({
+        id: 'denah-ruang-3',
+        namaRuang: 'Ruang 3',
+        pengawas: guruList[2 % Math.max(guruList.length, 1)]?.nama || 'Pengawas Ruang 3',
+        jumlahKursi: 17,
+        kursiPerMeja: 4,
+        judulUjian: DEFAULT_JUDUL_UJIAN,
+        labelPintu: 'Pintu (di sebelah kiri)',
+        labelJendela: 'Jendela (samping kiri)',
+        ketentuanTambahan: 'Jaga ketertiban dan ikuti arahan pengawas.',
+        kursiList: buildRuang3SeatsFromPreset(siswaList),
+        updatedAt: new Date().toISOString()
+      });
+      continue;
+    }
+    if (r === 5) {
+      rooms.push({
+        id: 'denah-ruang-5',
+        namaRuang: 'Ruang 5',
+        pengawas: guruList[4 % Math.max(guruList.length, 1)]?.nama || 'Pengawas Ruang 5',
+        jumlahKursi: 24,
+        kursiPerMeja: 4,
+        judulUjian: DEFAULT_JUDUL_UJIAN,
+        labelPintu: 'Pintu (di sebelah kiri)',
+        labelJendela: 'Jendela (samping kiri)',
+        ketentuanTambahan: 'Jaga ketertiban dan ikuti arahan pengawas.',
+        kursiList: buildRuang5SeatsFromPreset(siswaList),
+        updatedAt: new Date().toISOString()
+      });
+      continue;
+    }
+    if (r === 6) {
+      rooms.push({
+        id: 'denah-ruang-6',
+        namaRuang: 'Ruang 6',
+        pengawas: guruList[5 % Math.max(guruList.length, 1)]?.nama || 'Pengawas Ruang 6',
+        jumlahKursi: 24,
+        kursiPerMeja: 4,
+        judulUjian: DEFAULT_JUDUL_UJIAN,
+        labelPintu: 'Pintu (di sebelah kiri)',
+        labelJendela: 'Jendela (samping kiri)',
+        ketentuanTambahan: 'Jaga ketertiban dan ikuti arahan pengawas.',
+        kursiList: buildRuang6SeatsFromPreset(siswaList),
+        updatedAt: new Date().toISOString()
+      });
+      continue;
+    }
+    if (r === 7) {
+      rooms.push({
+        id: 'denah-ruang-7',
+        namaRuang: 'Ruang 7',
+        pengawas: guruList[6 % Math.max(guruList.length, 1)]?.nama || 'Pengawas Ruang 7',
+        jumlahKursi: 16,
+        kursiPerMeja: 4,
+        judulUjian: DEFAULT_JUDUL_UJIAN,
+        labelPintu: 'Pintu (di sebelah kiri)',
+        labelJendela: 'Jendela (samping kiri)',
+        ketentuanTambahan: 'Jaga ketertiban dan ikuti arahan pengawas.',
+        kursiList: buildRuang7SeatsFromPreset(siswaList),
+        updatedAt: new Date().toISOString()
+      });
+      continue;
+    }
+    if (r === 8) {
+      rooms.push({
+        id: 'denah-ruang-8',
+        namaRuang: 'Ruang 8',
+        pengawas: guruList[7 % Math.max(guruList.length, 1)]?.nama || 'Pengawas Ruang 8',
+        jumlahKursi: 16,
+        kursiPerMeja: 4,
+        judulUjian: DEFAULT_JUDUL_UJIAN,
+        labelPintu: 'Pintu (di sebelah kiri)',
+        labelJendela: 'Jendela (samping kiri)',
+        ketentuanTambahan: 'Jaga ketertiban dan ikuti arahan pengawas.',
+        kursiList: buildRuang8SeatsFromPreset(siswaList),
+        updatedAt: new Date().toISOString()
+      });
+      continue;
+    }
+    if (r === 9) {
+      rooms.push({
+        id: 'denah-ruang-9',
+        namaRuang: 'Ruang 9',
+        pengawas: guruList[8 % Math.max(guruList.length, 1)]?.nama || 'Pengawas Ruang 9',
+        jumlahKursi: 24,
+        kursiPerMeja: 4,
+        judulUjian: DEFAULT_JUDUL_UJIAN,
+        labelPintu: 'Pintu (di sebelah kiri)',
+        labelJendela: 'Jendela (samping kiri)',
+        ketentuanTambahan: 'Jaga ketertiban dan ikuti arahan pengawas.',
+        kursiList: buildRuang9SeatsFromPreset(siswaList),
+        updatedAt: new Date().toISOString()
+      });
+      continue;
+    }
+    if (r === 10) {
+      rooms.push({
+        id: 'denah-ruang-10',
+        namaRuang: 'Ruang 10',
+        pengawas: guruList[9 % Math.max(guruList.length, 1)]?.nama || 'Pengawas Ruang 10',
+        jumlahKursi: 24,
+        kursiPerMeja: 4,
+        judulUjian: DEFAULT_JUDUL_UJIAN,
+        labelPintu: 'Pintu (di sebelah kiri)',
+        labelJendela: 'Jendela (samping kiri)',
+        ketentuanTambahan: 'Jaga ketertiban dan ikuti arahan pengawas.',
+        kursiList: buildRuang10SeatsFromPreset(siswaList),
+        updatedAt: new Date().toISOString()
+      });
+      continue;
+    }
+    if (r === 11) {
+      rooms.push({
+        id: 'denah-ruang-11',
+        namaRuang: 'Ruang 11',
+        pengawas: guruList[10 % Math.max(guruList.length, 1)]?.nama || 'Pengawas Ruang 11',
+        jumlahKursi: 24,
+        kursiPerMeja: 4,
+        judulUjian: DEFAULT_JUDUL_UJIAN,
+        labelPintu: 'Pintu (di sebelah kiri)',
+        labelJendela: 'Jendela (samping kiri)',
+        ketentuanTambahan: 'Jaga ketertiban dan ikuti arahan pengawas.',
+        kursiList: buildRuang11SeatsFromPreset(siswaList),
+        updatedAt: new Date().toISOString()
+      });
+      continue;
+    }
+    if (r === 12) {
+      rooms.push({
+        id: 'denah-ruang-12',
+        namaRuang: 'Ruang 12',
+        pengawas: guruList[11 % Math.max(guruList.length, 1)]?.nama || 'Pengawas Ruang 12',
+        jumlahKursi: 24,
+        kursiPerMeja: 4,
+        judulUjian: DEFAULT_JUDUL_UJIAN,
+        labelPintu: 'Pintu (di sebelah kiri)',
+        labelJendela: 'Jendela (samping kiri)',
+        ketentuanTambahan: 'Jaga ketertiban dan ikuti arahan pengawas.',
+        kursiList: buildRuang12SeatsFromPreset(siswaList),
+        updatedAt: new Date().toISOString()
+      });
+      continue;
+    }
     const jumlahKursi = 16;
     const kursiList: DenahKursi[] = [];
     for (let k = 1; k <= jumlahKursi; k++) {
@@ -468,19 +1096,107 @@ export const DenahRuangUjian: React.FC<DenahRuangUjianProps> = ({
     ? `${cbtSettings.namaUjian.toUpperCase()} SEMESTER ${cbtSettings.semester.toUpperCase()} TAHUN PELAJARAN ${cbtSettings.tahunAjaran}`
     : DEFAULT_JUDUL_UJIAN;
 
+  const didApplyRuang2Ref = useRef(false);
+  const didApplyRuang3Ref = useRef(false);
+  const didApplyRuang5Ref = useRef(false);
+  const didApplyRuang6Ref = useRef(false);
+  const didApplyRuang7Ref = useRef(false);
+  const didApplyRuang8Ref = useRef(false);
+  const didApplyRuang9Ref = useRef(false);
+  const didApplyRuang10Ref = useRef(false);
+  const didApplyRuang11Ref = useRef(false);
+  const didApplyRuang12Ref = useRef(false);
+
   const [rooms, setRooms] = useState<DenahRuangItem[]>(() => {
     try {
+      const alreadySeededR2 = localStorage.getItem(RUANG_2_PRESET_SEED_FLAG) === 'true';
+      const alreadySeededR3 = localStorage.getItem(RUANG_3_PRESET_SEED_FLAG) === 'true';
+      const alreadySeededR5 = localStorage.getItem(RUANG_5_PRESET_SEED_FLAG) === 'true';
+      const alreadySeededR6 = localStorage.getItem(RUANG_6_PRESET_SEED_FLAG) === 'true';
+      const alreadySeededR7 = localStorage.getItem(RUANG_7_PRESET_SEED_FLAG) === 'true';
+      const alreadySeededR8 = localStorage.getItem(RUANG_8_PRESET_SEED_FLAG) === 'true';
+      const alreadySeededR9 = localStorage.getItem(RUANG_9_PRESET_SEED_FLAG) === 'true';
+      const alreadySeededR10 = localStorage.getItem(RUANG_10_PRESET_SEED_FLAG) === 'true';
+      const alreadySeededR11 = localStorage.getItem(RUANG_11_PRESET_SEED_FLAG) === 'true';
+      const alreadySeededR12 = localStorage.getItem(RUANG_12_PRESET_SEED_FLAG) === 'true';
       const saved = localStorage.getItem('edu_denahRuangList');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+          let next = parsed;
+          let modified = false;
+          if (!alreadySeededR2) {
+            next = applyRuang2PresetToRooms(next, siswaList);
+            didApplyRuang2Ref.current = true;
+            modified = true;
+          }
+          if (!alreadySeededR3) {
+            next = applyRuang3PresetToRooms(next, siswaList);
+            didApplyRuang3Ref.current = true;
+            modified = true;
+          }
+          if (!alreadySeededR5) {
+            next = applyRuang5PresetToRooms(next, siswaList);
+            didApplyRuang5Ref.current = true;
+            modified = true;
+          }
+          if (!alreadySeededR6) {
+            next = applyRuang6PresetToRooms(next, siswaList);
+            didApplyRuang6Ref.current = true;
+            modified = true;
+          }
+          if (!alreadySeededR7) {
+            next = applyRuang7PresetToRooms(next, siswaList);
+            didApplyRuang7Ref.current = true;
+            modified = true;
+          }
+          if (!alreadySeededR8) {
+            next = applyRuang8PresetToRooms(next, siswaList);
+            didApplyRuang8Ref.current = true;
+            modified = true;
+          }
+          if (!alreadySeededR9) {
+            next = applyRuang9PresetToRooms(next, siswaList);
+            didApplyRuang9Ref.current = true;
+            modified = true;
+          }
+          if (!alreadySeededR10) {
+            next = applyRuang10PresetToRooms(next, siswaList);
+            didApplyRuang10Ref.current = true;
+            modified = true;
+          }
+          if (!alreadySeededR11) {
+            next = applyRuang11PresetToRooms(next, siswaList);
+            didApplyRuang11Ref.current = true;
+            modified = true;
+          }
+          if (!alreadySeededR12) {
+            next = applyRuang12PresetToRooms(next, siswaList);
+            didApplyRuang12Ref.current = true;
+            modified = true;
+          }
+          if (modified) {
+            safeSetStorageJson('edu_denahRuangList', next);
+          }
+          return next;
         }
       }
     } catch (e) {
       console.error(e);
     }
-    return buildDefaultRooms(siswaList, guruList);
+    didApplyRuang2Ref.current = true;
+    didApplyRuang3Ref.current = true;
+    didApplyRuang5Ref.current = true;
+    didApplyRuang6Ref.current = true;
+    didApplyRuang7Ref.current = true;
+    didApplyRuang8Ref.current = true;
+    didApplyRuang9Ref.current = true;
+    didApplyRuang10Ref.current = true;
+    didApplyRuang11Ref.current = true;
+    didApplyRuang12Ref.current = true;
+    const initial = buildDefaultRooms(siswaList, guruList);
+    safeSetStorageJson('edu_denahRuangList', initial);
+    return initial;
   });
 
   const [selectedRoomId, setSelectedRoomId] = useState<string>(() => rooms[0]?.id || 'denah-ruang-1');
@@ -572,12 +1288,119 @@ export const DenahRuangUjian: React.FC<DenahRuangUjianProps> = ({
     let mounted = true;
     const loadRemote = async () => {
       try {
+        const alreadySeededR2 = localStorage.getItem(RUANG_2_PRESET_SEED_FLAG) === 'true';
+        const alreadySeededR3 = localStorage.getItem(RUANG_3_PRESET_SEED_FLAG) === 'true';
+        const alreadySeededR5 = localStorage.getItem(RUANG_5_PRESET_SEED_FLAG) === 'true';
+        const alreadySeededR6 = localStorage.getItem(RUANG_6_PRESET_SEED_FLAG) === 'true';
+        const alreadySeededR7 = localStorage.getItem(RUANG_7_PRESET_SEED_FLAG) === 'true';
+        const alreadySeededR8 = localStorage.getItem(RUANG_8_PRESET_SEED_FLAG) === 'true';
+        const alreadySeededR9 = localStorage.getItem(RUANG_9_PRESET_SEED_FLAG) === 'true';
+        const alreadySeededR10 = localStorage.getItem(RUANG_10_PRESET_SEED_FLAG) === 'true';
+        const alreadySeededR11 = localStorage.getItem(RUANG_11_PRESET_SEED_FLAG) === 'true';
+        const alreadySeededR12 = localStorage.getItem(RUANG_12_PRESET_SEED_FLAG) === 'true';
+        const needsRuang2Sync = didApplyRuang2Ref.current || !alreadySeededR2;
+        const needsRuang3Sync = didApplyRuang3Ref.current || !alreadySeededR3;
+        const needsRuang5Sync = didApplyRuang5Ref.current || !alreadySeededR5;
+        const needsRuang6Sync = didApplyRuang6Ref.current || !alreadySeededR6;
+        const needsRuang7Sync = didApplyRuang7Ref.current || !alreadySeededR7;
+        const needsRuang8Sync = didApplyRuang8Ref.current || !alreadySeededR8;
+        const needsRuang9Sync = didApplyRuang9Ref.current || !alreadySeededR9;
+        const needsRuang10Sync = didApplyRuang10Ref.current || !alreadySeededR10;
+        const needsRuang11Sync = didApplyRuang11Ref.current || !alreadySeededR11;
+        const needsRuang12Sync = didApplyRuang12Ref.current || !alreadySeededR12;
         const remote = await dbFetchCollection<DenahRuangItem>('edu_denahRuangList');
-        if (mounted && Array.isArray(remote) && remote.length > 0) {
-          const sorted = [...remote].sort((a, b) => a.namaRuang.localeCompare(b.namaRuang, undefined, { numeric: true }));
-          setRooms(sorted);
-          safeSetStorageJson('edu_denahRuangList', sorted);
-          setSelectedRoomId(prev => sorted.some(r => r.id === prev) ? prev : sorted[0].id);
+        if (!mounted) return;
+        if (Array.isArray(remote) && remote.length > 0) {
+          let sorted = [...remote]
+            .filter(r => r && typeof r === 'object')
+            .map(r => ({
+              ...r,
+              namaRuang: r.namaRuang || 'Ruang Ujian',
+              kursiList: Array.isArray(r.kursiList) ? r.kursiList : []
+            }))
+            .sort((a, b) => (a.namaRuang || '').localeCompare(b.namaRuang || '', undefined, { numeric: true }));
+          if (needsRuang2Sync || needsRuang3Sync || needsRuang5Sync || needsRuang6Sync || needsRuang7Sync || needsRuang8Sync || needsRuang9Sync || needsRuang10Sync || needsRuang11Sync || needsRuang12Sync) {
+            if (needsRuang2Sync) {
+              sorted = applyRuang2PresetToRooms(sorted, siswaList);
+            }
+            if (needsRuang3Sync) {
+              sorted = applyRuang3PresetToRooms(sorted, siswaList);
+            }
+            if (needsRuang5Sync) {
+              sorted = applyRuang5PresetToRooms(sorted, siswaList);
+            }
+            if (needsRuang6Sync) {
+              sorted = applyRuang6PresetToRooms(sorted, siswaList);
+            }
+            if (needsRuang7Sync) {
+              sorted = applyRuang7PresetToRooms(sorted, siswaList);
+            }
+            if (needsRuang8Sync) {
+              sorted = applyRuang8PresetToRooms(sorted, siswaList);
+            }
+            if (needsRuang9Sync) {
+              sorted = applyRuang9PresetToRooms(sorted, siswaList);
+            }
+            if (needsRuang10Sync) {
+              sorted = applyRuang10PresetToRooms(sorted, siswaList);
+            }
+            if (needsRuang11Sync) {
+              sorted = applyRuang11PresetToRooms(sorted, siswaList);
+            }
+            if (needsRuang12Sync) {
+              sorted = applyRuang12PresetToRooms(sorted, siswaList);
+            }
+            setRooms(sorted);
+            safeSetStorageJson('edu_denahRuangList', sorted);
+            localStorage.setItem(RUANG_2_PRESET_SEED_FLAG, 'true');
+            localStorage.setItem(RUANG_3_PRESET_SEED_FLAG, 'true');
+            localStorage.setItem(RUANG_5_PRESET_SEED_FLAG, 'true');
+            localStorage.setItem(RUANG_6_PRESET_SEED_FLAG, 'true');
+            localStorage.setItem(RUANG_7_PRESET_SEED_FLAG, 'true');
+            localStorage.setItem(RUANG_8_PRESET_SEED_FLAG, 'true');
+            localStorage.setItem(RUANG_9_PRESET_SEED_FLAG, 'true');
+            localStorage.setItem(RUANG_10_PRESET_SEED_FLAG, 'true');
+            localStorage.setItem(RUANG_11_PRESET_SEED_FLAG, 'true');
+            localStorage.setItem(RUANG_12_PRESET_SEED_FLAG, 'true');
+            didApplyRuang2Ref.current = false;
+            didApplyRuang3Ref.current = false;
+            didApplyRuang5Ref.current = false;
+            didApplyRuang6Ref.current = false;
+            didApplyRuang7Ref.current = false;
+            didApplyRuang8Ref.current = false;
+            didApplyRuang9Ref.current = false;
+            didApplyRuang10Ref.current = false;
+            didApplyRuang11Ref.current = false;
+            didApplyRuang12Ref.current = false;
+            dbSaveCollection('edu_denahRuangList', sorted).catch(console.error);
+            setSelectedRoomId(prev => sorted.some(r => r.id === prev) ? prev : sorted[0].id);
+          } else {
+            setRooms(sorted);
+            safeSetStorageJson('edu_denahRuangList', sorted);
+            setSelectedRoomId(prev => sorted.some(r => r.id === prev) ? prev : sorted[0].id);
+          }
+        } else if (needsRuang2Sync || needsRuang3Sync || needsRuang5Sync || needsRuang6Sync || needsRuang7Sync || needsRuang8Sync || needsRuang9Sync || needsRuang10Sync || needsRuang11Sync || needsRuang12Sync) {
+          localStorage.setItem(RUANG_2_PRESET_SEED_FLAG, 'true');
+          localStorage.setItem(RUANG_3_PRESET_SEED_FLAG, 'true');
+          localStorage.setItem(RUANG_5_PRESET_SEED_FLAG, 'true');
+          localStorage.setItem(RUANG_6_PRESET_SEED_FLAG, 'true');
+          localStorage.setItem(RUANG_7_PRESET_SEED_FLAG, 'true');
+          localStorage.setItem(RUANG_8_PRESET_SEED_FLAG, 'true');
+          localStorage.setItem(RUANG_9_PRESET_SEED_FLAG, 'true');
+          localStorage.setItem(RUANG_10_PRESET_SEED_FLAG, 'true');
+          localStorage.setItem(RUANG_11_PRESET_SEED_FLAG, 'true');
+          localStorage.setItem(RUANG_12_PRESET_SEED_FLAG, 'true');
+          didApplyRuang2Ref.current = false;
+          didApplyRuang3Ref.current = false;
+          didApplyRuang5Ref.current = false;
+          didApplyRuang6Ref.current = false;
+          didApplyRuang7Ref.current = false;
+          didApplyRuang8Ref.current = false;
+          didApplyRuang9Ref.current = false;
+          didApplyRuang10Ref.current = false;
+          didApplyRuang11Ref.current = false;
+          didApplyRuang12Ref.current = false;
+          dbSaveCollection('edu_denahRuangList', roomsRef.current).catch(console.error);
         }
       } catch (err) {
         console.error('Gagal mengambil denah ruang dari Firestore:', err);
@@ -589,7 +1412,84 @@ export const DenahRuangUjian: React.FC<DenahRuangUjianProps> = ({
     };
   }, []);
 
+  // Enrich Ruang 2, Ruang 3, Ruang 5, Ruang 6, Ruang 7, Ruang 8, Ruang 9, Ruang 10, Ruang 11, and Ruang 12 preset seats once full siswaList finishes loading from Firestore
+  useEffect(() => {
+    if (!siswaList || siswaList.length === 0) return;
+    const roomPresets: Array<{ roomNo: number; presets: RuangPresetSeatDef[] }> = [
+      { roomNo: 2, presets: RUANG_2_PRESET_SEATS },
+      { roomNo: 3, presets: RUANG_3_PRESET_SEATS },
+      { roomNo: 5, presets: RUANG_5_PRESET_SEATS },
+      { roomNo: 6, presets: RUANG_6_PRESET_SEATS },
+      { roomNo: 7, presets: RUANG_7_PRESET_SEATS },
+      { roomNo: 8, presets: RUANG_8_PRESET_SEATS },
+      { roomNo: 9, presets: RUANG_9_PRESET_SEATS },
+      { roomNo: 10, presets: RUANG_10_PRESET_SEATS },
+      { roomNo: 11, presets: RUANG_11_PRESET_SEATS },
+      { roomNo: 12, presets: RUANG_12_PRESET_SEATS }
+    ];
+
+    let anyRoomChanged = false;
+    const nextRooms = roomsRef.current.map(room => {
+      const targetConfig = roomPresets.find(
+        cfg =>
+          room.id === `denah-ruang-${cfg.roomNo}` ||
+          room.namaRuang.trim().toLowerCase() === `ruang ${cfg.roomNo}`
+      );
+      if (!targetConfig) return room;
+
+      let roomChanged = false;
+      const enrichedSeats = room.kursiList.map(seat => {
+        const preset = targetConfig.presets.find(p => p.nomorKursi === seat.nomorKursi);
+        if (!preset) return seat;
+        const samePresetStudent =
+          (seat.nomorPeserta || '').trim() === preset.nis ||
+          (seat.namaSiswa || '').trim().toLowerCase().startsWith(preset.namaSiswa.replace(/\.+$/, '').trim().toLowerCase());
+        if (!samePresetStudent) return seat;
+        const matched = findMatchedSiswaForPreset(preset, siswaList);
+        if (!matched) return seat;
+        if (
+          seat.siswaId === matched.id &&
+          seat.namaSiswa === matched.nama &&
+          seat.kelasSiswa === matched.kelas &&
+          seat.nomorPeserta === (matched.nis || preset.nis)
+        ) {
+          return seat;
+        }
+        roomChanged = true;
+        return {
+          ...seat,
+          siswaId: matched.id,
+          namaSiswa: matched.nama,
+          kelasSiswa: matched.kelas,
+          nomorPeserta: matched.nis || preset.nis
+        };
+      });
+
+      if (roomChanged) {
+        anyRoomChanged = true;
+        return { ...room, kursiList: enrichedSeats, updatedAt: new Date().toISOString() };
+      }
+      return room;
+    });
+
+    if (anyRoomChanged) {
+      setRooms(nextRooms);
+      safeSetStorageJson('edu_denahRuangList', nextRooms);
+      dbSaveCollection('edu_denahRuangList', nextRooms).catch(console.error);
+    }
+  }, [siswaList]);
+
   const persistRooms = (nextRooms: DenahRuangItem[]) => {
+    localStorage.setItem(RUANG_2_PRESET_SEED_FLAG, 'true');
+    localStorage.setItem(RUANG_3_PRESET_SEED_FLAG, 'true');
+    localStorage.setItem(RUANG_5_PRESET_SEED_FLAG, 'true');
+    localStorage.setItem(RUANG_6_PRESET_SEED_FLAG, 'true');
+    localStorage.setItem(RUANG_7_PRESET_SEED_FLAG, 'true');
+    localStorage.setItem(RUANG_8_PRESET_SEED_FLAG, 'true');
+    localStorage.setItem(RUANG_9_PRESET_SEED_FLAG, 'true');
+    localStorage.setItem(RUANG_10_PRESET_SEED_FLAG, 'true');
+    localStorage.setItem(RUANG_11_PRESET_SEED_FLAG, 'true');
+    localStorage.setItem(RUANG_12_PRESET_SEED_FLAG, 'true');
     setRooms(nextRooms);
     safeSetStorageJson('edu_denahRuangList', nextRooms);
     dbSaveCollection('edu_denahRuangList', nextRooms).catch(console.error);

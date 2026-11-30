@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import { 
   Laptop, 
   Plus, 
@@ -82,20 +82,19 @@ import {
 } from '../lib/firebaseSync';
 import { safeSetStorageJson } from '../utils/safeStorage';
 import { INITIAL_JADWAL_UJIAN } from '../data/mockData';
-import { DenahRuangUjian } from './cbt/DenahRuangUjian';
-import { DaftarPesertaKelas } from './cbt/DaftarPesertaKelas';
-import { DaftarPengawasUjian } from './cbt/DaftarPengawasUjian';
-import { BeritaAcaraUjian } from './cbt/BeritaAcaraUjian';
-import { KisiKisiSoal } from './cbt/KisiKisiSoal';
-import { JadwalUjianSection } from './cbt/JadwalUjianSection';
-import { PengaturanCbtSection } from './cbt/PengaturanCbtSection';
-import { KoreksiSoalCbt } from './cbt/KoreksiSoalCbt';
-import { NilaiCbtSection, NilaiCbtMode } from './cbt/NilaiCbtSection';
-import {
-  MonitoringUjianCbt,
-  CBT_SESI_AKTIF_STORAGE_KEY,
-  CBT_MONITOR_CHANNEL_NAME
-} from './cbt/MonitoringUjianCbt';
+const DenahRuangUjian = React.lazy(() => import('./cbt/DenahRuangUjian').then(m => ({ default: m.DenahRuangUjian })));
+const DaftarPesertaKelas = React.lazy(() => import('./cbt/DaftarPesertaKelas').then(m => ({ default: m.DaftarPesertaKelas })));
+const DaftarPengawasUjian = React.lazy(() => import('./cbt/DaftarPengawasUjian').then(m => ({ default: m.DaftarPengawasUjian })));
+const BeritaAcaraUjian = React.lazy(() => import('./cbt/BeritaAcaraUjian').then(m => ({ default: m.BeritaAcaraUjian })));
+const KisiKisiSoal = React.lazy(() => import('./cbt/KisiKisiSoal').then(m => ({ default: m.KisiKisiSoal })));
+const JadwalUjianSection = React.lazy(() => import('./cbt/JadwalUjianSection').then(m => ({ default: m.JadwalUjianSection })));
+const PengaturanCbtSection = React.lazy(() => import('./cbt/PengaturanCbtSection').then(m => ({ default: m.PengaturanCbtSection })));
+const KoreksiSoalCbt = React.lazy(() => import('./cbt/KoreksiSoalCbt').then(m => ({ default: m.KoreksiSoalCbt })));
+const NilaiCbtSection = React.lazy(() => import('./cbt/NilaiCbtSection').then(m => ({ default: m.NilaiCbtSection })));
+const MonitoringUjianCbt = React.lazy(() => import('./cbt/MonitoringUjianCbt').then(m => ({ default: m.MonitoringUjianCbt })));
+import type { NilaiCbtMode } from './cbt/NilaiCbtSection';
+const CBT_SESI_AKTIF_STORAGE_KEY = 'edu_cbtSesiAktifList';
+const CBT_MONITOR_CHANNEL_NAME = 'edu_cbt_live_monitor';
 import {
   KartuPesertaCard,
   KartuPesertaBatchModal,
@@ -3374,18 +3373,21 @@ export const CbtView: React.FC<CbtViewProps> = ({
 
       {/* SUBTAB PENGATURAN CBT UJIAN */}
       {subTab === 'pengaturan_cbt' && currentRole !== 'guru' && currentRole !== 'siswa' && (
-        <PengaturanCbtSection
+        <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Memuat pengaturan ujian...</div>}>
+          <PengaturanCbtSection
           cbtSettings={cbtSettings}
           onSaveSettings={saveCbtSettings}
           schoolSettings={schoolSettings}
           currentRole={currentRole}
           showToast={showToast}
-        />
+          />
+        </Suspense>
       )}
 
       {/* SUBTAB DENAH RUANG UJIAN */}
       {subTab === 'denah_ruang' && (
-        <DenahRuangUjian
+        <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Memuat denah ruang ujian...</div>}>
+          <DenahRuangUjian
           siswaList={siswaList}
           guruList={guruList}
           rombelList={rombelList}
@@ -3394,12 +3396,14 @@ export const CbtView: React.FC<CbtViewProps> = ({
           jadwalUjianList={jadwalList}
           currentRole={currentRole}
           userEmail={userEmail}
-        />
+          />
+        </Suspense>
       )}
 
       {/* SUBTAB DAFTAR PESERTA PER KELAS */}
       {subTab === 'daftar_peserta' && currentRole !== 'siswa' && (
-        <DaftarPesertaKelas
+        <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Memuat daftar peserta...</div>}>
+          <DaftarPesertaKelas
           siswaList={siswaList}
           rombelList={rombelList}
           schoolSettings={schoolSettings}
@@ -3407,12 +3411,14 @@ export const CbtView: React.FC<CbtViewProps> = ({
           currentRole={currentRole}
           showToast={showToast}
           onNavigateToDenah={() => setSubTab('denah_ruang')}
-        />
+          />
+        </Suspense>
       )}
 
       {/* SUBTAB DAFTAR PENGAWAS UJIAN */}
       {subTab === 'daftar_pengawas' && currentRole !== 'siswa' && (
-        <DaftarPengawasUjian
+        <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Memuat daftar pengawas...</div>}>
+          <DaftarPengawasUjian
           guruList={guruList}
           stafList={stafList}
           jadwalUjianList={jadwalList}
@@ -3421,12 +3427,14 @@ export const CbtView: React.FC<CbtViewProps> = ({
           currentRole={currentRole}
           userEmail={userEmail}
           showToast={showToast}
-        />
+          />
+        </Suspense>
       )}
 
       {/* SUBTAB BERITA ACARA UJIAN */}
       {subTab === 'berita_acara' && currentRole !== 'siswa' && (
-        <BeritaAcaraUjian
+        <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Memuat berita acara...</div>}>
+          <BeritaAcaraUjian
           guruList={guruList}
           stafList={stafList}
           jadwalUjianList={jadwalList}
@@ -3435,12 +3443,14 @@ export const CbtView: React.FC<CbtViewProps> = ({
           currentRole={currentRole}
           userEmail={userEmail}
           showToast={showToast}
-        />
+          />
+        </Suspense>
       )}
 
       {/* SUBTAB KISI-KISI SOAL */}
       {subTab === 'kisi_kisi' && currentRole !== 'siswa' && (
-        <KisiKisiSoal
+        <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Memuat kisi-kisi soal...</div>}>
+          <KisiKisiSoal
           bankSoalList={bankSoalList}
           guruList={guruList}
           mapelList={mapelList}
@@ -3450,7 +3460,8 @@ export const CbtView: React.FC<CbtViewProps> = ({
           currentRole={currentRole}
           userEmail={userEmail}
           showToast={showToast}
-        />
+          />
+        </Suspense>
       )}
 
       {/* SUBTAB JADWAL & KARTU PESERTA UJIAN */}
@@ -3458,7 +3469,8 @@ export const CbtView: React.FC<CbtViewProps> = ({
         <div className="space-y-6">
 
           {/* Manajemen Jadwal Ujian */}
-          <JadwalUjianSection
+          <Suspense fallback={<div className="py-8 text-center text-sm text-slate-400">Memuat jadwal ujian...</div>}>
+            <JadwalUjianSection
             jadwalList={jadwalList}
             onSaveJadwalList={saveJadwalList}
             ujianList={ujianList}
@@ -3472,7 +3484,8 @@ export const CbtView: React.FC<CbtViewProps> = ({
             cbtSettings={cbtSettings}
             currentRole={currentRole}
             showToast={showToast}
-          />
+            />
+          </Suspense>
 
           {/* Kartu Peserta Ujian Generator */}
           <div className="bg-[#121212] rounded-2xl p-6 border border-slate-800 shadow-xl space-y-4">
@@ -5089,7 +5102,8 @@ export const CbtView: React.FC<CbtViewProps> = ({
 
       {/* SUBTAB MONITORING UJIAN LIVE */}
       {subTab === 'monitoring_ujian' && currentRole !== 'siswa' && (
-        <MonitoringUjianCbt
+        <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Memuat monitoring ujian...</div>}>
+          <MonitoringUjianCbt
           siswaList={siswaList}
           bankSoalList={bankSoalList}
           hasilUjianList={hasilUjianList}
@@ -5102,12 +5116,14 @@ export const CbtView: React.FC<CbtViewProps> = ({
             setKoreksiTargetHasilId(hasilId);
             setSubTab('koreksi_soal');
           }}
-        />
+          />
+        </Suspense>
       )}
 
       {/* SUBTAB KOREKSI SOAL & PENILAIAN CBT */}
       {subTab === 'koreksi_soal' && currentRole !== 'siswa' && (
-        <KoreksiSoalCbt
+        <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Memuat koreksi soal...</div>}>
+          <KoreksiSoalCbt
           hasilUjianList={hasilUjianList}
           onUpdateHasilUjian={updated => {
             if (setHasilUjianList) {
@@ -5132,12 +5148,14 @@ export const CbtView: React.FC<CbtViewProps> = ({
               : 'Administrator'
           }
           showToast={showToast}
-        />
+          />
+        </Suspense>
       )}
 
       {/* SUBTAB INPUT NILAI, REKAP NILAI, & ANALISIS NILAI CBT */}
       {(subTab === 'input_nilai' || subTab === 'rekap_nilai' || subTab === 'analisis_nilai') && currentRole !== 'siswa' && (
-        <NilaiCbtSection
+        <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Memuat rekap nilai...</div>}>
+          <NilaiCbtSection
           mode={subTab as NilaiCbtMode}
           onChangeMode={nextMode => setSubTab(nextMode)}
           hasilUjianList={hasilUjianList}
@@ -5173,7 +5191,8 @@ export const CbtView: React.FC<CbtViewProps> = ({
               : 'Administrator'
           }
           showToast={showToast}
-        />
+          />
+        </Suspense>
       )}
 
       {/* SUBTAB 5: HASIL UJIAN FROM FIREBASE */}

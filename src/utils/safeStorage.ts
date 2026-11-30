@@ -29,6 +29,15 @@ function isQuotaError(err: unknown): boolean {
   return msg.includes('QuotaExceededError') || msg.includes('exceeded the quota');
 }
 
+export function safeGetStorageItem(key: string): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function safeSetStorageItem(key: string, value: string): boolean {
   if (typeof window === 'undefined' || !window.localStorage) return false;
 

@@ -58,6 +58,8 @@ import { INITIAL_ROMBEL, INITIAL_MAPEL, INITIAL_EKSKUL } from '../data/mockData'
 import { KartuDigitalModal } from './KartuDigitalModal';
 import { SiswaDuplicateModal } from './SiswaDuplicateModal';
 import { SiswaCredentialsModal } from './SiswaCredentialsModal';
+import { SiswaPhotoDownloadModal } from './SiswaPhotoDownloadModal';
+import { downloadSingleStudentPhoto } from '../utils/photoDownload';
 import { exportAllToGoogleSheets } from '../lib/googleDriveSync';
 import { exportSiswaToExcel, exportSiswaToCsv, exportSiswaToPdf, exportSiswaCredentialsToExcel } from '../lib/exportSiswa';
 import { summarizeSiswaDuplicates } from '../lib/duplicateSiswa';
@@ -466,6 +468,19 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     () => siswaList.filter(s => !s.username?.trim() || !s.password?.trim()).length,
     [siswaList]
   );
+
+  // Unduh Pasfoto Siswa Modal State
+  const [showSiswaPhotoModal, setShowSiswaPhotoModal] = useState(false);
+
+  const handleDownloadSinglePhoto = async (siswa: Siswa) => {
+    showToast(`Mengunduh pasfoto ${siswa.nama}...`, 'warning');
+    const ok = await downloadSingleStudentPhoto(siswa);
+    if (ok) {
+      showToast(`Pasfoto ${siswa.nama} berhasil diunduh.`, 'success');
+    } else {
+      showToast(`Gagal mengunduh pasfoto ${siswa.nama}.`, 'error');
+    }
+  };
 
   useEffect(() => {
     if (!showSiswaExportMenu) return;
@@ -2517,10 +2532,44 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                               </div>
                             </div>
                           </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowSiswaExportMenu(false);
+                              setShowSiswaPhotoModal(true);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-emerald-950/60 border border-transparent hover:border-emerald-700/40 transition-all text-left"
+                          >
+                            <div className="w-8 h-8 rounded-lg bg-emerald-950/90 border border-emerald-700/50 flex items-center justify-center shrink-0">
+                              <Camera className="w-4 h-4 text-emerald-400" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-100">Unduh Pasfoto (.zip)</div>
+                              <div className="text-[10px] text-slate-400 truncate">
+                                Arsip ZIP foto siswa siap cetak
+                              </div>
+                            </div>
+                          </button>
                         </div>
                       </div>
                     )}
                   </div>
+                )}
+
+                {subTab === 'siswa' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSiswaPhotoModal(true)}
+                    className="px-3 py-2 bg-emerald-950/80 hover:bg-emerald-900/90 text-emerald-200 border border-emerald-500/40 font-bold rounded-lg text-xs transition-all flex items-center gap-1.5 shadow-sm whitespace-nowrap cursor-pointer"
+                    title="Unduh foto siswa dalam format file ZIP (Per Siswa / Per Kelas / Seluruh Siswa)"
+                  >
+                    <Camera className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>
+                      Unduh Foto
+                      {selectedSiswaIds.length > 0 ? ` (${selectedSiswaIds.length})` : ''}
+                    </span>
+                  </button>
                 )}
 
                 <button
@@ -3037,6 +3086,17 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                               alt={s.nama} 
                               className="w-10 h-10 rounded-full object-cover border-2 border-slate-700 group-hover:border-blue-500 transition-all shadow-md"
                             />
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDownloadSinglePhoto(s);
+                              }}
+                              className="absolute -top-1 -right-1 p-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity shadow-md z-10 cursor-pointer"
+                              title="Unduh Pasfoto Siswa (JPG)"
+                            >
+                              <Download className="w-2.5 h-2.5" />
+                            </button>
                             <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[#121212] ${
                               s.status === 'Aktif' ? 'bg-emerald-500' : 'bg-slate-500'
                             }`} />
@@ -3122,6 +3182,13 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                             className="p-1.5 text-purple-400 hover:text-purple-300 hover:bg-purple-600/15 border border-purple-500/20 rounded-lg transition-all"
                           >
                             <CreditCard className="w-4 h-4" />
+                          </button>
+                          <button 
+                            onClick={() => handleDownloadSinglePhoto(s)}
+                            title="Unduh Pasfoto Siswa (JPG)"
+                            className="p-1.5 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-600/15 border border-emerald-500/20 rounded-lg transition-all"
+                          >
+                            <Camera className="w-4 h-4" />
                           </button>
                            <>
                               <button 
@@ -6947,17 +7014,26 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             </div>
 
             <div className="pt-3 border-t border-slate-800 flex justify-between items-center text-xs">
-              {quickPhotoData.data.fotoUrl ? (
+              <div className="flex items-center gap-3">
+                {quickPhotoData.data.fotoUrl ? (
+                  <button
+                    onClick={() => applyPhotoToPerson(quickPhotoData.data.id, quickPhotoData.type, '')}
+                    className="text-rose-400 hover:underline text-xs font-semibold cursor-pointer"
+                  >
+                    Hapus Foto
+                  </button>
+                ) : null}
                 <button
-                  onClick={() => applyPhotoToPerson(quickPhotoData.data.id, quickPhotoData.type, '')}
-                  className="text-rose-400 hover:underline text-xs font-semibold"
+                  type="button"
+                  onClick={() => handleDownloadSinglePhoto(quickPhotoData.data as Siswa)}
+                  className="text-emerald-400 hover:text-emerald-300 hover:underline text-xs font-semibold flex items-center gap-1 cursor-pointer"
                 >
-                  Hapus Foto
+                  <Download className="w-3 h-3" /> Unduh Foto
                 </button>
-              ) : <div />}
+              </div>
               <button
                 onClick={() => setQuickPhotoData(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl"
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl cursor-pointer"
               >
                 Batal
               </button>
@@ -7027,15 +7103,25 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               </div>
 
               {/* Quick ID Card Trigger Button */}
-              <button
-                onClick={() => {
-                  setCardModalData({ type: 'siswa', data: selectedSiswaDetail });
-                  setSelectedSiswaDetail(null);
-                }}
-                className="w-full py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-blue-500/10 border border-blue-400/20"
-              >
-                <CreditCard className="w-3.5 h-3.5" /> Cetak Kartu Digital
-              </button>
+              <div className="w-full space-y-2">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadSinglePhoto(selectedSiswaDetail)}
+                  className="w-full py-2 bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 hover:text-emerald-200 font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all border border-emerald-500/35 cursor-pointer shadow-md"
+                  title="Unduh pasfoto siswa ini (JPG)"
+                >
+                  <Download className="w-3.5 h-3.5" /> Unduh Pasfoto Siswa
+                </button>
+                <button
+                  onClick={() => {
+                    setCardModalData({ type: 'siswa', data: selectedSiswaDetail });
+                    setSelectedSiswaDetail(null);
+                  }}
+                  className="w-full py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-blue-500/10 border border-blue-400/20 cursor-pointer"
+                >
+                  <CreditCard className="w-3.5 h-3.5" /> Cetak Kartu Digital
+                </button>
+              </div>
             </div>
 
             {/* Right Side Detail Information Area */}
@@ -7450,6 +7536,19 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
           setSiswaList(updatedList);
           showToast(summaryMsg, 'success');
         }}
+        onNotify={showToast}
+      />
+
+      {/* UNDUH FOTO SISWA MODAL */}
+      <SiswaPhotoDownloadModal
+        isOpen={showSiswaPhotoModal}
+        onClose={() => setShowSiswaPhotoModal(false)}
+        siswaList={siswaList}
+        filteredSiswa={filteredSiswa}
+        selectedSiswaIds={selectedSiswaIds}
+        isFiltered={isSiswaFiltered}
+        currentFilterKelas={filterKelas}
+        rombelList={activeRombelList}
         onNotify={showToast}
       />
 

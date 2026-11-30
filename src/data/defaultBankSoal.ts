@@ -1229,5 +1229,231 @@ export const DEFAULT_SAS_BANK_SOAL: BankSoal[] = [
         bobot: 6
       }
     ]
+  },
+
+  // 7. EXACT FIRESTORE AI BANK SOAL FROM CLOUD FIRESTORE CONSOLE (ruang ujian / sync)
+  {
+    id: 'bs-1795060599871',
+    judul: 'AI Bank Soal: Informatika - Strutur Data',
+    kode: 'INFO-AI-STRUTUR-01',
+    mataPelajaran: 'Informatika',
+    mapel: 'Informatika',
+    kelas: 'Semua Kelas',
+    durasiMenit: 60,
+    jumlahSoal: 4,
+    dibuatOleh: 'AI Generator Bank Soal',
+    tanggalDibuat: '2026-11-29',
+    daftarSoal: [
+      {
+        id: 'soal-ai-1795060633821-0',
+        tipe: 'pg',
+        pertanyaan: 'Struktur data yang menerapkan aturan LIFO (Last In, First Out) adalah...',
+        opsi: [
+          { id: 'A', teks: 'Stack (Tumpukan)' },
+          { id: 'B', teks: 'Queue (Antrean)' },
+          { id: 'C', teks: 'Array (Larik)' },
+          { id: 'D', teks: 'Tree (Pohon)' }
+        ],
+        kunciJawaban: 'A',
+        pembahasan: 'Stack bekerja berdasarkan prinsip Last In, First Out (LIFO), di mana elemen yang terakhir ditambahkan adalah yang pertama dikeluarkan.',
+        bobot: 10
+      },
+      {
+        id: 'soal-ai-1795060633821-1',
+        tipe: 'pg',
+        pertanyaan: 'Operasi penambahan elemen baru pada struktur data Stack dinamakan...',
+        opsi: [
+          { id: 'A', teks: 'Push' },
+          { id: 'B', teks: 'Pop' },
+          { id: 'C', teks: 'Enqueue' },
+          { id: 'D', teks: 'Dequeue' }
+        ],
+        kunciJawaban: 'A',
+        pembahasan: 'Push menyisipkan elemen ke puncak tumpukan stack.',
+        bobot: 10
+      },
+      {
+        id: 'soal-ai-1795060633821-2',
+        tipe: 'pg',
+        pertanyaan: 'Pada struktur data Antrean (Queue), operasi penghapusan atau pengeluaran elemen dari depan antrean disebut...',
+        opsi: [
+          { id: 'A', teks: 'Dequeue' },
+          { id: 'B', teks: 'Enqueue' },
+          { id: 'C', teks: 'Push' },
+          { id: 'D', teks: 'Pop' }
+        ],
+        kunciJawaban: 'A',
+        pembahasan: 'Dequeue mengeluarkan data dari bagian depan (front) antrean.',
+        bobot: 10
+      },
+      {
+        id: 'soal-ai-1795060633821-3',
+        tipe: 'pg',
+        pertanyaan: 'Struktur data hirarkis non-linier yang diawali dari simpul utama (Root) dan bercabang ke anak simpul (Child) disebut...',
+        opsi: [
+          { id: 'A', teks: 'Tree (Pohon)' },
+          { id: 'B', teks: 'Stack' },
+          { id: 'C', teks: 'Queue' },
+          { id: 'D', teks: 'Linked List' }
+        ],
+        kunciJawaban: 'A',
+        pembahasan: 'Tree (Pohon) adalah struktur data hierarki dengan root, parent, child, dan leaf nodes.',
+        bobot: 10
+      }
+    ]
+  },
+  {
+    id: 'bs-1795613726857',
+    judul: 'AI Bank Soal: Informatika - struktur data',
+    kode: 'INFO-AI-STRUKTUR-02',
+    mataPelajaran: 'Informatika',
+    mapel: 'Informatika',
+    kelas: 'Semua Kelas',
+    durasiMenit: 60,
+    jumlahSoal: 4,
+    dibuatOleh: 'AI Generator Bank Soal',
+    tanggalDibuat: '2026-11-29',
+    daftarSoal: [
+      {
+        id: 'soal-ai-1795613726857-0',
+        tipe: 'pg',
+        pertanyaan: 'Prinsip kerja FIFO (First In, First Out) merupakan ciri khas dari struktur data...',
+        opsi: [
+          { id: 'A', teks: 'Queue (Antrean)' },
+          { id: 'B', teks: 'Stack (Tumpukan)' },
+          { id: 'C', teks: 'Binary Search Tree' },
+          { id: 'D', teks: 'Graph Berbobot' }
+        ],
+        kunciJawaban: 'A',
+        pembahasan: 'Queue memproses data pertama yang masuk untuk dilayani terlebih dahulu.',
+        bobot: 10
+      },
+      {
+        id: 'soal-ai-1795613726857-1',
+        tipe: 'pg',
+        pertanyaan: 'Struktur data yang merepresentasikan hubungan banyak ke banyak (many-to-many) antara simpul (node) dengan sisi (edge) adalah...',
+        opsi: [
+          { id: 'A', teks: 'Graph (Graf)' },
+          { id: 'B', teks: 'Array 1 Dimensi' },
+          { id: 'C', teks: 'Stack' },
+          { id: 'D', teks: 'Queue' }
+        ],
+        kunciJawaban: 'A',
+        pembahasan: 'Graf digunakan untuk memodelkan keterhubungan jaringan seperti jaringan internet atau rute jalan.',
+        bobot: 10
+      },
+      {
+        id: 'soal-ai-1795613726857-2',
+        tipe: 'pg',
+        pertanyaan: 'Operasi untuk memeriksa elemen teratas pada stack tanpa menghapusnya dinamakan...',
+        opsi: [
+          { id: 'A', teks: 'Peek (Top)' },
+          { id: 'B', teks: 'Pop' },
+          { id: 'C', teks: 'Push' },
+          { id: 'D', teks: 'Clear' }
+        ],
+        kunciJawaban: 'A',
+        pembahasan: 'Peek atau Top melihat nilai teratas stack tanpa menghilangkannya.',
+        bobot: 10
+      },
+      {
+        id: 'soal-ai-1795613726857-3',
+        tipe: 'pg',
+        pertanyaan: 'Kumpulan elemen data dengan tipe data yang sama yang disimpan dalam lokasi memori berurutan (kontigu) disebut...',
+        opsi: [
+          { id: 'A', teks: 'Array (Larik)' },
+          { id: 'B', teks: 'Tree' },
+          { id: 'C', teks: 'Graph' },
+          { id: 'D', teks: 'Stack' }
+        ],
+        kunciJawaban: 'A',
+        pembahasan: 'Array menyimpan sekumpulan elemen bertipe homogen dengan indeks berurutan.',
+        bobot: 10
+      }
+    ]
+  },
+  {
+    id: 'bs-matematika-tingkat-lanjut-01',
+    judul: 'SAS: Matematika Tingkat Lanjut - Aljabar & Geometri',
+    kode: 'MTK-LANJUT-01',
+    mataPelajaran: 'Matematika Tingkat Lanjut',
+    mapel: 'Matematika Tingkat Lanjut',
+    kelas: 'Semua Kelas',
+    durasiMenit: 60,
+    jumlahSoal: 5,
+    dibuatOleh: 'Tim MGMP Matematika',
+    tanggalDibuat: '2026-11-25',
+    daftarSoal: [
+      {
+        id: 'soal-mtkl-01',
+        tipe: 'pg',
+        pertanyaan: 'Jika sebuah matriks A berordo 2x2 memiliki elemen [[3, 2], [1, 4]], maka nilai determinan matriks A adalah...',
+        opsi: [
+          { id: 'A', teks: '10' },
+          { id: 'B', teks: '14' },
+          { id: 'C', teks: '8' },
+          { id: 'D', teks: '12' }
+        ],
+        kunciJawaban: 'A',
+        pembahasan: 'Det(A) = (3 * 4) - (2 * 1) = 12 - 2 = 10.',
+        bobot: 20
+      },
+      {
+        id: 'soal-mtkl-02',
+        tipe: 'pg',
+        pertanyaan: 'Suku ke-5 dari barisan aritmetika dengan suku pertama a = 4 dan beda b = 3 adalah...',
+        opsi: [
+          { id: 'A', teks: '16' },
+          { id: 'B', teks: '15' },
+          { id: 'C', teks: '19' },
+          { id: 'D', teks: '12' }
+        ],
+        kunciJawaban: 'A',
+        pembahasan: 'U5 = a + (5-1)b = 4 + 4(3) = 4 + 12 = 16.',
+        bobot: 20
+      },
+      {
+        id: 'soal-mtkl-03',
+        tipe: 'pg',
+        pertanyaan: 'Nilai dari sin(30°) + cos(60°) adalah...',
+        opsi: [
+          { id: 'A', teks: '1' },
+          { id: 'B', teks: '0.5' },
+          { id: 'C', teks: '1.5' },
+          { id: 'D', teks: '0' }
+        ],
+        kunciJawaban: 'A',
+        pembahasan: 'sin(30°) = 0.5 dan cos(60°) = 0.5, sehingga 0.5 + 0.5 = 1.',
+        bobot: 20
+      },
+      {
+        id: 'soal-mtkl-04',
+        tipe: 'pg',
+        pertanyaan: 'Turunan pertama dari f(x) = 3x^2 + 5x - 7 adalah...',
+        opsi: [
+          { id: 'A', teks: '6x + 5' },
+          { id: 'B', teks: '3x + 5' },
+          { id: 'C', teks: '6x - 7' },
+          { id: 'D', teks: '5x + 6' }
+        ],
+        kunciJawaban: 'A',
+        pembahasan: 'f\'(x) = d/dx(3x^2) + d/dx(5x) = 6x + 5.',
+        bobot: 20
+      },
+      {
+        id: 'soal-mtkl-05',
+        tipe: 'pg',
+        pertanyaan: 'Hasil dari integral tentu ∫[0 sampai 2] (2x) dx adalah...',
+        opsi: [
+          { id: 'A', teks: '4' },
+          { id: 'B', teks: '2' },
+          { id: 'C', teks: '8' },
+          { id: 'D', teks: '1' }
+        ],
+        kunciJawaban: 'A',
+        pembahasan: '∫ 2x dx = x^2 |[0 ke 2] = 2^2 - 0 = 4.',
+        bobot: 20
+      }
+    ]
   }
 ];

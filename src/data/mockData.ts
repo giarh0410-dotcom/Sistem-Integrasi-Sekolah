@@ -721,6 +721,45 @@ export const INITIAL_UJIAN: UjianCBT[] = [
     acakSoal: true,
     modeAntiCheat: true,
     status: 'Aktif'
+  },
+  {
+    id: 'uj-ai-info-01',
+    bankSoalId: 'bs-1795060599871',
+    judulUjian: 'AI Bank Soal: Informatika - Strutur Data',
+    mataPelajaran: 'Informatika',
+    kelasTarget: 'Semua Kelas',
+    waktuMulai: '2026-11-29T07:30:00',
+    waktuSelesai: '2026-11-30T16:00:00',
+    durasiMenit: 60,
+    acakSoal: true,
+    modeAntiCheat: true,
+    status: 'Aktif'
+  },
+  {
+    id: 'uj-ai-info-02',
+    bankSoalId: 'bs-1795613726857',
+    judulUjian: 'AI Bank Soal: Informatika - struktur data',
+    mataPelajaran: 'Informatika',
+    kelasTarget: 'Semua Kelas',
+    waktuMulai: '2026-11-29T07:30:00',
+    waktuSelesai: '2026-11-30T16:00:00',
+    durasiMenit: 60,
+    acakSoal: true,
+    modeAntiCheat: true,
+    status: 'Aktif'
+  },
+  {
+    id: 'uj-mat-lanjut-01',
+    bankSoalId: 'bs-matematika-tingkat-lanjut-01',
+    judulUjian: 'SAS: Matematika Tingkat Lanjut - Aljabar & Geometri',
+    mataPelajaran: 'Matematika Tingkat Lanjut',
+    kelasTarget: 'Semua Kelas',
+    waktuMulai: '2026-12-01T07:30:00',
+    waktuSelesai: '2026-12-01T14:00:00',
+    durasiMenit: 60,
+    acakSoal: true,
+    modeAntiCheat: true,
+    status: 'Aktif'
   }
 ];
 

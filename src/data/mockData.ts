@@ -23,6 +23,7 @@ import {
   RaporSiswa,
   RaporTahfidzSiswa
 } from '../types/school';
+import { DEFAULT_SAS_BANK_SOAL } from './defaultBankSoal';
 
 export const INITIAL_ROMBEL: RombelKelas[] = [
   { id: 'rom-7is', namaRombel: 'VII - Ibnu Sina', tingkatKelas: 'Kelas 7', jurusanPeminatan: 'Umum', waliKelasNama: 'Siti Aminah, S.Pd', ruangan: 'R. 101', kurikulum: 'Kurikulum Merdeka', tahunAjaran: '2026/2027', semester: 'Ganjil', kapasitas: 32 },
@@ -679,9 +680,49 @@ export const INITIAL_ABSENSI_SISWA_HARIAN: AbsensiSiswaHarian[] = [
 
 export const INITIAL_ABSENSI_SISWA_KELAS: AbsensiSiswaKelas[] = [];
 
-export const INITIAL_BANK_SOAL: BankSoal[] = [];
+export const INITIAL_BANK_SOAL: BankSoal[] = [...DEFAULT_SAS_BANK_SOAL];
 
-export const INITIAL_UJIAN: UjianCBT[] = [];
+export const INITIAL_UJIAN: UjianCBT[] = [
+  {
+    id: 'uj-sas-info-01',
+    bankSoalId: 'bs-sas-informatika-01',
+    judulUjian: 'Sumatif Akhir Semester (SAS) Ganjil Informatika — Semua Kelas',
+    mataPelajaran: 'Informatika',
+    kelasTarget: 'Semua Kelas',
+    waktuMulai: '2026-11-30T07:30:00',
+    waktuSelesai: '2026-11-30T14:00:00',
+    durasiMenit: 90,
+    acakSoal: true,
+    modeAntiCheat: true,
+    status: 'Aktif'
+  },
+  {
+    id: 'uj-sas-pabp-01',
+    bankSoalId: 'bs-sas-pabp-01',
+    judulUjian: 'Sumatif Akhir Semester (SAS) Ganjil PABP — Semua Kelas',
+    mataPelajaran: 'Pendidikan Agama Islam & Budi Pekerti',
+    kelasTarget: 'Semua Kelas',
+    waktuMulai: '2026-11-30T07:30:00',
+    waktuSelesai: '2026-11-30T14:00:00',
+    durasiMenit: 90,
+    acakSoal: true,
+    modeAntiCheat: true,
+    status: 'Aktif'
+  },
+  {
+    id: 'uj-sas-mat-01',
+    bankSoalId: 'bs-sas-matematika-01',
+    judulUjian: 'Sumatif Akhir Semester (SAS) Ganjil Matematika — Semua Kelas',
+    mataPelajaran: 'Matematika',
+    kelasTarget: 'Semua Kelas',
+    waktuMulai: '2026-12-01T07:30:00',
+    waktuSelesai: '2026-12-01T14:00:00',
+    durasiMenit: 90,
+    acakSoal: true,
+    modeAntiCheat: true,
+    status: 'Aktif'
+  }
+];
 
 export const INITIAL_JADWAL_UJIAN: JadwalUjianItem[] = [
   // Hari 1: Senin, 30 November 2026

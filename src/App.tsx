@@ -291,8 +291,25 @@ export default function App() {
   const [absensiGuruList, setAbsensiGuruList] = useState<AbsensiGuru[]>(() => getSavedData('edu_absensiGuruList', INITIAL_ABSENSI_GURU));
 
   // CBT State
-  const [bankSoalList, setBankSoalList] = useState<BankSoal[]>(() => getSavedData('edu_bankSoalList', INITIAL_BANK_SOAL));
-  const [ujianList, setUjianList] = useState<UjianCBT[]>(() => getSavedData('edu_ujianList', INITIAL_UJIAN));
+  const [bankSoalList, setBankSoalList] = useState<BankSoal[]>(() => {
+    const saved = getSavedData<BankSoal[]>('edu_bankSoalList', INITIAL_BANK_SOAL);
+    if (!saved || saved.length === 0) return INITIAL_BANK_SOAL;
+    const hasPabp = saved.some(b => b.mataPelajaran.toLowerCase().includes('agama') || b.mataPelajaran.toLowerCase().includes('pabp'));
+    const hasFullInfo = saved.some(b => b.mataPelajaran.toLowerCase().includes('informatika') && (b.daftarSoal?.length || 0) >= 15);
+    if (!hasPabp || !hasFullInfo) {
+      const existingIds = new Set(saved.map(b => b.id));
+      const missing = INITIAL_BANK_SOAL.filter(d => !existingIds.has(d.id));
+      return [...missing, ...saved];
+    }
+    return saved;
+  });
+  const [ujianList, setUjianList] = useState<UjianCBT[]>(() => {
+    const saved = getSavedData<UjianCBT[]>('edu_ujianList', INITIAL_UJIAN);
+    if (!saved || saved.length === 0) return INITIAL_UJIAN;
+    const existingIds = new Set(saved.map(u => u.id));
+    const missing = INITIAL_UJIAN.filter(d => !existingIds.has(d.id));
+    return missing.length > 0 ? [...missing, ...saved] : saved;
+  });
   const [hasilUjianList, setHasilUjianList] = useState<HasilUjian[]>(() => getSavedData('edu_hasilUjianList', []));
 
   // Curriculum & Administration State
@@ -484,11 +501,21 @@ export default function App() {
             }
             if (bankSoalRes.data.length > 0) {
               remoteCollectionHashRef.current.set('edu_bankSoalList', computeCollectionHash(bankSoalRes.data));
-              setBankSoalList(bankSoalRes.data);
+              setBankSoalList(() => {
+                const remote = bankSoalRes.data;
+                const existingIds = new Set(remote.map(b => b.id));
+                const missingDefaults = INITIAL_BANK_SOAL.filter(d => !existingIds.has(d.id));
+                return [...missingDefaults, ...remote];
+              });
             }
             if (ujianRes.data.length > 0) {
               remoteCollectionHashRef.current.set('edu_ujianList', computeCollectionHash(ujianRes.data));
-              setUjianList(ujianRes.data);
+              setUjianList(() => {
+                const remote = ujianRes.data;
+                const existingIds = new Set(remote.map(u => u.id));
+                const missingDefaults = INITIAL_UJIAN.filter(d => !existingIds.has(d.id));
+                return [...missingDefaults, ...remote];
+              });
             }
             if (hasilUjianRes.ok && hasilUjianRes.data.length > 0) {
               remoteCollectionHashRef.current.set('edu_hasilUjianList', computeCollectionHash(hasilUjianRes.data));

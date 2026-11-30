@@ -46,7 +46,8 @@ import {
   ClipboardCheck,
   Activity,
   Lock,
-  MessageSquare
+  MessageSquare,
+  RefreshCw
 } from 'lucide-react';
 import { 
   BankSoal, 
@@ -113,6 +114,7 @@ import {
   parseSoalImportFile,
   sortSoalByTipeOrder
 } from './cbt/bankSoalWord';
+import { DEFAULT_SAS_BANK_SOAL } from '../data/defaultBankSoal';
 
 interface CbtViewProps {
   bankSoalList: BankSoal[];
@@ -191,6 +193,33 @@ async function compressImageToDataUrl(
     img.src = rawDataUrl;
   });
 }
+
+export const isSameMapel = (mapelA?: string, mapelB?: string): boolean => {
+  if (!mapelA || !mapelB) return false;
+  const a = mapelA.trim().toLowerCase();
+  const b = mapelB.trim().toLowerCase();
+  if (a === b) return true;
+
+  const getNormGroup = (val: string) => {
+    if (val.includes('informatika') || val.includes('tik') || val.includes('komputer')) return 'informatika';
+    if (val.includes('agama') || val.includes('pabp') || val.includes('pai')) return 'pabp';
+    if (val.includes('matematika tingkat lanjut')) return 'matematika_lanjut';
+    if (val.includes('matematika')) return 'matematika';
+    if (val.includes('indonesia')) return 'bahasa_indonesia';
+    if (val.includes('inggris')) return 'bahasa_inggris';
+    if (val.includes('jepang')) return 'bahasa_jepang';
+    if (val.includes('korea')) return 'bahasa_korea';
+    if (val.includes('seni') || val.includes('budaya')) return 'seni_budaya';
+    if (val.includes('ipa') || val.includes('alam')) return 'ipa';
+    if (val.includes('ips') || val.includes('sosial')) return 'ips';
+    if (val.includes('pjok') || val.includes('jasmani') || val.includes('olahraga')) return 'pjok';
+    if (val.includes('pancasila') || val.includes('pkn')) return 'pkn';
+    if (val.includes('prakarya')) return 'prakarya';
+    return val;
+  };
+
+  return getNormGroup(a) === getNormGroup(b) || a.includes(b) || b.includes(a);
+};
 
 type AiReviewSoal = SoalCBT & { deskripsiGambar?: string };
 
@@ -4600,6 +4629,29 @@ export const CbtView: React.FC<CbtViewProps> = ({
                     </div>
                     <h3 className="text-2xl font-black text-white tracking-tight">Persiapan Ujian CBT</h3>
                     <p className="text-sm text-slate-400 font-medium">Silakan pilih mata pelajaran dan paket soal untuk memulai simulasi ujian.</p>
+                    <div className="pt-2 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBankSoalList(prev => {
+                            const existingIds = new Set(prev.map(p => p.id));
+                            const missing = DEFAULT_SAS_BANK_SOAL.filter(d => !existingIds.has(d.id));
+                            const updated = [...prev, ...missing];
+                            try {
+                              localStorage.setItem('edu_bankSoalList', JSON.stringify(updated));
+                            } catch {
+                              // ignore
+                            }
+                            return updated;
+                          });
+                          showToast('Daftar Bank Soal & Soal Ujian CBT berhasil diperbarui ke kurikulum terbaru!', 'success');
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl bg-blue-600/25 hover:bg-blue-600/40 border border-blue-400/40 text-blue-200 text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
+                        title="Klik untuk memuat ulang dan memperbarui paket soal ujian CBT terbaru"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 text-blue-400" /> Perbarui / Sinkronkan Soal Ujian
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -4610,25 +4662,27 @@ export const CbtView: React.FC<CbtViewProps> = ({
                       </label>
                       <div className="grid grid-cols-1 gap-2 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
                         {availableMapelList.map(m => {
-                          const count = bankSoalList.filter(b => b.mataPelajaran === m).length;
+                          const matching = bankSoalList.filter(b => isSameMapel(b.mataPelajaran, m));
+                          const totalSoal = matching.reduce((sum, b) => sum + (b.daftarSoal?.length || b.jumlahSoal || 0), 0);
+                          const isSelected = isSameMapel(examMapelFilter, m);
                           return (
                             <button
                               key={m}
                               onClick={() => {
                                 setExamMapelFilter(m);
-                                setSelectedExamBank(null);
+                                setSelectedExamBank(matching[0] || null);
                               }}
                               className={`flex items-center justify-between p-4 rounded-2xl border-2 transition-all text-left cursor-pointer ${
-                                examMapelFilter === m
+                                isSelected
                                   ? 'bg-blue-500/15 border-blue-500 text-blue-300 shadow-md'
                                   : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-700 hover:bg-slate-800/80'
                               }`}
                             >
                               <span className="text-xs font-bold">{m}</span>
                               <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                                examMapelFilter === m ? 'bg-blue-500/30 text-blue-200' : 'bg-slate-800 text-slate-400'
+                                isSelected ? 'bg-blue-500/30 text-blue-200' : 'bg-slate-800 text-slate-400'
                               }`}>
-                                {count} Soal
+                                {matching.length > 0 ? `${matching.length} Paket (${totalSoal} Soal)` : '0 Paket'}
                               </span>
                             </button>
                           );
@@ -4648,30 +4702,58 @@ export const CbtView: React.FC<CbtViewProps> = ({
                             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pilih Mata Pelajaran Terlebih Dahulu</p>
                           </div>
                         ) : (
-                          bankSoalList.filter(b => b.mataPelajaran === examMapelFilter).length === 0 ? (
-                            <div className="h-[200px] flex flex-col items-center justify-center text-center p-6 border-2 border-dashed border-slate-800 rounded-2xl bg-slate-900/60">
-                              <X className="w-8 h-8 text-rose-400 mb-2" />
-                              <p className="text-[10px] font-bold text-rose-400 uppercase tracking-wider">Belum Ada Paket Soal Tersedia</p>
-                            </div>
-                          ) : (
-                            bankSoalList.filter(b => b.mataPelajaran === examMapelFilter).map(b => (
-                              <button
-                                key={b.id}
-                                onClick={() => setSelectedExamBank(b)}
-                                className={`flex flex-col p-4 rounded-2xl border-2 transition-all text-left cursor-pointer ${
-                                  selectedExamBank?.id === b.id
-                                    ? 'bg-emerald-500/15 border-emerald-500 text-emerald-300 shadow-md'
-                                    : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-700 hover:bg-slate-800/80'
-                                }`}
-                              >
-                                <span className="text-xs font-black">{b.judul}</span>
-                                <div className="flex items-center gap-3 mt-2 text-[10px] font-bold opacity-80">
-                                  <span className="flex items-center gap-1"><FileText className="w-3 h-3" /> {b.jumlahSoal} Soal</span>
-                                  <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {b.durasiMenit} Menit</span>
+                          (() => {
+                            const matchingPackages = bankSoalList.filter(b => isSameMapel(b.mataPelajaran, examMapelFilter));
+                            if (matchingPackages.length === 0) {
+                              return (
+                                <div className="h-[200px] flex flex-col items-center justify-center text-center p-6 border-2 border-dashed border-slate-800 rounded-2xl bg-slate-900/60">
+                                  <X className="w-8 h-8 text-rose-400 mb-2" />
+                                  <p className="text-[10px] font-bold text-rose-400 uppercase tracking-wider">Belum Ada Paket Soal Tersedia</p>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setBankSoalList(prev => {
+                                        const existingIds = new Set(prev.map(p => p.id));
+                                        const missing = DEFAULT_SAS_BANK_SOAL.filter(d => !existingIds.has(d.id));
+                                        return [...prev, ...missing];
+                                      });
+                                    }}
+                                    className="mt-3 px-3 py-1 bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 rounded-lg text-[10px] font-bold"
+                                  >
+                                    Muat Paket Soal Standar
+                                  </button>
                                 </div>
-                              </button>
-                            ))
-                          )
+                              );
+                            }
+                            return matchingPackages.map(b => {
+                              const isPkgSelected = selectedExamBank?.id === b.id;
+                              return (
+                                <button
+                                  key={b.id}
+                                  onClick={() => setSelectedExamBank(b)}
+                                  className={`relative flex flex-col p-4 rounded-2xl border-2 transition-all text-left cursor-pointer ${
+                                    isPkgSelected
+                                      ? 'bg-emerald-500/15 border-emerald-500 text-emerald-300 shadow-md shadow-emerald-500/10'
+                                      : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-700 hover:bg-slate-800/80'
+                                  }`}
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <span className="text-xs font-black">{b.judul}</span>
+                                    {isPkgSelected && (
+                                      <span className="shrink-0 px-2 py-0.5 rounded-full bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-[9px] font-black flex items-center gap-1">
+                                        <CheckCircle2 className="w-3 h-3" /> Terpilih
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-3 mt-2 text-[10px] font-bold opacity-80">
+                                    <span className="flex items-center gap-1 text-emerald-300"><FileText className="w-3 h-3" /> {b.daftarSoal?.length || b.jumlahSoal} Soal</span>
+                                    <span className="flex items-center gap-1 text-sky-300"><Clock className="w-3 h-3" /> {b.durasiMenit} Menit</span>
+                                    <span className="text-slate-400">Kelas: {b.kelas || 'Semua'}</span>
+                                  </div>
+                                </button>
+                              );
+                            });
+                          })()
                         )}
                       </div>
                     </div>
@@ -4679,7 +4761,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
 
                   <div className="pt-6 border-t border-slate-800">
                     <button
-                      disabled={!selectedExamBank}
+                      disabled={!selectedExamBank && !bankSoalList.some(b => isSameMapel(b.mataPelajaran, examMapelFilter))}
                       onClick={() => {
                         const initialSeconds = (selectedExamBank?.durasiMenit || 60) * 60;
                         const nowIso = new Date().toISOString();

@@ -46,12 +46,13 @@ import {
   RaporSiswa, 
   RaporTahfidzSiswa,
   TujuanPembelajaranRapor,
+  KokurikulerItem,
   NilaiMapelRapor, 
   NilaiEkskulRapor, 
   PresensiRapor 
 } from '../types/school';
 import { RaporTahfidzView } from './RaporTahfidzView';
-import { INITIAL_RAPOR_TAHFIDZ, INITIAL_TUJUAN_PEMBELAJARAN } from '../data/mockData';
+import { INITIAL_RAPOR_TAHFIDZ, INITIAL_TUJUAN_PEMBELAJARAN, INITIAL_KOKURIKULER } from '../data/mockData';
 import {
   RaporLanguageMode,
   translateSubjectName,
@@ -147,6 +148,8 @@ interface RaporViewProps {
   setRaporTahfidzList?: React.Dispatch<React.SetStateAction<RaporTahfidzSiswa[]>>;
   tujuanPembelajaranList?: TujuanPembelajaranRapor[];
   setTujuanPembelajaranList?: React.Dispatch<React.SetStateAction<TujuanPembelajaranRapor[]>>;
+  kokurikulerList?: KokurikulerItem[];
+  setKokurikulerList?: React.Dispatch<React.SetStateAction<KokurikulerItem[]>>;
   theme?: 'dark' | 'light';
 }
 
@@ -169,6 +172,8 @@ export const RaporView: React.FC<RaporViewProps> = ({
   setRaporTahfidzList: externalSetTahfidzList,
   tujuanPembelajaranList: externalTpList,
   setTujuanPembelajaranList: externalSetTpList,
+  kokurikulerList: externalKokurList,
+  setKokurikulerList: externalSetKokurList,
   theme = 'light'
 }) => {
   const [internalTahfidzList, setInternalTahfidzList] = useState<RaporTahfidzSiswa[]>(() => {
@@ -192,6 +197,17 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
   const tpList = externalTpList || internalTpList;
   const setTpList = externalSetTpList || setInternalTpList;
+
+  const [internalKokurList, setInternalKokurList] = useState<KokurikulerItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('edu_kokurikulerList');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return INITIAL_KOKURIKULER;
+  });
+
+  const kokurList = externalKokurList || internalKokurList;
+  const setKokurList = externalSetKokurList || setInternalKokurList;
 
   const [internalSubTab, setInternalSubTab] = useState<RaporSubTab>('cetak_rapor');
   const subTab = externalSubTab || internalSubTab;
@@ -239,6 +255,33 @@ export const RaporView: React.FC<RaporViewProps> = ({
   const [manualRaporDraft, setManualRaporDraft] = useState<RaporSiswa | null>(null);
   const [newManualMapelName, setNewManualMapelName] = useState<string>('');
 
+  // Input Nilai Ekstrakurikuler State
+  const PREDIKAT_EKSKUL_LIST: Array<'Sangat Baik' | 'Baik' | 'Cukup' | 'Kurang'> = [
+    'Sangat Baik',
+    'Baik',
+    'Cukup',
+    'Kurang',
+  ];
+  const [ekskulInputMode, setEkskulInputMode] = useState<'per_ekskul' | 'per_siswa'>('per_ekskul');
+  const [selectedEkskulId, setSelectedEkskulId] = useState<string>('');
+  const [customEkskulName, setCustomEkskulName] = useState<string>('');
+  const [ekskulFilterKelas, setEkskulFilterKelas] = useState<string>('Anggota');
+  const [ekskulSearchQuery, setEkskulSearchQuery] = useState<string>('');
+  const [bulkEkskulPredikat, setBulkEkskulPredikat] = useState<'Sangat Baik' | 'Baik' | 'Cukup' | 'Kurang'>('Sangat Baik');
+  const [ekskulDraftMap, setEkskulDraftMap] = useState<
+    Record<
+      string,
+      {
+        included: boolean;
+        predikat: 'Sangat Baik' | 'Baik' | 'Cukup' | 'Kurang';
+        keterangan: string;
+        keteranganEn: string;
+      }
+    >
+  >({});
+  const [newManualEkskulId, setNewManualEkskulId] = useState<string>('');
+  const [newManualEkskulCustom, setNewManualEkskulCustom] = useState<string>('');
+
   // Tujuan Pembelajaran (TP) State
   const [tpSearchQuery, setTpSearchQuery] = useState<string>('');
   const [tpFilterMapel, setTpFilterMapel] = useState<string>('Semua');
@@ -265,6 +308,53 @@ export const RaporView: React.FC<RaporViewProps> = ({
     tujuanPembelajaranEn: '',
   });
   const [selectedMassalTpId, setSelectedMassalTpId] = useState<string>('');
+
+  // Data Kokurikuler (P5) State
+  const DIMENSI_P5_LIST = [
+    'Beriman & Bertakwa kepada Tuhan YME',
+    'Berkebhinekaan Global',
+    'Gotong Royong',
+    'Mandiri',
+    'Bernalar Kritis',
+    'Kreatif',
+  ];
+  const PREDIKAT_P5_LIST: Array<'Sangat Berkembang' | 'Berkembang Sesuai Harapan' | 'Mulai Berkembang' | 'Belum Berkembang'> = [
+    'Sangat Berkembang',
+    'Berkembang Sesuai Harapan',
+    'Mulai Berkembang',
+    'Belum Berkembang',
+  ];
+  const [kokurSearchQuery, setKokurSearchQuery] = useState<string>('');
+  const [kokurFilterTingkat, setKokurFilterTingkat] = useState<string>('Semua');
+  const [kokurFilterSemester, setKokurFilterSemester] = useState<string>('Semua');
+  const [isKokurFormOpen, setIsKokurFormOpen] = useState<boolean>(false);
+  const [editingKokurId, setEditingKokurId] = useState<string | null>(null);
+  const [kokurFormDraft, setKokurFormDraft] = useState<{
+    namaProjek: string;
+    namaProjekEn: string;
+    fase: string;
+    tingkatKelas: string;
+    semester: 'Ganjil' | 'Genap';
+    tahunAjaran: string;
+    deskripsi: string;
+    deskripsiEn: string;
+    dimensi: string[];
+  }>({
+    namaProjek: '',
+    namaProjekEn: '',
+    fase: 'Fase D',
+    tingkatKelas: 'Semua Kelas',
+    semester: 'Genap',
+    tahunAjaran: '2026/2027',
+    deskripsi: '',
+    deskripsiEn: '',
+    dimensi: ['Beriman & Bertakwa kepada Tuhan YME', 'Gotong Royong', 'Kreatif'],
+  });
+  const [gradingKokurId, setGradingKokurId] = useState<string | null>(null);
+  const [gradingFilterKelas, setGradingFilterKelas] = useState<string>('Semua');
+  const [gradingDraftMap, setGradingDraftMap] = useState<
+    Record<string, { predikat: 'Sangat Berkembang' | 'Berkembang Sesuai Harapan' | 'Mulai Berkembang' | 'Belum Berkembang'; catatan: string }>
+  >({});
 
   // Leger Print Modal
   const [showLegerPrintModal, setShowLegerPrintModal] = useState<boolean>(false);
@@ -410,18 +500,33 @@ export const RaporView: React.FC<RaporViewProps> = ({
       };
     });
 
-    const defaultEkskul: NilaiEkskulRapor[] = [
-      {
-        namaEkskul: 'Praja Muda Karana (Pramuka)',
-        predikat: 'Sangat Baik',
-        keterangan: 'Aktif, disiplin, dan patuh terhadap kode kehormatan Dasa Darma Pramuka.'
-      },
-      {
-        namaEkskul: 'Robotik & Literasi Digital',
-        predikat: 'Baik',
-        keterangan: 'Menunjukkan kreativitas dan kerja sama kelompok yang baik dalam eksperimen teknologi.'
-      }
-    ];
+    const matchedMemberEkskul = ekskulList.filter(e =>
+      Array.isArray(e.anggotaSiswaIds) && e.anggotaSiswaIds.includes(siswa.id)
+    );
+    const defaultEkskul: NilaiEkskulRapor[] =
+      matchedMemberEkskul.length > 0
+        ? matchedMemberEkskul.map(e => ({
+            ekskulId: e.id,
+            namaEkskul: e.namaEkskul,
+            namaEkskulEn: translateEkskulName(e.namaEkskul),
+            predikat: 'Baik',
+            keterangan: `Aktif berpartisipasi, kooperatif, dan menunjukkan perkembangan yang baik dalam kegiatan ${e.namaEkskul}.`,
+            keteranganEn: generateEnglishEkskulDesc(e.namaEkskul, 'Baik')
+          }))
+        : [
+            {
+              namaEkskul: 'Praja Muda Karana (Pramuka)',
+              namaEkskulEn: 'Scouting (Pramuka)',
+              predikat: 'Sangat Baik',
+              keterangan: 'Aktif, disiplin, dan patuh terhadap kode kehormatan Dasa Darma Pramuka.'
+            },
+            {
+              namaEkskul: 'Robotik & Literasi Digital',
+              namaEkskulEn: 'Robotics & Digital Literacy',
+              predikat: 'Baik',
+              keterangan: 'Menunjukkan kreativitas dan kerja sama kelompok yang baik dalam eksperimen teknologi.'
+            }
+          ];
 
     return {
       id: `rap-${siswa.id}-${Date.now().toString().slice(-4)}`,
@@ -671,6 +776,170 @@ export const RaporView: React.FC<RaporViewProps> = ({
     setRaporList(updated);
     const kelasLabel = inputMassalKelas === 'Semua' ? 'semua kelas' : `kelas ${inputMassalKelas}`;
     showToast(`Nilai mata pelajaran ${inputMassalMapel} untuk ${kelasLabel} (${siswaInMassalKelas.length} siswa) berhasil disimpan!`);
+  };
+
+  // ==========================================
+  // INPUT NILAI EKSTRAKURIKULER HANDLERS
+  // ==========================================
+  const buildDefaultEkskulKeterangan = (
+    namaEkskul: string,
+    predikat: 'Sangat Baik' | 'Baik' | 'Cukup' | 'Kurang'
+  ): string => {
+    const nama = namaEkskul.trim() || 'Ekstrakurikuler';
+    if (predikat === 'Sangat Baik') {
+      return `Sangat aktif, disiplin, dan menunjukkan capaian prestasi yang membanggakan dalam kegiatan ${nama}.`;
+    }
+    if (predikat === 'Baik') {
+      return `Aktif berpartisipasi, kooperatif, dan menunjukkan perkembangan yang baik dalam kegiatan ${nama}.`;
+    }
+    if (predikat === 'Cukup') {
+      return `Cukup aktif mengikuti latihan dan kegiatan ${nama}, terus tingkatkan konsistensi dan keterlibatan.`;
+    }
+    return `Perlu bimbingan untuk meningkatkan kehadiran dan keaktifan dalam mengikuti kegiatan ${nama}.`;
+  };
+
+  useEffect(() => {
+    if (ekskulList.length > 0) {
+      if (!selectedEkskulId || (selectedEkskulId !== '__custom__' && !ekskulList.some(e => e.id === selectedEkskulId))) {
+        setSelectedEkskulId(ekskulList[0].id);
+      }
+      if (!newManualEkskulId || (newManualEkskulId !== '__custom__' && !ekskulList.some(e => e.id === newManualEkskulId))) {
+        setNewManualEkskulId(ekskulList[0].id);
+      }
+    } else {
+      if (!selectedEkskulId) setSelectedEkskulId('__custom__');
+      if (!newManualEkskulId) setNewManualEkskulId('__custom__');
+    }
+  }, [ekskulList, selectedEkskulId, newManualEkskulId]);
+
+  const activeMasterEkskul = useMemo(
+    () => ekskulList.find(e => e.id === selectedEkskulId) || null,
+    [ekskulList, selectedEkskulId]
+  );
+
+  const activeTargetEkskulName = useMemo(() => {
+    if (selectedEkskulId === '__custom__') return customEkskulName.trim();
+    return activeMasterEkskul?.namaEkskul || '';
+  }, [selectedEkskulId, customEkskulName, activeMasterEkskul]);
+
+  useEffect(() => {
+    if (subTab !== 'nilai_ekskul') return;
+    const targetNameLower = activeTargetEkskulName.trim().toLowerCase();
+    const nextDraft: Record<
+      string,
+      {
+        included: boolean;
+        predikat: 'Sangat Baik' | 'Baik' | 'Cukup' | 'Kurang';
+        keterangan: string;
+        keteranganEn: string;
+      }
+    > = {};
+
+    siswaList.forEach(s => {
+      const existingRapor =
+        raporList.find(r => r.siswaId === s.id || r.siswaNama.trim().toLowerCase() === s.nama.trim().toLowerCase()) ||
+        generateDefaultRaporForSiswa(s);
+
+      const matchedEntry = existingRapor.nilaiEkskul.find(
+        e =>
+          (activeMasterEkskul && e.ekskulId === activeMasterEkskul.id) ||
+          (targetNameLower !== '' && e.namaEkskul.trim().toLowerCase() === targetNameLower)
+      );
+      const isRegisteredMember = Boolean(activeMasterEkskul?.anggotaSiswaIds?.includes(s.id));
+      const predikat: 'Sangat Baik' | 'Baik' | 'Cukup' | 'Kurang' = matchedEntry?.predikat || 'Baik';
+      const labelName = activeTargetEkskulName || 'Ekstrakurikuler';
+
+      nextDraft[s.id] = {
+        included: Boolean(matchedEntry) || isRegisteredMember,
+        predikat,
+        keterangan: matchedEntry?.keterangan || buildDefaultEkskulKeterangan(labelName, predikat),
+        keteranganEn: matchedEntry?.keteranganEn || generateEnglishEkskulDesc(labelName, predikat),
+      };
+    });
+
+    setEkskulDraftMap(nextDraft);
+  }, [subTab, selectedEkskulId, activeMasterEkskul, activeTargetEkskulName, siswaList, raporList]);
+
+  const visibleEkskulSiswa = useMemo(() => {
+    const q = ekskulSearchQuery.trim().toLowerCase();
+    return siswaList.filter(s => {
+      const matchQuery =
+        !q ||
+        s.nama.toLowerCase().includes(q) ||
+        (s.nisn || '').toLowerCase().includes(q) ||
+        (s.kelas || '').toLowerCase().includes(q);
+      if (!matchQuery) return false;
+
+      if (ekskulFilterKelas === 'Anggota') {
+        const isMember = Boolean(activeMasterEkskul?.anggotaSiswaIds?.includes(s.id));
+        const isIncluded = Boolean(ekskulDraftMap[s.id]?.included);
+        return isMember || isIncluded;
+      }
+      if (ekskulFilterKelas === 'Semua') return true;
+      return isSiswaInKelas(s, ekskulFilterKelas);
+    });
+  }, [siswaList, ekskulSearchQuery, ekskulFilterKelas, activeMasterEkskul, ekskulDraftMap]);
+
+  const handleSaveMassalEkskul = () => {
+    if (!activeTargetEkskulName.trim()) {
+      showToast('Pilih atau tuliskan nama kegiatan ekstrakurikuler terlebih dahulu.');
+      return;
+    }
+    const targetName = activeTargetEkskulName.trim();
+    const targetNameLower = targetName.toLowerCase();
+    const targetEnName = translateEkskulName(targetName);
+    const studentsToProcess = visibleEkskulSiswa.length > 0 ? visibleEkskulSiswa : siswaList;
+
+    if (studentsToProcess.length === 0) {
+      showToast('Tidak ada data siswa untuk disimpan.');
+      return;
+    }
+
+    const updated = [...raporList];
+    let includedCount = 0;
+
+    studentsToProcess.forEach(s => {
+      const draft = ekskulDraftMap[s.id];
+      if (!draft) return;
+
+      const idx = updated.findIndex(
+        r => r.siswaId === s.id || r.siswaNama.trim().toLowerCase() === s.nama.trim().toLowerCase()
+      );
+      const baseRapor = idx >= 0 ? updated[idx] : generateDefaultRaporForSiswa(s);
+
+      const filteredEkskul = (baseRapor.nilaiEkskul || []).filter(
+        e =>
+          !(activeMasterEkskul && e.ekskulId === activeMasterEkskul.id) &&
+          e.namaEkskul.trim().toLowerCase() !== targetNameLower
+      );
+
+      if (draft.included) {
+        filteredEkskul.push({
+          ekskulId: activeMasterEkskul?.id,
+          namaEkskul: targetName,
+          namaEkskulEn: targetEnName,
+          predikat: draft.predikat,
+          keterangan: draft.keterangan.trim() || buildDefaultEkskulKeterangan(targetName, draft.predikat),
+          keteranganEn: draft.keteranganEn.trim() || generateEnglishEkskulDesc(targetName, draft.predikat),
+        });
+        includedCount++;
+      }
+
+      const nextRapor: RaporSiswa = {
+        ...baseRapor,
+        nilaiEkskul: filteredEkskul,
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (idx >= 0) {
+        updated[idx] = nextRapor;
+      } else {
+        updated.push(nextRapor);
+      }
+    });
+
+    setRaporList(updated);
+    showToast(`Nilai ekstrakurikuler "${targetName}" (${includedCount} peserta masuk rapor) berhasil disimpan!`);
   };
 
   // Save Edited Single Rapor
@@ -931,6 +1200,232 @@ export const RaporView: React.FC<RaporViewProps> = ({
     );
   };
 
+  // ==========================================
+  // DATA KOKURIKULER (P5) HANDLERS
+  // ==========================================
+  const filteredKokurList = useMemo(() => {
+    const q = kokurSearchQuery.trim().toLowerCase();
+    return kokurList.filter(k => {
+      const matchQuery =
+        !q ||
+        k.namaProjek.toLowerCase().includes(q) ||
+        (k.namaProjekEn || '').toLowerCase().includes(q) ||
+        k.deskripsi.toLowerCase().includes(q) ||
+        k.dimensi.some(d => d.toLowerCase().includes(q));
+      const matchTingkat =
+        kokurFilterTingkat === 'Semua' ||
+        k.tingkatKelas === 'Semua Kelas' ||
+        k.tingkatKelas === kokurFilterTingkat;
+      const matchSemester =
+        kokurFilterSemester === 'Semua' || k.semester === kokurFilterSemester;
+      return matchQuery && matchTingkat && matchSemester;
+    });
+  }, [kokurList, kokurSearchQuery, kokurFilterTingkat, kokurFilterSemester]);
+
+  const handleOpenNewKokurForm = () => {
+    setEditingKokurId(null);
+    setKokurFormDraft({
+      namaProjek: '',
+      namaProjekEn: '',
+      fase: kokurFilterTingkat !== 'Semua' ? inferFaseFromTingkat(kokurFilterTingkat) : 'Fase D',
+      tingkatKelas: kokurFilterTingkat !== 'Semua' ? kokurFilterTingkat : 'Semua Kelas',
+      semester:
+        kokurFilterSemester === 'Ganjil' || kokurFilterSemester === 'Genap'
+          ? kokurFilterSemester
+          : selectedSemester,
+      tahunAjaran: selectedTahunAjaran,
+      deskripsi: '',
+      deskripsiEn: '',
+      dimensi: ['Beriman & Bertakwa kepada Tuhan YME', 'Gotong Royong', 'Kreatif'],
+    });
+    setIsKokurFormOpen(true);
+  };
+
+  const handleEditKokur = (item: KokurikulerItem) => {
+    setEditingKokurId(item.id);
+    setKokurFormDraft({
+      namaProjek: item.namaProjek,
+      namaProjekEn: item.namaProjekEn || '',
+      fase: item.fase,
+      tingkatKelas: item.tingkatKelas,
+      semester: item.semester,
+      tahunAjaran: item.tahunAjaran,
+      deskripsi: item.deskripsi,
+      deskripsiEn: item.deskripsiEn || '',
+      dimensi: item.dimensi || [],
+    });
+    setIsKokurFormOpen(true);
+  };
+
+  const handleToggleKokurDimensi = (dimensiName: string) => {
+    setKokurFormDraft(prev => {
+      const exists = prev.dimensi.includes(dimensiName);
+      return {
+        ...prev,
+        dimensi: exists ? prev.dimensi.filter(d => d !== dimensiName) : [...prev.dimensi, dimensiName],
+      };
+    });
+  };
+
+  const handleSaveKokur = () => {
+    if (!kokurFormDraft.namaProjek.trim() || !kokurFormDraft.deskripsi.trim()) {
+      showToast('Nama Projek dan Deskripsi Kokurikuler wajib diisi.');
+      return;
+    }
+    if (kokurFormDraft.dimensi.length === 0) {
+      showToast('Pilih minimal 1 dimensi Profil Pelajar Pancasila.');
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    if (editingKokurId) {
+      setKokurList(prev =>
+        prev.map(item =>
+          item.id === editingKokurId
+            ? {
+                ...item,
+                namaProjek: kokurFormDraft.namaProjek.trim(),
+                namaProjekEn: kokurFormDraft.namaProjekEn.trim(),
+                fase: kokurFormDraft.fase,
+                tingkatKelas: kokurFormDraft.tingkatKelas,
+                semester: kokurFormDraft.semester,
+                tahunAjaran: kokurFormDraft.tahunAjaran,
+                deskripsi: kokurFormDraft.deskripsi.trim(),
+                deskripsiEn: kokurFormDraft.deskripsiEn.trim(),
+                dimensi: kokurFormDraft.dimensi,
+                updatedAt: nowIso,
+              }
+            : item
+        )
+      );
+      showToast('Data Projek Kokurikuler (P5) berhasil diperbarui!');
+    } else {
+      const newItem: KokurikulerItem = {
+        id: `kokur-${Date.now()}`,
+        namaProjek: kokurFormDraft.namaProjek.trim(),
+        namaProjekEn: kokurFormDraft.namaProjekEn.trim(),
+        fase: kokurFormDraft.fase,
+        tingkatKelas: kokurFormDraft.tingkatKelas,
+        semester: kokurFormDraft.semester,
+        tahunAjaran: kokurFormDraft.tahunAjaran,
+        deskripsi: kokurFormDraft.deskripsi.trim(),
+        deskripsiEn: kokurFormDraft.deskripsiEn.trim(),
+        dimensi: kokurFormDraft.dimensi,
+        catatanSiswa: {},
+        updatedAt: nowIso,
+      };
+      setKokurList(prev => [newItem, ...prev]);
+      showToast('Projek Kokurikuler (P5) baru berhasil ditambahkan!');
+    }
+    setIsKokurFormOpen(false);
+    setEditingKokurId(null);
+  };
+
+  const handleDeleteKokur = (id: string) => {
+    setKokurList(prev => prev.filter(item => item.id !== id));
+    if (gradingKokurId === id) setGradingKokurId(null);
+    showToast('Data Projek Kokurikuler berhasil dihapus.');
+  };
+
+  const isSiswaMatchKokur = (s: Siswa, item: KokurikulerItem): boolean => {
+    if (!item.tingkatKelas || item.tingkatKelas === 'Semua Kelas' || item.tingkatKelas === 'Semua') return true;
+    return isSiswaMatchTingkat(s, item.tingkatKelas);
+  };
+
+  const handleOpenGradingKokur = (item: KokurikulerItem) => {
+    setGradingKokurId(item.id);
+    setGradingFilterKelas('Semua');
+    const draft: Record<string, { predikat: 'Sangat Berkembang' | 'Berkembang Sesuai Harapan' | 'Mulai Berkembang' | 'Belum Berkembang'; catatan: string }> = {};
+    const targetStudents = siswaList.filter(s => isSiswaMatchKokur(s, item));
+    const listToLoad = targetStudents.length > 0 ? targetStudents : siswaList;
+    listToLoad.forEach(s => {
+      const existing = item.catatanSiswa?.[s.id];
+      draft[s.id] = {
+        predikat: existing?.predikat || 'Berkembang Sesuai Harapan',
+        catatan:
+          existing?.catatan ||
+          `Menunjukkan capaian ${existing?.predikat || 'Berkembang Sesuai Harapan'} dalam projek "${item.namaProjek}" pada dimensi ${item.dimensi.slice(0, 2).join(' dan ')}.`,
+      };
+    });
+    setGradingDraftMap(draft);
+  };
+
+  const handleSaveGradingKokur = (alsoApplyToRapor: boolean = false) => {
+    if (!gradingKokurId) return;
+    const targetItem = kokurList.find(k => k.id === gradingKokurId);
+    if (!targetItem) return;
+
+    const mergedCatatanSiswa = {
+      ...(targetItem.catatanSiswa || {}),
+      ...gradingDraftMap,
+    };
+
+    const updatedItem: KokurikulerItem = {
+      ...targetItem,
+      catatanSiswa: mergedCatatanSiswa,
+      updatedAt: new Date().toISOString(),
+    };
+
+    setKokurList(prev => prev.map(k => (k.id === gradingKokurId ? updatedItem : k)));
+
+    if (alsoApplyToRapor) {
+      handleApplyKokurToRapor(updatedItem);
+    } else {
+      showToast(`Penilaian siswa pada projek "${targetItem.namaProjek}" berhasil disimpan!`);
+    }
+    setGradingKokurId(null);
+  };
+
+  const handleApplyKokurToRapor = (item: KokurikulerItem) => {
+    const matchedSiswa = siswaList.filter(s => isSiswaMatchKokur(s, item));
+    const targetStudents = matchedSiswa.length > 0 ? matchedSiswa : siswaList;
+    if (targetStudents.length === 0) {
+      showToast('Belum ada data siswa untuk diterapkan.');
+      return;
+    }
+
+    const updated = [...raporList];
+    let count = 0;
+
+    targetStudents.forEach(s => {
+      const idx = updated.findIndex(
+        r => r.siswaId === s.id || r.siswaNama.trim().toLowerCase() === s.nama.trim().toLowerCase()
+      );
+      const baseRapor = idx >= 0 ? updated[idx] : generateDefaultRaporForSiswa(s);
+      const penilaian = item.catatanSiswa?.[s.id];
+      const predikatText = penilaian?.predikat || 'Berkembang Sesuai Harapan';
+      const dimensiListText = item.dimensi.join(', ');
+      const deskripsiId = penilaian?.catatan?.trim()
+        ? `${item.namaProjek} (${predikatText}): ${penilaian.catatan.trim()}`
+        : `${predikatText} dalam projek P5 "${item.namaProjek}" pada dimensi ${dimensiListText}.`;
+
+      const predikatEnMap: Record<string, string> = {
+        'Sangat Berkembang': 'Developed Very Well',
+        'Berkembang Sesuai Harapan': 'Developed As Expected',
+        'Mulai Berkembang': 'Starting to Develop',
+        'Belum Berkembang': 'Not Yet Developed',
+      };
+      const enTitle = item.namaProjekEn || item.namaProjek;
+      const deskripsiEn = `${predikatEnMap[predikatText] || 'Developed As Expected'} in the P5 Co-curricular Project "${enTitle}" across dimensions: ${dimensiListText}.`;
+
+      const nextRapor: RaporSiswa = {
+        ...baseRapor,
+        projekPancasila: deskripsiId,
+        projekPancasilaEn: deskripsiEn,
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (idx >= 0) {
+        updated[idx] = nextRapor;
+      } else {
+        updated.push(nextRapor);
+      }
+      count++;
+    });
+
+    setRaporList(updated);
+    showToast(`Data Kokurikuler "${item.namaProjek}" diterapkan ke ${count} rapor siswa!`);
+  };
+
   // Print Window Execution for Official Report Card (Booklet A4 Multi-Halaman)
   const handleExecutePrintRapor = (printSingle: boolean = false) => {
     const printContent = printContainerRef.current;
@@ -1161,6 +1656,18 @@ export const RaporView: React.FC<RaporViewProps> = ({
           </button>
 
           <button
+            onClick={() => setSubTab('data_kokurikuler')}
+            className={`px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
+              subTab === 'data_kokurikuler'
+                ? 'bg-purple-600 text-white shadow-sm font-bold'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Data Kokurikuler (P5)</span>
+          </button>
+
+          <button
             onClick={() => {
               setSubTab('input_nilai');
               handleInitMassalValues();
@@ -1173,6 +1680,18 @@ export const RaporView: React.FC<RaporViewProps> = ({
           >
             <Edit3 className="w-3.5 h-3.5" />
             <span>Input Nilai Massal & Manual</span>
+          </button>
+
+          <button
+            onClick={() => setSubTab('nilai_ekskul')}
+            className={`px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
+              subTab === 'nilai_ekskul'
+                ? 'bg-teal-600 text-white shadow-sm font-bold'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Award className="w-3.5 h-3.5" />
+            <span>Input Nilai Ekskul</span>
           </button>
 
           <button
@@ -2046,6 +2565,385 @@ export const RaporView: React.FC<RaporViewProps> = ({
         </div>
       )}
 
+      {/* SUBTAB: DATA KOKURIKULER (PROJEK PENGUATAN PROFIL PELAJAR PANCASILA / P5) */}
+      {subTab === 'data_kokurikuler' && currentRole !== 'siswa' && (
+        <div className="space-y-4">
+          {/* Header Banner */}
+          <div className="p-5 bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-xs text-purple-600 dark:text-purple-400 font-semibold">
+                <Sparkles className="w-4 h-4" />
+                <span>Kurikulum Merdeka</span>
+                <span aria-hidden="true">·</span>
+                <span>Projek Penguatan Profil Pelajar Pancasila (P5)</span>
+              </div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Data Kokurikuler & Penilaian Projek P5 Rapor Sekolah
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-2xl">
+                Kelola tema projek kokurikuler (P5), dimensi profil pelajar Pancasila, serta input predikat perkembangan siswa untuk dicetak pada buku rapor.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 self-start lg:self-center">
+              <button
+                type="button"
+                onClick={handleOpenNewKokurForm}
+                className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Projek Kokurikuler</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Form Tambah / Edit Projek Kokurikuler */}
+          {isKokurFormOpen && (
+            <div className="p-5 bg-white dark:bg-slate-900/70 rounded-xl border border-purple-200 dark:border-purple-800/70 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {editingKokurId ? 'Edit Projek Kokurikuler (P5)' : 'Tambah Projek Kokurikuler (P5) Baru'}
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsKokurFormOpen(false);
+                    setEditingKokurId(null);
+                  }}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Nama Tema / Projek Kokurikuler (Indonesia) *
+                  </label>
+                  <input
+                    type="text"
+                    value={kokurFormDraft.namaProjek}
+                    onChange={e => setKokurFormDraft({ ...kokurFormDraft, namaProjek: e.target.value })}
+                    placeholder="Contoh: Kewirausahaan Kreatif & Pengolahan Sampah Organik"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Project Title (English - Opsional untuk Rapor Bilingual)
+                  </label>
+                  <input
+                    type="text"
+                    value={kokurFormDraft.namaProjekEn}
+                    onChange={e => setKokurFormDraft({ ...kokurFormDraft, namaProjekEn: e.target.value })}
+                    placeholder="e.g., Creative Entrepreneurship & Organic Waste Management"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Tingkat Kelas Sasaran
+                  </label>
+                  <select
+                    value={kokurFormDraft.tingkatKelas}
+                    onChange={e => {
+                      const nextTingkat = e.target.value;
+                      setKokurFormDraft({
+                        ...kokurFormDraft,
+                        tingkatKelas: nextTingkat,
+                        fase: nextTingkat === 'Semua Kelas' ? 'Fase D' : inferFaseFromTingkat(nextTingkat),
+                      });
+                    }}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-semibold cursor-pointer"
+                  >
+                    <option value="Semua Kelas">Semua Kelas</option>
+                    {availableTingkatList.map(t => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Fase
+                  </label>
+                  <select
+                    value={kokurFormDraft.fase}
+                    onChange={e => setKokurFormDraft({ ...kokurFormDraft, fase: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-semibold cursor-pointer"
+                  >
+                    {['Fase A', 'Fase B', 'Fase C', 'Fase D', 'Fase E', 'Fase F'].map(f => (
+                      <option key={f} value={f}>{f}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Semester
+                  </label>
+                  <select
+                    value={kokurFormDraft.semester}
+                    onChange={e => setKokurFormDraft({ ...kokurFormDraft, semester: e.target.value as 'Ganjil' | 'Genap' })}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-semibold cursor-pointer"
+                  >
+                    <option value="Ganjil">Ganjil</option>
+                    <option value="Genap">Genap</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Tahun Ajaran
+                  </label>
+                  <input
+                    type="text"
+                    value={kokurFormDraft.tahunAjaran}
+                    onChange={e => setKokurFormDraft({ ...kokurFormDraft, tahunAjaran: e.target.value })}
+                    placeholder="2026/2027"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-semibold"
+                  />
+                </div>
+              </div>
+
+              {/* Dimensi Profil Pelajar Pancasila */}
+              <div className="text-xs">
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-2">
+                  Dimensi Profil Pelajar Pancasila yang Dikembangkan *
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {DIMENSI_P5_LIST.map(dim => {
+                    const checked = kokurFormDraft.dimensi.includes(dim);
+                    return (
+                      <label
+                        key={dim}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors ${
+                          checked
+                            ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-300 dark:border-purple-700 text-purple-800 dark:text-purple-200 font-semibold'
+                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => handleToggleKokurDimensi(dim)}
+                          className="rounded text-purple-600 focus:ring-purple-500"
+                        />
+                        <span className="text-[11px]">{dim}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Deskripsi Projek & Capaian (Bahasa Indonesia) *
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={kokurFormDraft.deskripsi}
+                    onChange={e => setKokurFormDraft({ ...kokurFormDraft, deskripsi: e.target.value })}
+                    placeholder="Jelaskan kegiatan projek dan tujuan penguatan karakter peserta didik..."
+                    className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white leading-relaxed"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Project Description (English - Opsional)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={kokurFormDraft.deskripsiEn}
+                    onChange={e => setKokurFormDraft({ ...kokurFormDraft, deskripsiEn: e.target.value })}
+                    placeholder="Optional English description for bilingual report card..."
+                    className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white leading-relaxed"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsKokurFormOpen(false);
+                    setEditingKokurId(null);
+                  }}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveKokur}
+                  className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{editingKokurId ? 'Simpan Perubahan' : 'Simpan Projek'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Filter Bar */}
+          <div className="p-4 bg-white dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5 flex-1">
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Cari nama projek, tema, atau dimensi..."
+                  value={kokurSearchQuery}
+                  onChange={e => setKokurSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <select
+                value={kokurFilterTingkat}
+                onChange={e => setKokurFilterTingkat(e.target.value)}
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-semibold cursor-pointer"
+              >
+                <option value="Semua">Semua Tingkat Kelas</option>
+                {availableTingkatList.map(t => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+
+              <select
+                value={kokurFilterSemester}
+                onChange={e => setKokurFilterSemester(e.target.value)}
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-semibold cursor-pointer"
+              >
+                <option value="Semua">Semua Semester</option>
+                <option value="Ganjil">Semester Ganjil</option>
+                <option value="Genap">Semester Genap</option>
+              </select>
+            </div>
+
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              Menampilkan <span className="font-bold text-slate-900 dark:text-white">{filteredKokurList.length}</span> projek kokurikuler
+            </div>
+          </div>
+
+          {/* Kokurikuler List */}
+          {filteredKokurList.length === 0 ? (
+            <div className="p-12 bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
+              Belum ada data projek kokurikuler yang sesuai filter. Klik Tambah Projek Kokurikuler untuk membuat baru.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {filteredKokurList.map((item, idx) => {
+                const assessedCount = Object.keys(item.catatanSiswa || {}).length;
+                return (
+                  <div
+                    key={item.id}
+                    className="p-5 bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4 hover:border-purple-300 dark:hover:border-purple-700/70 transition-colors"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex items-center flex-wrap gap-2 text-[11px] font-semibold text-purple-600 dark:text-purple-400">
+                            <span className="font-mono">P5 #{idx + 1}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{item.fase}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{item.tingkatKelas}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>Semester {item.semester} ({item.tahunAjaran})</span>
+                          </div>
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                            {item.namaProjek}
+                          </h4>
+                          {item.namaProjekEn && (
+                            <p className="text-[11px] italic text-slate-500 dark:text-slate-400">
+                              {item.namaProjekEn}
+                            </p>
+                          )}
+                        </div>
+                        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0">
+                          {assessedCount} siswa dinilai
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {item.deskripsi}
+                      </p>
+
+                      {item.dimensi && item.dimensi.length > 0 && (
+                        <div className="pt-1">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                            Dimensi Profil Pelajar Pancasila
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {item.dimensi.map(d => (
+                              <span
+                                key={d}
+                                className="px-2 py-0.5 text-[11px] font-medium bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800/60 rounded-md"
+                              >
+                                {d}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenGradingKokur(item)}
+                          className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <UserCheck className="w-3.5 h-3.5" />
+                          <span>Penilaian Siswa</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleApplyKokurToRapor(item)}
+                          className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                          title="Sinkronkan deskripsi & predikat projek ini ke data Rapor Siswa"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Terapkan ke Rapor</span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleEditKokur(item)}
+                          className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer"
+                          title="Edit Projek Kokurikuler"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteKokur(item.id)}
+                          className="p-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-500 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer"
+                          title="Hapus Projek Kokurikuler"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* SUBTAB 2: INPUT NILAI MASSAL & MANUAL */}
       {subTab === 'input_nilai' && currentRole !== 'siswa' && (
         <div className="space-y-4">
@@ -2708,10 +3606,825 @@ export const RaporView: React.FC<RaporViewProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {/* Kegiatan Ekstrakurikuler dalam Input Manual Per Siswa */}
+                  <div className="bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+                    <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-800/40">
+                      <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+                        <Award className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                        <span>Nilai Kegiatan Ekstrakurikuler ({manualRaporDraft.nilaiEkskul.length} Kegiatan)</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={newManualEkskulId}
+                          onChange={e => setNewManualEkskulId(e.target.value)}
+                          className="text-xs px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white cursor-pointer"
+                        >
+                          {ekskulList.map(ek => (
+                            <option key={ek.id} value={ek.id}>
+                              {ek.namaEkskul}
+                            </option>
+                          ))}
+                          <option value="__custom__">+ Nama Ekskul Custom...</option>
+                        </select>
+                        {newManualEkskulId === '__custom__' && (
+                          <input
+                            type="text"
+                            value={newManualEkskulCustom}
+                            onChange={e => setNewManualEkskulCustom(e.target.value)}
+                            placeholder="Nama ekskul..."
+                            className="text-xs px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white w-40"
+                          />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const selectedObj = ekskulList.find(ek => ek.id === newManualEkskulId);
+                            const name =
+                              newManualEkskulId === '__custom__'
+                                ? newManualEkskulCustom.trim() || 'Ekstrakurikuler Pilihan'
+                                : selectedObj?.namaEkskul || 'Ekstrakurikuler Pilihan';
+                            const newItem: NilaiEkskulRapor = {
+                              ekskulId: selectedObj?.id,
+                              namaEkskul: name,
+                              namaEkskulEn: translateEkskulName(name),
+                              predikat: 'Baik',
+                              keterangan: buildDefaultEkskulKeterangan(name, 'Baik'),
+                              keteranganEn: generateEnglishEkskulDesc(name, 'Baik'),
+                            };
+                            setManualRaporDraft({
+                              ...manualRaporDraft,
+                              nilaiEkskul: [...manualRaporDraft.nilaiEkskul, newItem],
+                            });
+                            setNewManualEkskulCustom('');
+                          }}
+                          className="px-3 py-1.5 text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white rounded-lg flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Tambah Ekskul</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px]">
+                            <th className="py-2.5 px-3 w-10 text-center">No</th>
+                            <th className="py-2.5 px-3 w-56">Nama Ekstrakurikuler</th>
+                            <th className="py-2.5 px-3 w-36 text-center">Predikat</th>
+                            <th className="py-2.5 px-3">Keterangan / Deskripsi Capaian</th>
+                            <th className="py-2.5 px-2 w-12 text-center">Hapus</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {manualRaporDraft.nilaiEkskul.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="py-6 text-center text-slate-400">
+                                Belum ada nilai ekstrakurikuler untuk siswa ini. Klik Tambah Ekskul di atas.
+                              </td>
+                            </tr>
+                          ) : (
+                            manualRaporDraft.nilaiEkskul.map((ek, idx) => (
+                              <tr key={`${ek.ekskulId || ek.namaEkskul}-${idx}`} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                                <td className="py-2.5 px-3 text-center font-mono text-slate-400">{idx + 1}</td>
+                                <td className="py-2.5 px-3">
+                                  <input
+                                    type="text"
+                                    value={ek.namaEkskul}
+                                    onChange={e => {
+                                      const updated = [...manualRaporDraft.nilaiEkskul];
+                                      updated[idx] = {
+                                        ...ek,
+                                        namaEkskul: e.target.value,
+                                        namaEkskulEn: translateEkskulName(e.target.value),
+                                      };
+                                      setManualRaporDraft({ ...manualRaporDraft, nilaiEkskul: updated });
+                                    }}
+                                    className="w-full py-1.5 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-semibold text-slate-900 dark:text-white"
+                                  />
+                                </td>
+                                <td className="py-2.5 px-3 text-center">
+                                  <select
+                                    value={ek.predikat}
+                                    onChange={e => {
+                                      const nextPred = e.target.value as 'Sangat Baik' | 'Baik' | 'Cukup' | 'Kurang';
+                                      const updated = [...manualRaporDraft.nilaiEkskul];
+                                      updated[idx] = {
+                                        ...ek,
+                                        predikat: nextPred,
+                                        keteranganEn: generateEnglishEkskulDesc(ek.namaEkskul, nextPred),
+                                      };
+                                      setManualRaporDraft({ ...manualRaporDraft, nilaiEkskul: updated });
+                                    }}
+                                    className="w-full py-1.5 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-semibold text-slate-900 dark:text-white cursor-pointer"
+                                  >
+                                    {PREDIKAT_EKSKUL_LIST.map(p => (
+                                      <option key={p} value={p}>{p}</option>
+                                    ))}
+                                  </select>
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  <input
+                                    type="text"
+                                    value={ek.keterangan}
+                                    onChange={e => {
+                                      const updated = [...manualRaporDraft.nilaiEkskul];
+                                      updated[idx] = { ...ek, keterangan: e.target.value };
+                                      setManualRaporDraft({ ...manualRaporDraft, nilaiEkskul: updated });
+                                    }}
+                                    className="w-full py-1.5 px-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-200"
+                                  />
+                                </td>
+                                <td className="py-2.5 px-2 text-center">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setManualRaporDraft({
+                                        ...manualRaporDraft,
+                                        nilaiEkskul: manualRaporDraft.nilaiEkskul.filter((_, i) => i !== idx),
+                                      })
+                                    }
+                                    className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer"
+                                    title="Hapus Ekstrakurikuler"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <div className="p-8 text-center text-xs text-slate-400 bg-white dark:bg-slate-900/40 rounded-xl border border-slate-200 dark:border-slate-800">
                   Belum ada data siswa yang tersedia untuk diinput nilainya.
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUBTAB 2b: INPUT NILAI EKSTRAKURIKULER */}
+      {subTab === 'nilai_ekskul' && currentRole !== 'siswa' && (
+        <div className="space-y-4">
+          {/* Header & Mode Switcher */}
+          <div className="p-5 bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-xs text-teal-600 dark:text-teal-400 font-semibold">
+                <Award className="w-4 h-4" />
+                <span>Ekstrakurikuler & Pengembangan Diri</span>
+                <span aria-hidden="true">·</span>
+                <span>Sinkron dengan Data Rapor Sekolah</span>
+              </div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Input Nilai Ekstrakurikuler Rapor Siswa
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-2xl">
+                Input predikat dan deskripsi capaian kegiatan ekstrakurikuler secara massal per cabang ekskul atau lengkapi daftar ekskul secara manual per siswa.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 self-start lg:self-center">
+              <button
+                type="button"
+                onClick={() => setEkskulInputMode('per_ekskul')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  ekskulInputMode === 'per_ekskul'
+                    ? 'bg-teal-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Per Ekskul (Massal)
+              </button>
+              <button
+                type="button"
+                onClick={() => setEkskulInputMode('per_siswa')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  ekskulInputMode === 'per_siswa'
+                    ? 'bg-teal-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Manual Per Siswa
+              </button>
+            </div>
+          </div>
+
+          {/* MODE A: PER EKSTRAKURIKULER (MASSAL) */}
+          {ekskulInputMode === 'per_ekskul' && (
+            <>
+              {/* Filter & Bulk Controls */}
+              <div className="p-4 bg-white dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div className="flex flex-wrap items-end gap-3 flex-1">
+                    <div className="min-w-[220px]">
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                        Pilih Kegiatan Ekstrakurikuler:
+                      </label>
+                      <select
+                        value={selectedEkskulId}
+                        onChange={e => setSelectedEkskulId(e.target.value)}
+                        className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                      >
+                        {ekskulList.map(ek => (
+                          <option key={ek.id} value={ek.id}>
+                            {ek.namaEkskul} ({ek.anggotaSiswaIds?.length || 0} Anggota)
+                          </option>
+                        ))}
+                        <option value="__custom__">+ Ekstrakurikuler Lainnya (Custom)...</option>
+                      </select>
+                    </div>
+
+                    {selectedEkskulId === '__custom__' && (
+                      <div className="min-w-[200px]">
+                        <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                          Nama Ekskul Custom:
+                        </label>
+                        <input
+                          type="text"
+                          value={customEkskulName}
+                          onChange={e => setCustomEkskulName(e.target.value)}
+                          placeholder="Contoh: Panahan / Paskibra"
+                          className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                        Filter Peserta / Kelas:
+                      </label>
+                      <select
+                        value={ekskulFilterKelas}
+                        onChange={e => setEkskulFilterKelas(e.target.value)}
+                        className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                      >
+                        {activeMasterEkskul && (
+                          <option value="Anggota">
+                            Anggota Terdaftar & Masuk Rapor ({activeMasterEkskul.anggotaSiswaIds?.length || 0} Terdaftar)
+                          </option>
+                        )}
+                        <option value="Semua">Semua Siswa ({siswaList.length} Siswa)</option>
+                        {availableKelasList.map(k => (
+                          <option key={k} value={k}>
+                            {k} ({siswaList.filter(s => isSiswaInKelas(s, k)).length} Siswa)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="relative flex-1 min-w-[180px] max-w-xs">
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                        Cari Siswa:
+                      </label>
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={ekskulSearchQuery}
+                          onChange={e => setEkskulSearchQuery(e.target.value)}
+                          placeholder="Nama, NISN, atau kelas..."
+                          className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleSaveMassalEkskul}
+                    className="px-4 py-2 text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white rounded-xl shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Simpan Nilai Ekskul ke Rapor</span>
+                  </button>
+                </div>
+
+                {/* Club Metadata + Quick Bulk Actions */}
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                    {activeMasterEkskul ? (
+                      <>
+                        <span>
+                          Pembina: <strong className="text-slate-800 dark:text-slate-200">{activeMasterEkskul.pembinaNama}</strong>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          Jadwal: <strong className="text-slate-800 dark:text-slate-200">{activeMasterEkskul.hariLatihan}, {activeMasterEkskul.jamMulai}–{activeMasterEkskul.jamSelesai}</strong>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          Masuk Rapor: <strong className="text-teal-600 dark:text-teal-400">{visibleEkskulSiswa.filter(s => ekskulDraftMap[s.id]?.included).length}</strong> / {visibleEkskulSiswa.length} siswa tampil
+                        </span>
+                      </>
+                    ) : (
+                      <span>
+                        Mode Ekskul Custom — menargetkan <strong className="text-slate-800 dark:text-slate-200">{visibleEkskulSiswa.length}</strong> siswa
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={bulkEkskulPredikat}
+                      onChange={e => setBulkEkskulPredikat(e.target.value as 'Sangat Baik' | 'Baik' | 'Cukup' | 'Kurang')}
+                      className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-semibold text-slate-900 dark:text-white cursor-pointer"
+                    >
+                      {PREDIKAT_EKSKUL_LIST.map(p => (
+                        <option key={p} value={p}>{p}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetName = activeTargetEkskulName || 'Ekstrakurikuler';
+                        setEkskulDraftMap(prev => {
+                          const next = { ...prev };
+                          let affected = 0;
+                          visibleEkskulSiswa.forEach(s => {
+                            const cur = prev[s.id];
+                            if (cur?.included) {
+                              next[s.id] = {
+                                ...cur,
+                                predikat: bulkEkskulPredikat,
+                                keterangan: buildDefaultEkskulKeterangan(targetName, bulkEkskulPredikat),
+                                keteranganEn: generateEnglishEkskulDesc(targetName, bulkEkskulPredikat),
+                              };
+                              affected++;
+                            }
+                          });
+                          showToast(
+                            affected > 0
+                              ? `Predikat "${bulkEkskulPredikat}" & deskripsi diterapkan ke ${affected} peserta aktif.`
+                              : 'Centang minimal 1 siswa di kolom Masuk Rapor terlebih dahulu.'
+                          );
+                          return next;
+                        });
+                      }}
+                      className="px-3 py-1.5 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/40 dark:hover:bg-teal-900/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      Terapkan ke Peserta Aktif
+                    </button>
+                    {activeMasterEkskul && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const memberIds = new Set(activeMasterEkskul.anggotaSiswaIds || []);
+                          setEkskulDraftMap(prev => {
+                            const next = { ...prev };
+                            siswaList.forEach(s => {
+                              if (memberIds.has(s.id) && next[s.id]) {
+                                next[s.id] = { ...next[s.id], included: true };
+                              }
+                            });
+                            return next;
+                          });
+                          showToast(`${activeMasterEkskul.anggotaSiswaIds?.length || 0} anggota terdaftar ditandai masuk rapor.`);
+                        }}
+                        className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                      >
+                        Tarik Anggota Terdaftar
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Table Input Nilai Ekskul */}
+              <div className="bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px]">
+                        <th className="py-3 px-3 w-10 text-center">No</th>
+                        <th className="py-3 px-3 w-24 text-center">Masuk Rapor</th>
+                        <th className="py-3 px-3 w-56">Nama Siswa & Kelas</th>
+                        <th className="py-3 px-3 w-40">Predikat</th>
+                        <th className="py-3 px-3">Keterangan / Deskripsi Capaian (ID & EN)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {visibleEkskulSiswa.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center space-y-2 text-slate-400">
+                            <div>
+                              Tidak ada siswa terdaftar pada filter ini untuk ekskul{' '}
+                              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                                {activeTargetEkskulName || '(Belum dipilih)'}
+                              </span>.
+                            </div>
+                            <div>
+                              <button
+                                type="button"
+                                onClick={() => setEkskulFilterKelas('Semua')}
+                                className="px-3 py-1.5 text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white rounded-lg cursor-pointer"
+                              >
+                                Tampilkan Semua Siswa ({siswaList.length}) untuk Menambah Peserta
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ) : (
+                        visibleEkskulSiswa.map((s, idx) => {
+                          const targetName = activeTargetEkskulName || 'Ekstrakurikuler';
+                          const draft = ekskulDraftMap[s.id] || {
+                            included: false,
+                            predikat: 'Baik' as const,
+                            keterangan: buildDefaultEkskulKeterangan(targetName, 'Baik'),
+                            keteranganEn: generateEnglishEkskulDesc(targetName, 'Baik'),
+                          };
+                          const isRegistered = Boolean(activeMasterEkskul?.anggotaSiswaIds?.includes(s.id));
+
+                          return (
+                            <tr
+                              key={s.id}
+                              className={`transition-colors ${
+                                draft.included
+                                  ? 'hover:bg-teal-50/30 dark:hover:bg-teal-950/15'
+                                  : 'opacity-65 bg-slate-50/40 dark:bg-slate-900/30'
+                              }`}
+                            >
+                              <td className="py-3 px-3 text-center font-mono text-slate-400">{idx + 1}</td>
+                              <td className="py-3 px-3 text-center">
+                                <label className="inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={draft.included}
+                                    onChange={e => {
+                                      const checked = e.target.checked;
+                                      setEkskulDraftMap(prev => ({
+                                        ...prev,
+                                        [s.id]: { ...draft, included: checked },
+                                      }));
+                                    }}
+                                    className="w-4 h-4 rounded text-teal-600 focus:ring-teal-500 cursor-pointer"
+                                  />
+                                </label>
+                              </td>
+                              <td className="py-3 px-3">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-bold text-slate-900 dark:text-white">{s.nama}</span>
+                                  {isRegistered && (
+                                    <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 rounded">
+                                      Anggota
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-slate-400 font-mono">
+                                  NISN: {s.nisn} · {s.kelas}
+                                </div>
+                              </td>
+                              <td className="py-3 px-3">
+                                <select
+                                  disabled={!draft.included}
+                                  value={draft.predikat}
+                                  onChange={e => {
+                                    const nextPred = e.target.value as 'Sangat Baik' | 'Baik' | 'Cukup' | 'Kurang';
+                                    setEkskulDraftMap(prev => ({
+                                      ...prev,
+                                      [s.id]: {
+                                        ...draft,
+                                        predikat: nextPred,
+                                        keterangan: buildDefaultEkskulKeterangan(targetName, nextPred),
+                                        keteranganEn: generateEnglishEkskulDesc(targetName, nextPred),
+                                      },
+                                    }));
+                                  }}
+                                  className={`w-full px-2.5 py-1.5 border rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 ${
+                                    draft.predikat === 'Sangat Baik'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                                      : draft.predikat === 'Baik'
+                                      ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800'
+                                      : draft.predikat === 'Cukup'
+                                      ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                                      : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
+                                  }`}
+                                >
+                                  {PREDIKAT_EKSKUL_LIST.map(p => (
+                                    <option key={p} value={p}>{p}</option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="py-3 px-3 space-y-1.5">
+                                <input
+                                  type="text"
+                                  disabled={!draft.included}
+                                  value={draft.keterangan}
+                                  onChange={e =>
+                                    setEkskulDraftMap(prev => ({
+                                      ...prev,
+                                      [s.id]: { ...draft, keterangan: e.target.value },
+                                    }))
+                                  }
+                                  placeholder="Keterangan capaian ekstrakurikuler (Bahasa Indonesia)..."
+                                  className="w-full py-1.5 px-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white disabled:opacity-50"
+                                />
+                                <input
+                                  type="text"
+                                  disabled={!draft.included}
+                                  value={draft.keteranganEn}
+                                  onChange={e =>
+                                    setEkskulDraftMap(prev => ({
+                                      ...prev,
+                                      [s.id]: { ...draft, keteranganEn: e.target.value },
+                                    }))
+                                  }
+                                  placeholder="English description (opsional untuk Rapor Bilingual)..."
+                                  className="w-full py-1 px-2.5 bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 rounded-lg text-[11px] italic text-slate-600 dark:text-slate-300 disabled:opacity-50"
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* MODE B: MANUAL PER SISWA */}
+          {ekskulInputMode === 'per_siswa' && (
+            <div className="space-y-4">
+              <div className="p-4 bg-white dark:bg-slate-900/40 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-end justify-between gap-3">
+                <div className="flex items-end gap-3 flex-wrap">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Filter Kelas:</label>
+                    <select
+                      value={inputMassalKelas}
+                      onChange={e => {
+                        const nextKelas = e.target.value;
+                        setInputMassalKelas(nextKelas);
+                        const firstInClass = siswaList.find(s => isSiswaInKelas(s, nextKelas));
+                        if (firstInClass) setManualSiswaId(firstInClass.id);
+                      }}
+                      className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                    >
+                      <option value="Semua">Semua Kelas ({siswaList.length} Siswa)</option>
+                      {availableKelasList.map(k => (
+                        <option key={k} value={k}>{k}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="min-w-[260px]">
+                    <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Pilih Siswa:</label>
+                    <select
+                      value={manualSiswaId}
+                      onChange={e => setManualSiswaId(e.target.value)}
+                      className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                    >
+                      {(inputMassalKelas === 'Semua' ? siswaList : siswaInMassalKelas.length > 0 ? siswaInMassalKelas : siswaList).map(s => (
+                        <option key={s.id} value={s.id}>
+                          {s.nama} ({s.kelas} · NISN {s.nisn})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {manualRaporDraft && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const memberClubs = ekskulList.filter(ek => ek.anggotaSiswaIds?.includes(manualRaporDraft.siswaId));
+                        if (memberClubs.length === 0) {
+                          showToast(`${manualRaporDraft.siswaNama} belum terdaftar sebagai anggota di data Ekstrakurikuler.`);
+                          return;
+                        }
+                        const merged = [...manualRaporDraft.nilaiEkskul];
+                        let added = 0;
+                        memberClubs.forEach(club => {
+                          const exists = merged.some(
+                            e => e.ekskulId === club.id || e.namaEkskul.trim().toLowerCase() === club.namaEkskul.trim().toLowerCase()
+                          );
+                          if (!exists) {
+                            merged.push({
+                              ekskulId: club.id,
+                              namaEkskul: club.namaEkskul,
+                              namaEkskulEn: translateEkskulName(club.namaEkskul),
+                              predikat: 'Baik',
+                              keterangan: buildDefaultEkskulKeterangan(club.namaEkskul, 'Baik'),
+                              keteranganEn: generateEnglishEkskulDesc(club.namaEkskul, 'Baik'),
+                            });
+                            added++;
+                          }
+                        });
+                        setManualRaporDraft({ ...manualRaporDraft, nilaiEkskul: merged });
+                        showToast(
+                          added > 0
+                            ? `${added} ekstrakurikuler dari keanggotaan siswa berhasil ditambahkan!`
+                            : 'Semua ekstrakurikuler terdaftar siswa sudah ada di daftar.'
+                        );
+                      }}
+                      className="px-3 py-2 text-xs font-semibold bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/40 dark:hover:bg-teal-900/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Tarik dari Anggota Ekskul</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openPrintRapor(manualRaporDraft, 'bilingual', 'nilai')}
+                      className="px-3.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Preview Rapor</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveManualSiswaDraft}
+                      className="px-4 py-2 text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white rounded-xl shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Simpan Nilai Ekskul Siswa</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {manualRaporDraft ? (
+                <div className="bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+                  <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-800/40">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">
+                      Daftar Kegiatan Ekstrakurikuler — {manualRaporDraft.siswaNama} ({manualRaporDraft.nilaiEkskul.length} Kegiatan)
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={newManualEkskulId}
+                        onChange={e => setNewManualEkskulId(e.target.value)}
+                        className="text-xs px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white cursor-pointer"
+                      >
+                        {ekskulList.map(ek => (
+                          <option key={ek.id} value={ek.id}>
+                            {ek.namaEkskul}
+                          </option>
+                        ))}
+                        <option value="__custom__">+ Ekskul Custom...</option>
+                      </select>
+                      {newManualEkskulId === '__custom__' && (
+                        <input
+                          type="text"
+                          value={newManualEkskulCustom}
+                          onChange={e => setNewManualEkskulCustom(e.target.value)}
+                          placeholder="Nama ekstrakurikuler..."
+                          className="text-xs px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white w-48"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const selectedObj = ekskulList.find(ek => ek.id === newManualEkskulId);
+                          const name =
+                            newManualEkskulId === '__custom__'
+                              ? newManualEkskulCustom.trim() || 'Ekstrakurikuler Pilihan'
+                              : selectedObj?.namaEkskul || 'Ekstrakurikuler Pilihan';
+                          const newItem: NilaiEkskulRapor = {
+                            ekskulId: selectedObj?.id,
+                            namaEkskul: name,
+                            namaEkskulEn: translateEkskulName(name),
+                            predikat: 'Baik',
+                            keterangan: buildDefaultEkskulKeterangan(name, 'Baik'),
+                            keteranganEn: generateEnglishEkskulDesc(name, 'Baik'),
+                          };
+                          setManualRaporDraft({
+                            ...manualRaporDraft,
+                            nilaiEkskul: [...manualRaporDraft.nilaiEkskul, newItem],
+                          });
+                          setNewManualEkskulCustom('');
+                        }}
+                        className="px-3 py-1.5 text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white rounded-lg flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Tambah Ekskul</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px]">
+                          <th className="py-2.5 px-3 w-10 text-center">No</th>
+                          <th className="py-2.5 px-3 w-60">Kegiatan Ekstrakurikuler (ID & EN)</th>
+                          <th className="py-2.5 px-3 w-40">Predikat</th>
+                          <th className="py-2.5 px-3">Keterangan / Deskripsi Capaian (ID & EN)</th>
+                          <th className="py-2.5 px-2 w-12 text-center">Hapus</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {manualRaporDraft.nilaiEkskul.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="py-8 text-center text-slate-400">
+                              Belum ada kegiatan ekstrakurikuler pada rapor siswa ini. Tambahkan kegiatan di atas.
+                            </td>
+                          </tr>
+                        ) : (
+                          manualRaporDraft.nilaiEkskul.map((ek, idx) => (
+                            <tr key={`${ek.ekskulId || ek.namaEkskul}-${idx}`} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                              <td className="py-3 px-3 text-center font-mono text-slate-400 align-top">{idx + 1}</td>
+                              <td className="py-3 px-3 space-y-1.5 align-top">
+                                <input
+                                  type="text"
+                                  value={ek.namaEkskul}
+                                  onChange={e => {
+                                    const updated = [...manualRaporDraft.nilaiEkskul];
+                                    updated[idx] = {
+                                      ...ek,
+                                      namaEkskul: e.target.value,
+                                      namaEkskulEn: translateEkskulName(e.target.value),
+                                    };
+                                    setManualRaporDraft({ ...manualRaporDraft, nilaiEkskul: updated });
+                                  }}
+                                  className="w-full py-1.5 px-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-semibold text-slate-900 dark:text-white"
+                                />
+                                <input
+                                  type="text"
+                                  value={ek.namaEkskulEn || translateEkskulName(ek.namaEkskul)}
+                                  onChange={e => {
+                                    const updated = [...manualRaporDraft.nilaiEkskul];
+                                    updated[idx] = { ...ek, namaEkskulEn: e.target.value };
+                                    setManualRaporDraft({ ...manualRaporDraft, nilaiEkskul: updated });
+                                  }}
+                                  placeholder="English club name..."
+                                  className="w-full py-1 px-2.5 bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 rounded-lg text-[11px] italic text-slate-600 dark:text-slate-300"
+                                />
+                              </td>
+                              <td className="py-3 px-3 align-top">
+                                <select
+                                  value={ek.predikat}
+                                  onChange={e => {
+                                    const nextPred = e.target.value as 'Sangat Baik' | 'Baik' | 'Cukup' | 'Kurang';
+                                    const updated = [...manualRaporDraft.nilaiEkskul];
+                                    updated[idx] = {
+                                      ...ek,
+                                      predikat: nextPred,
+                                      keterangan: buildDefaultEkskulKeterangan(ek.namaEkskul, nextPred),
+                                      keteranganEn: generateEnglishEkskulDesc(ek.namaEkskul, nextPred),
+                                    };
+                                    setManualRaporDraft({ ...manualRaporDraft, nilaiEkskul: updated });
+                                  }}
+                                  className="w-full py-1.5 px-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-bold text-slate-900 dark:text-white cursor-pointer"
+                                >
+                                  {PREDIKAT_EKSKUL_LIST.map(p => (
+                                    <option key={p} value={p}>{p}</option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="py-3 px-3 space-y-1.5 align-top">
+                                <input
+                                  type="text"
+                                  value={ek.keterangan}
+                                  onChange={e => {
+                                    const updated = [...manualRaporDraft.nilaiEkskul];
+                                    updated[idx] = { ...ek, keterangan: e.target.value };
+                                    setManualRaporDraft({ ...manualRaporDraft, nilaiEkskul: updated });
+                                  }}
+                                  className="w-full py-1.5 px-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-200"
+                                />
+                                <input
+                                  type="text"
+                                  value={ek.keteranganEn || generateEnglishEkskulDesc(ek.namaEkskul, ek.predikat)}
+                                  onChange={e => {
+                                    const updated = [...manualRaporDraft.nilaiEkskul];
+                                    updated[idx] = { ...ek, keteranganEn: e.target.value };
+                                    setManualRaporDraft({ ...manualRaporDraft, nilaiEkskul: updated });
+                                  }}
+                                  placeholder="English description..."
+                                  className="w-full py-1 px-2.5 bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 rounded-lg text-[11px] italic text-slate-600 dark:text-slate-300"
+                                />
+                              </td>
+                              <td className="py-3 px-2 text-center align-top">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setManualRaporDraft({
+                                      ...manualRaporDraft,
+                                      nilaiEkskul: manualRaporDraft.nilaiEkskul.filter((_, i) => i !== idx),
+                                    })
+                                  }
+                                  className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer"
+                                  title="Hapus Ekstrakurikuler"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-8 text-center text-xs text-slate-400 bg-white dark:bg-slate-900/40 rounded-xl border border-slate-200 dark:border-slate-800">
+                  Belum ada data siswa yang tersedia.
                 </div>
               )}
             </div>
@@ -3632,28 +5345,37 @@ export const RaporView: React.FC<RaporViewProps> = ({
                             </tr>
                           </thead>
                           <tbody>
-                            {activePrintRapor.nilaiEkskul.map((e, idx) => {
-                              const enEkskul = translateEkskulName(e.namaEkskul, e.namaEkskulEn);
-                              const predEkskul = translateEkskulPredicate(e.predikat);
-                              const enDesc = generateEnglishEkskulDesc(e.namaEkskul, e.predikat, e.keteranganEn);
-                              return (
-                                <tr key={idx}>
-                                  <td className="border border-black p-1 text-center align-top">{idx + 1}</td>
-                                  <td className="border border-black p-1 align-top">
-                                    {showId && <div className="font-semibold">{e.namaEkskul}</div>}
-                                    {showEn && <div className={isEn ? 'font-semibold' : 'text-[8.5px] italic text-slate-600'}>{enEkskul}</div>}
-                                  </td>
-                                  <td className="border border-black p-1 text-center font-bold align-top">
-                                    {showId && <div>{predEkskul.id}</div>}
-                                    {showEn && <div className={isEn ? '' : 'text-[8.5px] italic font-normal text-slate-600'}>{predEkskul.en}</div>}
-                                  </td>
-                                  <td className="border border-black p-1 align-top">
-                                    {showId && <div>{e.keterangan}</div>}
-                                    {showEn && <div className={isEn ? '' : 'text-[8.5px] italic text-slate-600 mt-0.5'}>{enDesc}</div>}
-                                  </td>
-                                </tr>
-                              );
-                            })}
+                            {activePrintRapor.nilaiEkskul.length === 0 ? (
+                              <tr>
+                                <td className="border border-black p-1 text-center">-</td>
+                                <td colSpan={3} className="border border-black p-1 text-center italic text-slate-500">
+                                  {biInline('Tidak mengikuti kegiatan ekstrakurikuler', 'No extracurricular activities recorded')}
+                                </td>
+                              </tr>
+                            ) : (
+                              activePrintRapor.nilaiEkskul.map((e, idx) => {
+                                const enEkskul = translateEkskulName(e.namaEkskul, e.namaEkskulEn);
+                                const predEkskul = translateEkskulPredicate(e.predikat);
+                                const enDesc = generateEnglishEkskulDesc(e.namaEkskul, e.predikat, e.keteranganEn);
+                                return (
+                                  <tr key={idx}>
+                                    <td className="border border-black p-1 text-center align-top">{idx + 1}</td>
+                                    <td className="border border-black p-1 align-top">
+                                      {showId && <div className="font-semibold">{e.namaEkskul}</div>}
+                                      {showEn && <div className={isEn ? 'font-semibold' : 'text-[8.5px] italic text-slate-600'}>{enEkskul}</div>}
+                                    </td>
+                                    <td className="border border-black p-1 text-center font-bold align-top">
+                                      {showId && <div>{predEkskul.id}</div>}
+                                      {showEn && <div className={isEn ? '' : 'text-[8.5px] italic font-normal text-slate-600'}>{predEkskul.en}</div>}
+                                    </td>
+                                    <td className="border border-black p-1 align-top">
+                                      {showId && <div>{e.keterangan}</div>}
+                                      {showEn && <div className={isEn ? '' : 'text-[8.5px] italic text-slate-600 mt-0.5'}>{enDesc}</div>}
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
                           </tbody>
                         </table>
                       </div>
@@ -3697,41 +5419,124 @@ export const RaporView: React.FC<RaporViewProps> = ({
                       </div>
                     </div>
 
-                    {/* D. Catatan Wali Kelas & P5 */}
-                    <div className="mb-2.5 font-sans text-[9.5px] space-y-2">
-                      {activePrintRapor.projekPancasila && (
-                        <div className="border border-black p-2 rounded">
-                          <div className="font-bold text-[10px] text-black uppercase mb-0.5">
-                            {biInline('D. CAPAIAN PROJEK PROFIL PELAJAR PANCASILA (P5):', 'D. PANCASILA STUDENT PROFILE PROJECT (P5) ACHIEVEMENT:')}
-                          </div>
-                          {showId && <p className="text-black leading-snug">{activePrintRapor.projekPancasila}</p>}
-                          {showEn && (
-                            <p className={`${isEn ? 'text-black leading-snug' : 'italic text-slate-700 leading-snug mt-0.5 text-[8.5px]'}`}>
-                              {generateEnglishProjekP5(activePrintRapor.projekPancasilaEn)}
-                            </p>
+                    {/* D. Capaian Kokurikuler / P5 & Catatan Wali Kelas */}
+                    {(() => {
+                      const matchingKokur = kokurList.filter(k => {
+                        const sMatch = activeSiswaObj
+                          ? isSiswaMatchKokur(activeSiswaObj, k)
+                          : (k.tingkatKelas === 'Semua Kelas' || k.tingkatKelas === activePrintRapor.tingkatKelas);
+                        const hasGrade = Boolean(k.catatanSiswa?.[activePrintRapor.siswaId]);
+                        return sMatch || hasGrade;
+                      });
+                      const hasProjekSection = matchingKokur.length > 0 || Boolean(activePrintRapor.projekPancasila);
+                      return (
+                        <div className="mb-2.5 font-sans text-[9.5px] space-y-2">
+                          {hasProjekSection && (
+                            <div className="border border-black p-2 rounded">
+                              <div className="font-bold text-[10px] text-black uppercase mb-1">
+                                {biInline(
+                                  'D. DATA KOKURIKULER & CAPAIAN PROJEK PROFIL PELAJAR PANCASILA (P5):',
+                                  'D. CO-CURRICULAR & PANCASILA STUDENT PROFILE PROJECT (P5) ACHIEVEMENT:'
+                                )}
+                              </div>
+                              {matchingKokur.length > 0 ? (
+                                <table className="w-full border-collapse border border-black text-[9px] mt-1">
+                                  <thead>
+                                    <tr className="bg-slate-100 font-bold text-center">
+                                      <th className="border border-black p-1 w-6">No</th>
+                                      <th className="border border-black p-1 text-left w-[36%]">
+                                        {biInline('Tema Projek & Dimensi', 'Project Theme & Dimensions')}
+                                      </th>
+                                      <th className="border border-black p-1 w-24">
+                                        {biInline('Predikat', 'Predicate')}
+                                      </th>
+                                      <th className="border border-black p-1 text-left">
+                                        {biInline('Deskripsi Capaian', 'Achievement Description')}
+                                      </th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {matchingKokur.map((k, kIdx) => {
+                                      const gradeObj = k.catatanSiswa?.[activePrintRapor.siswaId];
+                                      const predId = gradeObj?.predikat || 'Berkembang Sesuai Harapan';
+                                      const predEnMap: Record<string, string> = {
+                                        'Sangat Berkembang': 'Developed Very Well',
+                                        'Berkembang Sesuai Harapan': 'Developed As Expected',
+                                        'Mulai Berkembang': 'Starting to Develop',
+                                        'Belum Berkembang': 'Not Yet Developed',
+                                      };
+                                      const predEn = predEnMap[predId] || 'Developed As Expected';
+                                      const descId = gradeObj?.catatan || k.deskripsi;
+                                      const descEn = k.deskripsiEn || generateEnglishProjekP5();
+                                      return (
+                                        <tr key={k.id}>
+                                          <td className="border border-black p-1 text-center align-top">{kIdx + 1}</td>
+                                          <td className="border border-black p-1 align-top">
+                                            {showId && <div className="font-bold text-black">{k.namaProjek}</div>}
+                                            {showEn && (
+                                              <div className={isEn ? 'font-bold text-black' : 'text-[8px] italic text-slate-700'}>
+                                                {k.namaProjekEn || k.namaProjek}
+                                              </div>
+                                            )}
+                                            <div className="text-[8px] text-slate-700 mt-0.5">
+                                              Dimensi: {k.dimensi.join(', ')}
+                                            </div>
+                                          </td>
+                                          <td className="border border-black p-1 text-center font-bold align-top">
+                                            {showId && <div>{predId}</div>}
+                                            {showEn && (
+                                              <div className={isEn ? '' : 'text-[8px] italic font-normal text-slate-600'}>
+                                                {predEn}
+                                              </div>
+                                            )}
+                                          </td>
+                                          <td className="border border-black p-1 align-top leading-snug">
+                                            {showId && <div>{descId}</div>}
+                                            {showEn && (
+                                              <div className={isEn ? '' : 'text-[8px] italic text-slate-700 mt-0.5'}>
+                                                {descEn}
+                                              </div>
+                                            )}
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              ) : (
+                                <>
+                                  {showId && <p className="text-black leading-snug">{activePrintRapor.projekPancasila}</p>}
+                                  {showEn && (
+                                    <p className={`${isEn ? 'text-black leading-snug' : 'italic text-slate-700 leading-snug mt-0.5 text-[8.5px]'}`}>
+                                      {generateEnglishProjekP5(activePrintRapor.projekPancasilaEn)}
+                                    </p>
+                                  )}
+                                </>
+                              )}
+                            </div>
                           )}
-                        </div>
-                      )}
 
-                      <div className="border border-black p-2 rounded">
-                        <div className="font-bold text-[10px] text-black uppercase mb-0.5">
-                          {biInline(
-                            `${activePrintRapor.projekPancasila ? 'E' : 'D'}. CATATAN PERKEMBANGAN & MOTIVASI WALI KELAS:`,
-                            `${activePrintRapor.projekPancasila ? 'E' : 'D'}. HOMEROOM TEACHER'S NOTES & MOTIVATION:`
-                          )}
+                          <div className="border border-black p-2 rounded">
+                            <div className="font-bold text-[10px] text-black uppercase mb-0.5">
+                              {biInline(
+                                `${hasProjekSection ? 'E' : 'D'}. CATATAN PERKEMBANGAN & MOTIVASI WALI KELAS:`,
+                                `${hasProjekSection ? 'E' : 'D'}. HOMEROOM TEACHER'S NOTES & MOTIVATION:`
+                              )}
+                            </div>
+                            {showId && (
+                              <p className="italic text-black leading-snug">
+                                "{activePrintRapor.catatanWaliKelas}"
+                              </p>
+                            )}
+                            {showEn && (
+                              <p className={`italic leading-snug ${isEn ? 'text-black' : 'text-slate-700 mt-0.5 text-[8.5px]'}`}>
+                                "{generateEnglishHomeroomNote(activePrintRapor.siswaNama, avgScoreNum, activePrintRapor.catatanWaliKelasEn)}"
+                              </p>
+                            )}
+                          </div>
                         </div>
-                        {showId && (
-                          <p className="italic text-black leading-snug">
-                            "{activePrintRapor.catatanWaliKelas}"
-                          </p>
-                        )}
-                        {showEn && (
-                          <p className={`italic leading-snug ${isEn ? 'text-black' : 'text-slate-700 mt-0.5 text-[8.5px]'}`}>
-                            "{generateEnglishHomeroomNote(activePrintRapor.siswaNama, avgScoreNum, activePrintRapor.catatanWaliKelasEn)}"
-                          </p>
-                        )}
-                      </div>
-                    </div>
+                      );
+                    })()}
 
                     {/* Keputusan Kenaikan */}
                     <div className="mb-2.5 font-sans text-[10px] p-2 border border-black rounded text-center font-bold bg-slate-50">
@@ -4054,6 +5859,136 @@ export const RaporView: React.FC<RaporViewProps> = ({
                 </div>
               </div>
 
+              {/* Nilai Kegiatan Ekstrakurikuler */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <span className="font-bold text-slate-700 dark:text-slate-300">
+                    Nilai Kegiatan Ekstrakurikuler ({editingRapor.nilaiEkskul.length}):
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const defaultName = ekskulList[0]?.namaEkskul || 'Praja Muda Karana (Pramuka)';
+                      setEditingRapor({
+                        ...editingRapor,
+                        nilaiEkskul: [
+                          ...editingRapor.nilaiEkskul,
+                          {
+                            ekskulId: ekskulList[0]?.id,
+                            namaEkskul: defaultName,
+                            namaEkskulEn: translateEkskulName(defaultName),
+                            predikat: 'Baik',
+                            keterangan: buildDefaultEkskulKeterangan(defaultName, 'Baik'),
+                            keteranganEn: generateEnglishEkskulDesc(defaultName, 'Baik'),
+                          },
+                        ],
+                      });
+                    }}
+                    className="px-2.5 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Tambah Ekskul</span>
+                  </button>
+                </div>
+                <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold">
+                      <tr>
+                        <th className="p-2 w-48">Ekstrakurikuler</th>
+                        <th className="p-2 w-32">Predikat</th>
+                        <th className="p-2">Keterangan</th>
+                        <th className="p-2 w-10 text-center">Hapus</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {editingRapor.nilaiEkskul.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="p-3 text-center text-slate-400">
+                            Belum ada data ekstrakurikuler. Klik Tambah Ekskul.
+                          </td>
+                        </tr>
+                      ) : (
+                        editingRapor.nilaiEkskul.map((ek, idx) => (
+                          <tr key={`${ek.ekskulId || ek.namaEkskul}-${idx}`}>
+                            <td className="p-2">
+                              <input
+                                type="text"
+                                list="ekskul-master-options"
+                                value={ek.namaEkskul}
+                                onChange={e => {
+                                  const val = e.target.value;
+                                  const matchedClub = ekskulList.find(c => c.namaEkskul.toLowerCase() === val.trim().toLowerCase());
+                                  const updated = [...editingRapor.nilaiEkskul];
+                                  updated[idx] = {
+                                    ...ek,
+                                    ekskulId: matchedClub?.id ?? ek.ekskulId,
+                                    namaEkskul: val,
+                                    namaEkskulEn: translateEkskulName(val),
+                                  };
+                                  setEditingRapor({ ...editingRapor, nilaiEkskul: updated });
+                                }}
+                                className="w-full p-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg font-semibold"
+                              />
+                            </td>
+                            <td className="p-2">
+                              <select
+                                value={ek.predikat}
+                                onChange={e => {
+                                  const nextPred = e.target.value as 'Sangat Baik' | 'Baik' | 'Cukup' | 'Kurang';
+                                  const updated = [...editingRapor.nilaiEkskul];
+                                  updated[idx] = {
+                                    ...ek,
+                                    predikat: nextPred,
+                                    keteranganEn: generateEnglishEkskulDesc(ek.namaEkskul, nextPred),
+                                  };
+                                  setEditingRapor({ ...editingRapor, nilaiEkskul: updated });
+                                }}
+                                className="w-full p-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg font-semibold cursor-pointer"
+                              >
+                                {PREDIKAT_EKSKUL_LIST.map(p => (
+                                  <option key={p} value={p}>{p}</option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="p-2">
+                              <input
+                                type="text"
+                                value={ek.keterangan}
+                                onChange={e => {
+                                  const updated = [...editingRapor.nilaiEkskul];
+                                  updated[idx] = { ...ek, keterangan: e.target.value };
+                                  setEditingRapor({ ...editingRapor, nilaiEkskul: updated });
+                                }}
+                                className="w-full p-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg"
+                              />
+                            </td>
+                            <td className="p-2 text-center">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingRapor({
+                                    ...editingRapor,
+                                    nilaiEkskul: editingRapor.nilaiEkskul.filter((_, i) => i !== idx),
+                                  })
+                                }
+                                className="p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                  <datalist id="ekskul-master-options">
+                    {ekskulList.map(ek => (
+                      <option key={ek.id} value={ek.namaEkskul} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
+
               {/* Catatan Wali Kelas */}
               <div className={showBilingualEditFields ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>
                 <div>
@@ -4239,6 +6174,191 @@ export const RaporView: React.FC<RaporViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 4: PENILAIAN SISWA DATA KOKURIKULER (P5) */}
+      {/* ========================================================================= */}
+      {gradingKokurId && (() => {
+        const activeKokur = kokurList.find(k => k.id === gradingKokurId);
+        if (!activeKokur) return null;
+        const matchedStudents = siswaList.filter(s => isSiswaMatchKokur(s, activeKokur));
+        const baseStudents = matchedStudents.length > 0 ? matchedStudents : siswaList;
+        const visibleStudents = baseStudents.filter(
+          s => gradingFilterKelas === 'Semua' || isSiswaInKelas(s, gradingFilterKelas)
+        );
+        const setBulkPredikatAll = (predikat: 'Sangat Berkembang' | 'Berkembang Sesuai Harapan' | 'Mulai Berkembang' | 'Belum Berkembang') => {
+          setGradingDraftMap(prev => {
+            const next = { ...prev };
+            visibleStudents.forEach(s => {
+              next[s.id] = {
+                predikat,
+                catatan: `Menunjukkan capaian ${predikat} dalam projek "${activeKokur.namaProjek}" pada dimensi ${activeKokur.dimensi.slice(0, 2).join(' dan ')}.`,
+              };
+            });
+            return next;
+          });
+        };
+
+        return (
+          <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-[150] flex items-center justify-center p-4 overflow-y-auto">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-5xl w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 my-8 max-h-[90vh] overflow-y-auto">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+                <div>
+                  <div className="text-[11px] font-semibold text-purple-600 dark:text-purple-400">
+                    Penilaian Projek Kokurikuler (P5) · {activeKokur.fase} · {activeKokur.tingkatKelas}
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                    {activeKokur.namaProjek}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Dimensi: {activeKokur.dimensi.join(', ')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGradingKokurId(null)}
+                  className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-500 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
+                <div className="flex items-center gap-2">
+                  <Filter className="w-3.5 h-3.5 text-slate-400" />
+                  <select
+                    value={gradingFilterKelas}
+                    onChange={e => setGradingFilterKelas(e.target.value)}
+                    className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-semibold cursor-pointer"
+                  >
+                    <option value="Semua">Semua Kelas ({baseStudents.length} Siswa)</option>
+                    {availableKelasList.map(k => (
+                      <option key={k} value={k}>{k}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 mr-1">Set Massal:</span>
+                  {PREDIKAT_P5_LIST.map(p => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setBulkPredikatAll(p)}
+                      className="px-2.5 py-1 bg-white dark:bg-slate-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors"
+                    >
+                      {p === 'Sangat Berkembang' ? 'SB' : p === 'Berkembang Sesuai Harapan' ? 'BSH' : p === 'Mulai Berkembang' ? 'MB' : 'BB'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[11px]">
+                      <th className="py-2.5 px-3 w-10 text-center">No</th>
+                      <th className="py-2.5 px-3 w-52">Nama Siswa & Kelas</th>
+                      <th className="py-2.5 px-3 w-52">Predikat Perkembangan</th>
+                      <th className="py-2.5 px-3">Catatan Capaian Projek</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {visibleStudents.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="py-8 text-center text-slate-400">
+                          Tidak ada siswa pada filter kelas terpilih.
+                        </td>
+                      </tr>
+                    ) : (
+                      visibleStudents.map((s, sIdx) => {
+                        const cur = gradingDraftMap[s.id] || {
+                          predikat: 'Berkembang Sesuai Harapan' as const,
+                          catatan: '',
+                        };
+                        return (
+                          <tr key={s.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                            <td className="py-2.5 px-3 text-center font-mono text-slate-400">{sIdx + 1}</td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-bold text-slate-900 dark:text-white">{s.nama}</div>
+                              <div className="text-[11px] text-slate-400">{s.kelas}</div>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <select
+                                value={cur.predikat}
+                                onChange={e => {
+                                  const nextPred = e.target.value as 'Sangat Berkembang' | 'Berkembang Sesuai Harapan' | 'Mulai Berkembang' | 'Belum Berkembang';
+                                  setGradingDraftMap(prev => ({
+                                    ...prev,
+                                    [s.id]: {
+                                      predikat: nextPred,
+                                      catatan:
+                                        prev[s.id]?.catatan ||
+                                        `Menunjukkan capaian ${nextPred} dalam projek "${activeKokur.namaProjek}".`,
+                                    },
+                                  }));
+                                }}
+                                className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-semibold cursor-pointer text-[11px]"
+                              >
+                                {PREDIKAT_P5_LIST.map(p => (
+                                  <option key={p} value={p}>{p}</option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <input
+                                type="text"
+                                value={cur.catatan}
+                                onChange={e =>
+                                  setGradingDraftMap(prev => ({
+                                    ...prev,
+                                    [s.id]: {
+                                      predikat: cur.predikat,
+                                      catatan: e.target.value,
+                                    },
+                                  }))
+                                }
+                                placeholder="Catatan perkembangan siswa pada projek ini..."
+                                className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white text-[11px]"
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setGradingKokurId(null)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSaveGradingKokur(false)}
+                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Simpan Penilaian</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSaveGradingKokur(true)}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Simpan & Terapkan ke Rapor</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
     </div>
   );

@@ -353,31 +353,52 @@ async function firestoreRestQueryCollection(
 ): Promise<Array<{ id: string } & Record<string, any>>> {
   const headers = await getOptionalAuthHeaders();
   const rawDocs: Array<{ id: string } & Record<string, any>> = [];
-  const seenTokens = new Set<string>();
-  let pageToken: string | undefined;
+  const seenLastNames = new Set<string>();
+  const pageSize = 300;
+  let lastDocName: string | undefined;
 
-  do {
-    const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
-    const url = `${getFirestoreRestBase()}/${encodeURIComponent(collectionName)}?pageSize=200${tokenParam}&key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+  while (true) {
+    const structuredQuery: Record<string, any> = {
+      from: [{ collectionId: collectionName }],
+      orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
+      limit: pageSize
+    };
+    if (lastDocName) {
+      structuredQuery.startAt = {
+        values: [{ referenceValue: lastDocName }],
+        before: false
+      };
+    }
+
+    const url = `${getFirestoreRestBase()}:runQuery?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
     const res = await fetchWithTimeout(
       url,
       {
-        method: 'GET',
-        headers
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ structuredQuery })
       },
       FIRESTORE_REST_TIMEOUT_MS,
-      `restList(${collectionName})`
+      `restRunQuery(${collectionName})`
     );
     if (!res.ok) {
       const text = await res.text().catch(() => '');
       throw new Error(`HTTP ${res.status} ${text}`);
     }
-    const payload = (await res.json()) as {
-      documents?: Array<{ name?: string; fields?: Record<string, any> }>;
-      nextPageToken?: string;
-    };
-    for (const docItem of payload.documents || []) {
+
+    const payload = (await res.json()) as Array<{
+      document?: { name?: string; fields?: Record<string, any> };
+      readTime?: string;
+    }>;
+
+    let pageDocCount = 0;
+    let pageLastDocName: string | undefined;
+
+    for (const row of Array.isArray(payload) ? payload : []) {
+      const docItem = row?.document;
       if (!docItem?.name) continue;
+      pageDocCount++;
+      pageLastDocName = docItem.name;
       const parts = docItem.name.split('/');
       const docId = parts[parts.length - 1];
       const fields = docItem.fields || {};
@@ -387,14 +408,18 @@ async function firestoreRestQueryCollection(
       }
       rawDocs.push({ ...parsed, id: docId });
     }
-    const nextToken = payload.nextPageToken;
-    if (nextToken && !seenTokens.has(nextToken)) {
-      seenTokens.add(nextToken);
-      pageToken = nextToken;
+
+    if (
+      pageDocCount >= pageSize &&
+      pageLastDocName &&
+      !seenLastNames.has(pageLastDocName)
+    ) {
+      seenLastNames.add(pageLastDocName);
+      lastDocName = pageLastDocName;
     } else {
-      pageToken = undefined;
+      break;
     }
-  } while (pageToken);
+  }
 
   return rawDocs;
 }

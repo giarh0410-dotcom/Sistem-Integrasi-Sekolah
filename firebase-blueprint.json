@@ -610,6 +610,120 @@
     "edu_schoolSettings": {
       "schema": { "$ref": "#/entities/SchoolSettings" },
       "description": "General school profile settings document"
+    },
+    "edu_gajiList": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "penerimaId": { "type": "string" },
+          "penerimaNama": { "type": "string" },
+          "jabatan": { "type": "string" },
+          "bulan": { "type": "string" },
+          "totalDiterima": { "type": "number" },
+          "status": { "type": "string" }
+        },
+        "required": ["id", "penerimaNama", "bulan", "totalDiterima", "status"]
+      },
+      "description": "Teacher and staff payroll records"
+    },
+    "edu_raporList": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "siswaId": { "type": "string" },
+          "siswaNama": { "type": "string" },
+          "kelas": { "type": "string" },
+          "semester": { "type": "string" },
+          "tahunAjaran": { "type": "string" },
+          "nilaiMapel": { "type": "array" },
+          "nilaiEkskul": { "type": "array" },
+          "projekPancasila": { "type": "array" },
+          "projekPancasilaEn": { "type": "array" }
+        },
+        "required": ["id", "siswaId", "siswaNama", "kelas", "semester", "tahunAjaran"]
+      },
+      "description": "School report card records (Rapor Sekolah)"
+    },
+    "edu_raporTahfidzList": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "siswaId": { "type": "string" },
+          "siswaNama": { "type": "string" },
+          "kelas": { "type": "string" },
+          "semester": { "type": "string" },
+          "tahunAjaran": { "type": "string" }
+        },
+        "required": ["id", "siswaId", "siswaNama", "kelas", "semester", "tahunAjaran"]
+      },
+      "description": "Tahfidz report card records"
+    },
+    "edu_tujuanPembelajaranList": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "kodeTp": { "type": "string" },
+          "mataPelajaran": { "type": "string" },
+          "kelas": { "type": "string" },
+          "semester": { "type": "string" },
+          "deskripsi": { "type": "string" }
+        },
+        "required": ["id", "mataPelajaran", "kelas", "deskripsi"]
+      },
+      "description": "Kurikulum Merdeka learning objectives (Tujuan Pembelajaran)"
+    },
+    "edu_kokurikulerList": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "kodeProjek": { "type": "string" },
+          "judulProjek": { "type": "string" },
+          "judulProjekEn": { "type": "string" },
+          "tema": { "type": "string" },
+          "dimensiP5": { "type": "array" },
+          "kelasTarget": { "type": "string" },
+          "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+          "tahunAjaran": { "type": "string" },
+          "koordinatorNama": { "type": "string" },
+          "deskripsiProjek": { "type": "string" },
+          "deskripsiProjekEn": { "type": "string" },
+          "penilaianSiswa": { "type": "array" },
+          "status": { "type": "string", "enum": ["Aktif", "Selesai", "Draft"] },
+          "updatedAt": { "type": "string" }
+        },
+        "required": ["id", "kodeProjek", "judulProjek", "tema", "dimensiP5", "kelasTarget", "semester", "tahunAjaran", "status"]
+      },
+      "description": "Co-curricular P5 projects and student evaluations (Data Kokurikuler)"
+    },
+    "edu_modulAjarList": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "authorId": { "type": "string" },
+          "identitas": { "type": "object" },
+          "updatedAt": { "type": "string" }
+        },
+        "required": ["id", "identitas", "updatedAt"]
+      },
+      "description": "Kurikulum Merdeka lesson plan modules (Modul Ajar)"
+    },
+    "edu_kalenderList": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "judul": { "type": "string" },
+          "tanggal": { "type": "string" }
+        },
+        "required": ["id", "judul", "tanggal"]
+      },
+      "description": "Academic calendar events"
     }
   }
 }

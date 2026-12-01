@@ -20,7 +20,7 @@ export type CbtSubTab = 'bank_soal' | 'kisi_kisi' | 'jadwal_kartu' | 'denah_ruan
 export type KeuanganSubTab = 'pembayaran' | 'pengaturan_biaya' | 'rekap' | 'redaksi' | 'gaji';
 export type AdministrasiSubTab = 'modul_ajar' | 'cp' | 'atp' | 'kktp' | 'prota' | 'prosem' | 'jadwal' | 'kalender' | 'jurnal_guru';
 export type PengaturanSubTab = 'identitas' | 'logo' | 'fonnte' | 'jadwal' | 'sistem';
-export type RaporSubTab = 'cetak_rapor' | 'rapor_bilingual' | 'rapor_tahfidz' | 'tujuan_pembelajaran' | 'input_nilai' | 'leger_nilai' | 'pengaturan_rapor';
+export type RaporSubTab = 'cetak_rapor' | 'rapor_bilingual' | 'rapor_tahfidz' | 'tujuan_pembelajaran' | 'data_kokurikuler' | 'input_nilai' | 'nilai_ekskul' | 'leger_nilai' | 'pengaturan_rapor';
 
 export interface TarifBiaya {
   id: string;
@@ -850,6 +850,21 @@ export interface TujuanPembelajaranRapor {
   semester: 'Ganjil' | 'Genap';
   tujuanPembelajaran: string;
   tujuanPembelajaranEn?: string;
+  updatedAt?: string;
+}
+
+export interface KokurikulerItem {
+  id: string;
+  namaProjek: string;
+  namaProjekEn?: string;
+  fase: string; // e.g. "Fase D"
+  tingkatKelas: string; // e.g. "Kelas 7", "Kelas 8", "Kelas 9", "Semua Kelas"
+  semester: 'Ganjil' | 'Genap';
+  tahunAjaran: string; // e.g. "2026/2027"
+  deskripsi: string;
+  deskripsiEn?: string;
+  dimensi: string[]; // e.g. ['Beriman & Bertakwa kepada Tuhan YME', 'Gotong Royong', 'Kreatif']
+  catatanSiswa?: Record<string, { predikat: 'Sangat Berkembang' | 'Berkembang Sesuai Harapan' | 'Mulai Berkembang' | 'Belum Berkembang'; catatan: string }>;
   updatedAt?: string;
 }
 

@@ -1171,6 +1171,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </button>
                       )}
 
+                      {/* 2b. Data Kokurikuler / P5 (Guru / Admin) */}
+                      {currentRole !== 'siswa' && currentRole !== 'kepsek' && (
+                        <button
+                          onClick={() => {
+                            setActiveTab('rapor');
+                            if (setRaporSubTab) setRaporSubTab('data_kokurikuler');
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                            raporSubTab === 'data_kokurikuler'
+                              ? 'bg-purple-600/15 text-purple-400 border border-purple-500/20 shadow-sm'
+                              : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+                            <span>Data Kokurikuler (P5)</span>
+                          </div>
+                          <span className="text-[9px] bg-purple-500/20 text-purple-300 border border-purple-500/30 px-1 py-0.5 rounded font-bold">
+                            P5
+                          </span>
+                        </button>
+                      )}
+
                       {/* 3. Input Nilai Massal (Guru / Admin) */}
                       {currentRole !== 'siswa' && currentRole !== 'kepsek' && (
                         <button
@@ -1190,6 +1213,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           </div>
                           <span className="text-[9px] bg-blue-500/20 text-blue-300 border border-blue-500/30 px-1 py-0.5 rounded font-bold">
                             Mapel
+                          </span>
+                        </button>
+                      )}
+
+                      {/* 3b. Input Nilai Ekstrakurikuler (Guru / Admin) */}
+                      {currentRole !== 'siswa' && currentRole !== 'kepsek' && (
+                        <button
+                          onClick={() => {
+                            setActiveTab('rapor');
+                            if (setRaporSubTab) setRaporSubTab('nilai_ekskul');
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                            raporSubTab === 'nilai_ekskul'
+                              ? 'bg-teal-600/15 text-teal-400 border border-teal-500/25 shadow-sm'
+                              : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Award className="w-3.5 h-3.5 text-teal-400" />
+                            <span>Input Nilai Ekskul</span>
+                          </div>
+                          <span className="text-[9px] bg-teal-500/20 text-teal-300 border border-teal-500/30 px-1 py-0.5 rounded font-bold">
+                            Ekskul
                           </span>
                         </button>
                       )}

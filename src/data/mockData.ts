@@ -22,7 +22,8 @@ import {
   GajiPembayaran,
   RaporSiswa,
   RaporTahfidzSiswa,
-  TujuanPembelajaranRapor
+  TujuanPembelajaranRapor,
+  KokurikulerItem
 } from '../types/school';
 import { DEFAULT_SAS_BANK_SOAL } from './defaultBankSoal';
 
@@ -2085,3 +2086,33 @@ export const INITIAL_TUJUAN_PEMBELAJARAN: TujuanPembelajaranRapor[] = [
     updatedAt: '2026-07-15T08:00:00Z'
   }
 ];
+
+export const INITIAL_KOKURIKULER: KokurikulerItem[] = [
+  {
+    id: 'kokur-p5-1',
+    namaProjek: 'Kewirausahaan Kreatif & Pengolahan Sampah Organik (Eco-preneurship)',
+    namaProjekEn: 'Creative Entrepreneurship & Organic Waste Management (Eco-preneurship)',
+    fase: 'Fase D',
+    tingkatKelas: 'Kelas 8',
+    semester: 'Ganjil',
+    tahunAjaran: '2026/2027',
+    deskripsi: 'Projek Penguatan Profil Pelajar Pancasila (P5) bertema Kewirausahaan, melatih peserta didik merancang produk inovatif ramah lingkungan dari daur ulang sampah organik dan botol plastik serta memasarkannya secara kolaboratif.',
+    deskripsiEn: 'Project Strengthening Pancasila Student Profile (P5) with an Entrepreneurship theme, training students to design innovative eco-friendly products from recycled organic waste and plastic bottles collaboratively.',
+    dimensi: ['Beriman & Bertakwa kepada Tuhan YME', 'Gotong Royong', 'Kreatif', 'Mandiri'],
+    updatedAt: '2026-07-15T08:00:00Z'
+  },
+  {
+    id: 'kokur-p5-2',
+    namaProjek: 'Kearifan Lokal dan Kesenian Tradisional Nusantara',
+    namaProjekEn: 'Local Wisdom and Archipelago Traditional Arts',
+    fase: 'Fase D',
+    tingkatKelas: 'Kelas 7',
+    semester: 'Ganjil',
+    tahunAjaran: '2026/2027',
+    deskripsi: 'Mengeksplorasi nilai-nilai luhur kearifan lokal budaya Nusantara melalui pertunjukan seni tari tradisional, pameran kuliner daerah, dan pelestarian bahasa ibu.',
+    deskripsiEn: 'Exploring noble values of local wisdom of Nusantara culture through traditional dance performances, regional culinary exhibitions, and mother tongue preservation.',
+    dimensi: ['Berkebhinekaan Global', 'Gotong Royong', 'Bernalar Kritis'],
+    updatedAt: '2026-07-15T08:00:00Z'
+  }
+];
+

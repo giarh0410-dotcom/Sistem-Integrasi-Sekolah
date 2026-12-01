@@ -1,4 +1,5 @@
 const EVICTABLE_CACHE_KEYS = [
+  'edu_kokurikulerList',
   'edu_administrasiList',
   'edu_hasilUjianList',
   'edu_bankSoalList',

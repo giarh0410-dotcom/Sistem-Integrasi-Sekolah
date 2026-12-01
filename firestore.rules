@@ -1,9 +1,31 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Global Safety Net & Open Access for School App Collections
+    // Default-deny global safety net
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
+    }
+
+    function isValidDocId(docId) {
+      return docId is string && docId.size() > 0 && docId.size() <= 256;
+    }
+
+    function isEduCollection(col) {
+      return col is string && col.matches('^edu_[a-zA-Z0-9_]+$');
+    }
+
+    // Connection health check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Scoped rules for school application collections
+    match /{col}/{docId} {
+      allow read: if isEduCollection(col);
+      allow create, update: if isEduCollection(col)
+                            && isValidDocId(docId)
+                            && request.resource.data is map;
+      allow delete: if isEduCollection(col) && isValidDocId(docId);
     }
   }
 }

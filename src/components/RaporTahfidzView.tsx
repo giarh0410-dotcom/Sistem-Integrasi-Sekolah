@@ -132,14 +132,14 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
 
   // Student list classes
   const availableKelasList = useMemo(() => {
-    const list = Array.from(new Set(siswaList.map(s => s.kelas).filter(Boolean)));
+    const list = Array.from(new Set(siswaList.map(s => (s.kelas || '').trim()).filter(Boolean)));
     return list.sort((a, b) => a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' }));
   }, [siswaList]);
 
   const modalFilteredSiswaList = useMemo(() => {
     const base = modalKelasFilter === 'Semua'
       ? siswaList
-      : siswaList.filter(s => s.kelas === modalKelasFilter);
+      : siswaList.filter(s => (s.kelas || '').trim() === modalKelasFilter);
     return [...base].sort((a, b) => {
       const cmpKelas = (a.kelas || '').localeCompare(b.kelas || '', 'id', { numeric: true, sensitivity: 'base' });
       if (cmpKelas !== 0) return cmpKelas;
@@ -222,7 +222,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
     }
 
     return raporTahfidzList.filter(item => {
-      const matchKelas = selectedKelas === 'Semua' || item.kelas === selectedKelas;
+      const matchKelas = selectedKelas === 'Semua' || (item.kelas || '').trim() === selectedKelas;
       const matchStatus = selectedStatus === 'Semua' || item.status === selectedStatus;
       const matchQuery = !searchQuery || 
         item.siswaNama.toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -470,7 +470,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                 setModalKelasFilter(initialKelas);
                 const pool = initialKelas === 'Semua'
                   ? siswaList
-                  : siswaList.filter(s => s.kelas === initialKelas);
+                  : siswaList.filter(s => (s.kelas || '').trim() === initialKelas);
                 const unEvaluated =
                   pool.find(s => !raporTahfidzList.some(r => r.siswaId === s.id)) ||
                   pool[0] ||
@@ -1320,7 +1320,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                           setModalKelasFilter(nextKelas);
                           const candidates = (nextKelas === 'Semua'
                             ? siswaList
-                            : siswaList.filter(s => s.kelas === nextKelas)
+                            : siswaList.filter(s => (s.kelas || '').trim() === nextKelas)
                           ).sort((a, b) => (a.nama || '').localeCompare(b.nama || '', 'id', { sensitivity: 'base' }));
                           const nextTarget =
                             candidates.find(s => !raporTahfidzList.some(r => r.siswaId === s.id)) ||
@@ -1341,7 +1341,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                       >
                         <option value="Semua">Semua Kelas ({siswaList.length})</option>
                         {availableKelasList.map(k => {
-                          const count = siswaList.filter(s => s.kelas === k).length;
+                          const count = siswaList.filter(s => (s.kelas || '').trim() === k).length;
                           return (
                             <option key={k} value={k}>
                               {k} ({count} siswa)

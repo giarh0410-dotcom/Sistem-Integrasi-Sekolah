@@ -15,13 +15,19 @@ import { auth, db, OperationType, handleFirestoreError, isFirestoreQuotaError } 
 import firebaseConfig from '../../firebase-applet-config.json';
 
 // Optional MongoDB-compatible Firestore backend state (when MONGODB_URI is configured on server)
-let mongoBackendCache: { checkedAt: number; active: boolean; enabled: boolean } | null = null;
+let mongoBackendCache: { checkedAt: number; active: boolean; enabled: boolean; transientFailure?: boolean } | null = null;
 let mongoStatusInFlight: Promise<boolean> | null = null;
 
 export async function isMongoBackendActive(forceRefresh = false): Promise<boolean> {
   const now = Date.now();
   if (!forceRefresh && mongoBackendCache) {
-    const ttl = mongoBackendCache.active ? 60_000 : mongoBackendCache.enabled ? 5_000 : 30_000;
+    const ttl = mongoBackendCache.active
+      ? 60_000
+      : mongoBackendCache.transientFailure
+      ? 3_000
+      : mongoBackendCache.enabled
+      ? 5_000
+      : 30_000;
     if (now - mongoBackendCache.checkedAt < ttl) {
       return mongoBackendCache.active;
     }
@@ -35,7 +41,7 @@ export async function isMongoBackendActive(forceRefresh = false): Promise<boolea
       const res = await fetchWithTimeout(
         '/api/db/status',
         { method: 'GET', cache: 'no-store' },
-        3_000,
+        8_000,
         'mongoDbStatus'
       );
       if (res.status === 404 || res.status === 405) {
@@ -48,10 +54,11 @@ export async function isMongoBackendActive(forceRefresh = false): Promise<boolea
       };
       const enabled = Boolean(data?.enabled);
       const active = enabled && Boolean(data?.connected);
-      mongoBackendCache = { checkedAt: Date.now(), active, enabled };
+      const transientFailure = !res.ok || (enabled && !active);
+      mongoBackendCache = { checkedAt: Date.now(), active, enabled, transientFailure };
       return active;
     } catch {
-      mongoBackendCache = { checkedAt: Date.now(), active: false, enabled: false };
+      mongoBackendCache = { checkedAt: Date.now(), active: false, enabled: false, transientFailure: true };
       return false;
     } finally {
       mongoStatusInFlight = null;
@@ -1270,33 +1277,43 @@ export function dbSubscribeCollection<T>(
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let lastHash = '';
 
+  const startFallbackPolling = (intervalMs: number) => {
+    if (disposed || pollTimer) return;
+    const pollOnce = async () => {
+      if (disposed) return;
+      try {
+        const items = await dbFetchCollection<T>(collectionName, true, { rethrowOnTransient: true });
+        if (disposed) return;
+        const nextHash = canonicalStringify(items);
+        if (nextHash !== lastHash) {
+          lastHash = nextHash;
+          onData(items);
+        }
+      } catch (error) {
+        if (onError) onError(error);
+      }
+    };
+
+    void pollOnce();
+    if (!disposed) {
+      pollTimer = setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        void pollOnce();
+      }, intervalMs);
+    }
+  };
+
   const startSubscription = async () => {
     const useMongo = await isMongoBackendActive();
     if (disposed) return;
 
     if (useMongo) {
-      const pollOnce = async () => {
-        if (disposed) return;
-        try {
-          const items = await dbFetchCollection<T>(collectionName, true, { rethrowOnTransient: true });
-          if (disposed) return;
-          const nextHash = canonicalStringify(items);
-          if (nextHash !== lastHash) {
-            lastHash = nextHash;
-            onData(items);
-          }
-        } catch (error) {
-          if (onError) onError(error);
-        }
-      };
+      startFallbackPolling(5_000);
+      return;
+    }
 
-      await pollOnce();
-      if (!disposed) {
-        pollTimer = setInterval(() => {
-          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-          void pollOnce();
-        }, 5_000);
-      }
+    if (isSdkDegraded()) {
+      startFallbackPolling(12_000);
       return;
     }
 
@@ -1314,9 +1331,12 @@ export function dbSubscribeCollection<T>(
           cacheMap.set(d.id, canonicalStringify(data));
         });
         collectionCache.set(collectionName, cacheMap);
-        onData(reassembleDocsFromFirestore<T>(rawDocs));
+        const assembled = reassembleDocsFromFirestore<T>(rawDocs);
+        lastHash = canonicalStringify(assembled);
+        onData(assembled);
       },
       (error) => {
+        startFallbackPolling(12_000);
         if (onError) {
           onError(error);
           return;

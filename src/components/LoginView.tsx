@@ -385,10 +385,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
       // Always verify against freshest Firestore records before rejecting
       const [remoteGuru, remoteStaf, remoteSiswa, remoteSettings] = await Promise.all([
-        dbFetchCollection<Guru>('edu_guruList').catch(() => [] as Guru[]),
-        dbFetchCollection<Staf>('edu_stafList').catch(() => [] as Staf[]),
-        dbFetchCollection<Siswa>('edu_siswaList').catch(() => [] as Siswa[]),
-        dbFetchCollection<SchoolSettings>('edu_schoolSettings').catch(() => [] as SchoolSettings[])
+        dbFetchCollection<Guru>('edu_guruList', true).catch(() => [] as Guru[]),
+        dbFetchCollection<Staf>('edu_stafList', true).catch(() => [] as Staf[]),
+        dbFetchCollection<Siswa>('edu_siswaList', true).catch(() => [] as Siswa[]),
+        dbFetchCollection<SchoolSettings>('edu_schoolSettings', true).catch(() => [] as SchoolSettings[])
       ]);
 
       const mergedGuru = remoteGuru.length > 0 ? remoteGuru : guruList;

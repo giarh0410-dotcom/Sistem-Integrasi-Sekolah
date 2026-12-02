@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { LoginView } from './components/LoginView';
+import { findActiveGuruByEmail, filterBankSoalForGuru } from './lib/guruMapelFilter';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   importer: () => Promise<{ default: T }>
@@ -1513,7 +1514,14 @@ export default function App() {
               rombelCount={rombelList.length}
               mapelCount={mapelList.length}
               ekskulCount={ekskulList.length}
-              bankSoalCount={bankSoalList.length}
+              bankSoalCount={
+                currentRole === 'guru'
+                  ? filterBankSoalForGuru(
+                      bankSoalList,
+                      findActiveGuruByEmail(guruList, userEmail)
+                    ).length
+                  : bankSoalList.length
+              }
               theme={effectiveTheme}
             />
           </Suspense>

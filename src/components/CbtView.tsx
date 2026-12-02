@@ -83,6 +83,7 @@ import {
 } from '../lib/firebaseSync';
 import { safeSetStorageJson } from '../utils/safeStorage';
 import { INITIAL_JADWAL_UJIAN, INITIAL_UJIAN } from '../data/mockData';
+import { findActiveGuruByEmail, filterBankSoalForGuru } from '../lib/guruMapelFilter';
 import { findStudentRoomAndSeat } from './cbt/DenahRuangUjian';
 const DenahRuangUjian = React.lazy(() => import('./cbt/DenahRuangUjian').then(m => ({ default: m.DenahRuangUjian })));
 const DaftarPesertaKelas = React.lazy(() => import('./cbt/DaftarPesertaKelas').then(m => ({ default: m.DaftarPesertaKelas })));
@@ -905,16 +906,38 @@ export const CbtView: React.FC<CbtViewProps> = ({
     }
   };
 
+  // --- Active Guru & Filtered Bank Soal List ---
+  const activeGuru = useMemo(() => {
+    return (
+      findActiveGuruByEmail(guruList || [], userEmail) || {
+        id: 'g-1',
+        nama: 'Siti Rahmawati, S.Si., M.Sc.',
+        mataPelajaran: 'Matematika',
+        nip: '19850115',
+        email: 'siti.rahmawati@guru.sch.id',
+        fotoUrl: ''
+      }
+    );
+  }, [guruList, userEmail]);
+
+  const displayedBankSoalList = useMemo(() => {
+    if (currentRole === 'guru' && activeGuru?.mataPelajaran) {
+      return filterBankSoalForGuru(bankSoalList, activeGuru);
+    }
+    return bankSoalList;
+  }, [bankSoalList, currentRole, activeGuru]);
+
   // --- Bank Soal & Input Soal Manual State ---
-  const [selectedBankId, setSelectedBankId] = useState<string>(bankSoalList[0]?.id || '');
+  const [selectedBankId, setSelectedBankId] = useState<string>(displayedBankSoalList[0]?.id || '');
 
   useEffect(() => {
-    if (!bankSoalList.some(b => b.id === selectedBankId) && bankSoalList.length > 0) {
-      setSelectedBankId(bankSoalList[0].id);
+    if (!displayedBankSoalList.some(b => b.id === selectedBankId)) {
+      setSelectedBankId(displayedBankSoalList[0]?.id || '');
     }
-  }, [bankSoalList, selectedBankId]);
+  }, [displayedBankSoalList, selectedBankId]);
 
-  const activeBank = bankSoalList.find(b => b.id === selectedBankId) || bankSoalList[0];
+  const activeBank =
+    displayedBankSoalList.find(b => b.id === selectedBankId) || displayedBankSoalList[0];
 
   // Auto-keep Bank Soal items in canonical sequence: PG -> Ganda Kompleks -> Isian Singkat -> Esai
   useEffect(() => {
@@ -1016,7 +1039,6 @@ export const CbtView: React.FC<CbtViewProps> = ({
   const [bankImportedSoal, setBankImportedSoal] = useState<SoalCBT[]>([]);
   const [bankImportFileName, setBankImportFileName] = useState('');
   const [bankFormError, setBankFormError] = useState('');
-  const [filterBankByGuruMapel, setFilterBankByGuruMapel] = useState(false);
 
   const [showAddSoalModal, setShowAddSoalModal] = useState(false);
   const [editingSoalId, setEditingSoalId] = useState<string | null>(null);
@@ -2697,30 +2719,6 @@ export const CbtView: React.FC<CbtViewProps> = ({
     return findStudentRoomAndSeat(activeSiswa);
   }, [activeSiswa]);
 
-  const activeGuru = useMemo(() => {
-    const emailLower = userEmail?.toLowerCase().trim() || '';
-    const emailPrefix = emailLower.split('@')[0];
-
-    const found = (guruList || []).find(g => {
-      const gEmail = g.email?.toLowerCase().trim() || '';
-      const gUsername = g.username?.toLowerCase().trim() || '';
-      return (
-        (gEmail && gEmail === emailLower) ||
-        (gUsername && gUsername === emailLower) ||
-        (emailPrefix && (
-          (gEmail && gEmail === emailPrefix) ||
-          (gUsername && gUsername === emailPrefix)
-        )) ||
-        (emailLower.length > 0 && (
-          (gUsername && emailLower.includes(gUsername)) ||
-          (gEmail && emailLower.includes(gEmail))
-        ))
-      );
-    });
-
-    return found || guruList[0] || { id: 'g-1', nama: 'Siti Rahmawati, S.Si., M.Sc.', mataPelajaran: 'Matematika', nip: '19850115', email: 'siti.rahmawati@guru.sch.id', fotoUrl: '' };
-  }, [guruList, userEmail]);
-
   const generateBankKode = (mapelName: string, kelasName: string) => {
     const cleanMapel = (mapelName || 'CBT')
       .replace(/[^a-zA-Z0-9\s]/g, '')
@@ -2861,19 +2859,6 @@ export const CbtView: React.FC<CbtViewProps> = ({
     setShowAddBankModal(false);
     setEditingBankId(null);
   };
-
-  const displayedBankSoalList = useMemo(() => {
-    if (currentRole === 'guru' && filterBankByGuruMapel && activeGuru?.mataPelajaran) {
-      const guruMapelLower = activeGuru.mataPelajaran.toLowerCase();
-      return bankSoalList.filter(
-        b =>
-          (b.mataPelajaran || '').toLowerCase().includes(guruMapelLower) ||
-          guruMapelLower.includes((b.mataPelajaran || '').toLowerCase()) ||
-          b.dibuatOleh === activeGuru.nama
-      );
-    }
-    return bankSoalList;
-  }, [bankSoalList, currentRole, filterBankByGuruMapel, activeGuru]);
   
   // Real dynamic timer matching the mockup image (1 Jam 49 Menit 51 Detik)
   const [timeLeft, setTimeLeft] = useState(1 * 3600 + 49 * 60 + 51);
@@ -3486,7 +3471,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
 
         <div className="flex items-center gap-2">
           <span className="text-xs px-3 py-1.5 rounded-lg font-bold bg-slate-800/80 text-blue-400 border border-slate-700/60">
-            {subTab === 'bank_soal' && `Bank Soal (${bankSoalList.length})`}
+            {subTab === 'bank_soal' && `Bank Soal (${displayedBankSoalList.length})`}
             {subTab === 'kisi_kisi' && 'Kisi-Kisi Soal'}
             {subTab === 'jadwal_kartu' && 'Jadwal & Kartu Ujian'}
             {subTab === 'denah_ruang' && 'Denah Ruang Ujian'}
@@ -3873,32 +3858,20 @@ export const CbtView: React.FC<CbtViewProps> = ({
               <span>Tambah Paket Bank Soal</span>
             </button>
 
-            {/* Filter Mapel Guru (Opsional saat peran Guru aktif) */}
+            {/* Info Filter Mapel Guru Ampuan */}
             {currentRole === 'guru' && activeGuru?.mataPelajaran && (
-              <div className="flex items-center gap-1.5 bg-[#181818] border border-slate-800 p-1 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => setFilterBankByGuruMapel(false)}
-                  className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    !filterBankByGuruMapel
-                      ? 'bg-slate-800 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Semua ({bankSoalList.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterBankByGuruMapel(true)}
-                  className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer truncate ${
-                    filterBankByGuruMapel
-                      ? 'bg-purple-600 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                  title={`Tampilkan hanya paket ${activeGuru.mataPelajaran}`}
-                >
-                  Mapel {activeGuru.mataPelajaran}
-                </button>
+              <div className="flex items-center justify-between gap-2 bg-purple-950/30 border border-purple-500/30 px-3 py-2 rounded-xl">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-purple-300">
+                    Mapel Ampuan
+                  </div>
+                  <div className="text-xs font-extrabold text-white truncate">
+                    {activeGuru.mataPelajaran}
+                  </div>
+                </div>
+                <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-purple-600/30 text-purple-200 border border-purple-500/40 shrink-0">
+                  {displayedBankSoalList.length} Paket
+                </span>
               </div>
             )}
 
@@ -3907,8 +3880,8 @@ export const CbtView: React.FC<CbtViewProps> = ({
                 <div className="p-5 text-center rounded-2xl border border-dashed border-slate-700 bg-[#181818] space-y-2">
                   <BookOpen className="w-8 h-8 text-slate-600 mx-auto" />
                   <p className="text-xs font-bold text-slate-200">
-                    {filterBankByGuruMapel
-                      ? `Belum ada paket untuk mapel ${activeGuru?.mataPelajaran}`
+                    {currentRole === 'guru' && activeGuru?.mataPelajaran
+                      ? `Belum ada paket untuk mapel ${activeGuru.mataPelajaran}`
                       : 'Belum ada Paket Bank Soal'}
                   </p>
                   <p className="text-[11px] text-slate-400">
@@ -4283,7 +4256,17 @@ export const CbtView: React.FC<CbtViewProps> = ({
                 </div>
               </>
             ) : (
-              <p className="text-slate-400 text-xs">Pilih paket bank soal di sebelah kiri.</p>
+              <div className="p-8 text-center rounded-2xl border-2 border-dashed border-slate-800 bg-[#181818]/60 space-y-2">
+                <BookOpen className="w-8 h-8 text-slate-600 mx-auto" />
+                <p className="text-sm font-bold text-slate-200">
+                  {currentRole === 'guru' && activeGuru?.mataPelajaran
+                    ? `Belum ada paket soal untuk mapel ${activeGuru.mataPelajaran}`
+                    : 'Pilih paket bank soal di sebelah kiri.'}
+                </p>
+                <p className="text-xs text-slate-400">
+                  Klik tombol <strong className="text-emerald-400">+ Tambah Paket Bank Soal</strong> di sebelah kiri untuk membuat paket soal baru.
+                </p>
+              </div>
             )}
           </div>
 

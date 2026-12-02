@@ -120,6 +120,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
   const [modalBookletTab, setModalBookletTab] = useState<'semua' | 'cover' | 'nilai'>('semua');
   const [editingTahfidz, setEditingTahfidz] = useState<RaporTahfidzSiswa | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState<boolean>(false);
+  const [modalKelasFilter, setModalKelasFilter] = useState<string>('Semua');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   const printSheetRef = useRef<HTMLDivElement>(null);
@@ -132,8 +133,19 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
   // Student list classes
   const availableKelasList = useMemo(() => {
     const list = Array.from(new Set(siswaList.map(s => s.kelas).filter(Boolean)));
-    return list.sort();
+    return list.sort((a, b) => a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' }));
   }, [siswaList]);
+
+  const modalFilteredSiswaList = useMemo(() => {
+    const base = modalKelasFilter === 'Semua'
+      ? siswaList
+      : siswaList.filter(s => s.kelas === modalKelasFilter);
+    return [...base].sort((a, b) => {
+      const cmpKelas = (a.kelas || '').localeCompare(b.kelas || '', 'id', { numeric: true, sensitivity: 'base' });
+      if (cmpKelas !== 0) return cmpKelas;
+      return (a.nama || '').localeCompare(b.nama || '', 'id', { sensitivity: 'base' });
+    });
+  }, [siswaList, modalKelasFilter]);
 
   // Current logged in student
   const activeSiswaLogin = useMemo(() => {
@@ -454,7 +466,19 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
 
             <button
               onClick={() => {
-                const unEvaluated = siswaList.find(s => !raporTahfidzList.some(r => r.siswaId === s.id)) || siswaList[0];
+                const initialKelas = selectedKelas !== 'Semua' ? selectedKelas : 'Semua';
+                setModalKelasFilter(initialKelas);
+                const pool = initialKelas === 'Semua'
+                  ? siswaList
+                  : siswaList.filter(s => s.kelas === initialKelas);
+                const unEvaluated =
+                  pool.find(s => !raporTahfidzList.some(r => r.siswaId === s.id)) ||
+                  pool[0] ||
+                  siswaList[0];
+                if (!unEvaluated) {
+                  showToast('Data siswa belum tersedia.');
+                  return;
+                }
                 const newRapor = generateDefaultTahfidzForSiswa(unEvaluated);
                 setEditingTahfidz(newRapor);
                 setIsCreatingNew(true);
@@ -1280,29 +1304,96 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
             {/* Scrollable Form Body */}
             <div className="p-5 overflow-y-auto space-y-6 text-xs">
               
-              {/* Student Picker if Creating New */}
+              {/* Student Picker with Class Filter if Creating New */}
               {isCreatingNew && (
                 <div className="p-4 bg-emerald-50/70 dark:bg-emerald-950/30 rounded-xl border border-emerald-200 dark:border-emerald-800/60 space-y-3">
-                  <label className="font-bold text-slate-900 dark:text-white text-xs block">
-                    Pilih Siswa Target:
-                  </label>
-                  <select
-                    value={editingTahfidz.siswaId}
-                    onChange={e => {
-                      const targetSiswa = siswaList.find(s => s.id === e.target.value);
-                      if (targetSiswa) {
-                        const newTemplate = generateDefaultTahfidzForSiswa(targetSiswa);
-                        setEditingTahfidz(newTemplate);
-                      }
-                    }}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-emerald-500"
-                  >
-                    {siswaList.map(s => (
-                      <option key={s.id} value={s.id}>
-                        {s.nama} ({s.kelas}) - NISN: {s.nisn}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-3">
+                    <div>
+                      <label className="font-bold text-slate-900 dark:text-white text-xs flex items-center gap-1.5 mb-1.5">
+                        <Filter className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>Filter Kelas:</span>
+                      </label>
+                      <select
+                        value={modalKelasFilter}
+                        onChange={e => {
+                          const nextKelas = e.target.value;
+                          setModalKelasFilter(nextKelas);
+                          const candidates = (nextKelas === 'Semua'
+                            ? siswaList
+                            : siswaList.filter(s => s.kelas === nextKelas)
+                          ).sort((a, b) => (a.nama || '').localeCompare(b.nama || '', 'id', { sensitivity: 'base' }));
+                          const nextTarget =
+                            candidates.find(s => !raporTahfidzList.some(r => r.siswaId === s.id)) ||
+                            candidates[0];
+                          if (nextTarget) {
+                            const newTemplate = generateDefaultTahfidzForSiswa(nextTarget);
+                            setEditingTahfidz(prev => prev ? {
+                              ...newTemplate,
+                              semester: prev.semester,
+                              tahunAjaran: prev.tahunAjaran,
+                              pembimbingNama: prev.pembimbingNama,
+                              tempatPenerbitan: prev.tempatPenerbitan,
+                              tanggalPenerbitan: prev.tanggalPenerbitan,
+                            } : newTemplate);
+                          }
+                        }}
+                        className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      >
+                        <option value="Semua">Semua Kelas ({siswaList.length})</option>
+                        {availableKelasList.map(k => {
+                          const count = siswaList.filter(s => s.kelas === k).length;
+                          return (
+                            <option key={k} value={k}>
+                              {k} ({count} siswa)
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="font-bold text-slate-900 dark:text-white text-xs">
+                          Pilih Siswa Target:
+                        </label>
+                        <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                          {modalFilteredSiswaList.length} siswa{modalKelasFilter !== 'Semua' ? ` di ${modalKelasFilter}` : ''}
+                        </span>
+                      </div>
+                      <select
+                        value={editingTahfidz.siswaId}
+                        onChange={e => {
+                          const targetSiswa = modalFilteredSiswaList.find(s => s.id === e.target.value) || siswaList.find(s => s.id === e.target.value);
+                          if (targetSiswa) {
+                            const newTemplate = generateDefaultTahfidzForSiswa(targetSiswa);
+                            setEditingTahfidz(prev => prev ? {
+                              ...newTemplate,
+                              semester: prev.semester,
+                              tahunAjaran: prev.tahunAjaran,
+                              pembimbingNama: prev.pembimbingNama,
+                              tempatPenerbitan: prev.tempatPenerbitan,
+                              tanggalPenerbitan: prev.tanggalPenerbitan,
+                            } : newTemplate);
+                          }
+                        }}
+                        disabled={modalFilteredSiswaList.length === 0}
+                        className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-50"
+                      >
+                        {modalFilteredSiswaList.length === 0 ? (
+                          <option value="">Tidak ada siswa di kelas ini</option>
+                        ) : (
+                          modalFilteredSiswaList.map(s => {
+                            const sudahAda = raporTahfidzList.some(r => r.siswaId === s.id);
+                            return (
+                              <option key={s.id} value={s.id}>
+                                {s.nama} ({s.kelas}) - NISN: {s.nisn}{sudahAda ? ' • [Sudah Ada]' : ''}
+                              </option>
+                            );
+                          })
+                        )}
+                      </select>
+                    </div>
+                  </div>
                 </div>
               )}
 

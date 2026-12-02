@@ -20,18 +20,14 @@ import {
   ClipboardCheck,
   RotateCcw
 } from 'lucide-react';
-import { 
-  collection, 
-  onSnapshot, 
-  addDoc, 
-  updateDoc, 
-  doc, 
-  deleteDoc, 
-  query, 
-  orderBy,
-  serverTimestamp 
-} from 'firebase/firestore';
-import { db, auth, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { auth, handleFirestoreError, OperationType } from '../../lib/firebase';
+import {
+  dbSubscribeCollection,
+  dbSaveItemMerge,
+  dbAddItem,
+  dbDeleteItem,
+  isMongoBackendActive,
+} from '../../lib/firebaseSync';
 import { ModulAjarData, InclusionStudent, KKTPTerdiferensiasi } from '../../types/modulAjar';
 
 const COLLECTION_NAME = 'edu_modulAjarList';
@@ -146,18 +142,20 @@ export const ModulAjar: React.FC = () => {
   const [formData, setFormData] = useState<Omit<ModulAjarData, 'id' | 'authorId' | 'updatedAt'>>(initialModulAjar);
 
   useEffect(() => {
-    const q = query(collection(db, COLLECTION_NAME), orderBy('updatedAt', 'desc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const docs = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as ModulAjarData[];
-      setModules(docs);
-      setLoading(false);
-    }, (error) => {
-      handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
-      setLoading(false);
-    });
+    const unsubscribe = dbSubscribeCollection<ModulAjarData>(
+      COLLECTION_NAME,
+      (docs) => {
+        const sorted = [...docs].sort((a, b) =>
+          String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+        );
+        setModules(sorted);
+        setLoading(false);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
+        setLoading(false);
+      }
+    );
 
     return () => unsubscribe();
   }, []);
@@ -183,8 +181,9 @@ export const ModulAjar: React.FC = () => {
   };
 
   const handleSave = async () => {
+    const useMongo = await isMongoBackendActive();
     const user = auth.currentUser;
-    if (!user) {
+    if (!user && !useMongo) {
       alert('Anda harus login untuk menyimpan data.');
       return;
     }
@@ -193,14 +192,14 @@ export const ModulAjar: React.FC = () => {
     try {
       const dataToSave = {
         ...formData,
-        authorId: user.uid,
+        authorId: user?.uid || localStorage.getItem('edu_username') || 'guru_lokal',
         updatedAt: new Date().toISOString()
       };
 
       if (selectedModule) {
-        await updateDoc(doc(db, COLLECTION_NAME, selectedModule.id), dataToSave);
+        await dbSaveItemMerge(COLLECTION_NAME, selectedModule.id, dataToSave);
       } else {
-        const docRef = await addDoc(collection(db, COLLECTION_NAME), dataToSave);
+        const docRef = await dbAddItem(COLLECTION_NAME, dataToSave);
         setSelectedModule({ id: docRef.id, ...dataToSave } as ModulAjarData);
       }
       setIsEditing(false);
@@ -215,7 +214,7 @@ export const ModulAjar: React.FC = () => {
   const handleDelete = async (id: string) => {
     if (!window.confirm('Apakah Anda yakin ingin menghapus modul ini?')) return;
     try {
-      await deleteDoc(doc(db, COLLECTION_NAME, id));
+      await dbDeleteItem(COLLECTION_NAME, id);
       if (selectedModule?.id === id) {
         setSelectedModule(null);
         setIsEditing(false);

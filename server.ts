@@ -1,7 +1,9 @@
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { GoogleGenAI, Type } from '@google/genai';
+import { MongoClient, Db } from 'mongodb';
 import dotenv from 'dotenv';
 import { suggestAyatForMateri, PRINSIP_PEMBELAJARAN_MENDALAM } from './src/lib/quranAyatPresets';
 import { buildOfficialCpData, formatCpToPlainText } from './src/lib/capaianPembelajaranHelper';
@@ -9,6 +11,12 @@ import { buildOfficialAtpData, formatAtpToPlainText } from './src/lib/atpHelper'
 import { buildOfficialKktpData, formatKktpToPlainText } from './src/lib/kktpHelper';
 import { buildOfficialProtaData, formatProtaToPlainText } from './src/lib/protaHelper';
 import { buildOfficialProsemData, formatProsemToPlainText } from './src/lib/prosemHelper';
+import {
+  normalizeModulAjarContent,
+  formatModulAjarToPlainText,
+  stripMarkdownCodeFence,
+  getDefaultMateriByMapel,
+} from './src/lib/modulAjarHelper';
 
 dotenv.config();
 
@@ -17,8 +25,578 @@ const PORT = 3000;
 
 app.use(express.json({ limit: '10mb' }));
 
+// Prevent accidental HTTP exposure of any .env files in static/Vite directories
+app.use((req, res, next) => {
+  if (/(^|\/)\.?env(\.|$)/i.test(req.path) || /\.env$/i.test(req.path)) {
+    return res.status(404).end();
+  }
+  next();
+});
+
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
+});
+
+// Server-side MongoDB-compatible Firestore connection (reads MONGODB_URI exclusively from process.env)
+let mongoClientInstance: MongoClient | null = null;
+let mongoConnectPromise: Promise<Db> | null = null;
+
+function getNormalizedMongoUri(): string {
+  return (process.env.MONGODB_URI || '').trim().replace(/^["']|["']$/g, '');
+}
+
+function getMongoDbNameFromUri(uri: string): string {
+  const envDbName = (process.env.MONGODB_DB_NAME || '').trim().replace(/^["']|["']$/g, '');
+  if (envDbName) return envDbName;
+  try {
+    const normalized = uri.replace(/^mongodb(\+srv)?:\/\//i, 'https://');
+    const url = new URL(normalized);
+    const dbPart = url.pathname.replace(/^\//, '').split('/')[0];
+    return dbPart || 'default';
+  } catch {
+    return 'default';
+  }
+}
+
+function hasMongoPlaceholder(uri: string): boolean {
+  return /<(db_password|password|username)>/i.test(uri);
+}
+
+export async function connectToMongoDB(): Promise<MongoClient | null> {
+  const uri = getNormalizedMongoUri();
+  if (!uri || !/^mongodb(\+srv)?:\/\//i.test(uri) || hasMongoPlaceholder(uri)) {
+    return null;
+  }
+  await getMongoDb();
+  return mongoClientInstance;
+}
+
+export async function disconnectFromMongoDB(): Promise<void> {
+  mongoConnectPromise = null;
+  if (mongoClientInstance) {
+    const client = mongoClientInstance;
+    mongoClientInstance = null;
+    await client.close();
+  }
+}
+
+async function getMongoDb(): Promise<Db | null> {
+  const uri = getNormalizedMongoUri();
+  if (!uri || !/^mongodb(\+srv)?:\/\//i.test(uri)) {
+    return null;
+  }
+  if (hasMongoPlaceholder(uri)) {
+    throw new Error('MONGODB_URI masih berisi placeholder <db_password>; ganti dengan password asli di Settings -> Secrets.');
+  }
+  if (!mongoConnectPromise) {
+    mongoConnectPromise = (async () => {
+      const client = new MongoClient(uri, {
+        serverSelectionTimeoutMS: 8000,
+        connectTimeoutMS: 8000,
+        socketTimeoutMS: 20000,
+      });
+      await client.connect();
+      mongoClientInstance = client;
+      const dbName = getMongoDbNameFromUri(uri);
+      return client.db(dbName);
+    })().catch((err) => {
+      mongoConnectPromise = null;
+      mongoClientInstance = null;
+      throw err;
+    });
+  }
+  return mongoConnectPromise;
+}
+
+const VALID_COLLECTION_REGEX = /^(edu_[a-zA-Z0-9_]{1,64}|test)$/;
+
+function isValidCollectionName(name: string): boolean {
+  return typeof name === 'string' && VALID_COLLECTION_REGEX.test(name);
+}
+
+function isValidDocId(id: string): boolean {
+  return (
+    typeof id === 'string' &&
+    id.length >= 1 &&
+    id.length <= 256 &&
+    !id.startsWith('$') &&
+    !id.includes('\0')
+  );
+}
+
+function sanitizeMongoPayload(value: unknown): any {
+  if (value === null || value === undefined) return value;
+  if (Array.isArray(value)) {
+    return value.map(sanitizeMongoPayload);
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (
+        v === undefined ||
+        k === '_id' ||
+        k === '__proto__' ||
+        k === 'constructor' ||
+        k === 'prototype' ||
+        k.startsWith('$')
+      ) {
+        continue;
+      }
+      out[k] = sanitizeMongoPayload(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+type MongoStoredDoc = { _id: string } & Record<string, any>;
+
+function normalizeMongoDocOut(doc: Record<string, any>): Record<string, any> {
+  const { _id, ...rest } = doc;
+  return {
+    ...rest,
+    id: String(rest.id || _id || ''),
+  };
+}
+
+// Optional Firebase Realtime Database backend (reads FIREBASE_RTDB_URL / FIREBASE_RTDB_SECRET exclusively from process.env)
+function getNormalizedRtdbConfig(): { url: string; secret: string } | null {
+  const rawSecret = (process.env.FIREBASE_RTDB_SECRET || '').trim().replace(/^["']|["']$/g, '');
+  const rawUrl = (process.env.FIREBASE_RTDB_URL || '').trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '');
+  const candidateUrl = rawUrl || (rawSecret ? 'https://gen-lang-client-0224191675-default-rtdb.asia-southeast1.firebasedatabase.app' : '');
+  if (!candidateUrl) return null;
+  try {
+    const parsed = new URL(candidateUrl);
+    if (
+      parsed.protocol !== 'https:' ||
+      (!parsed.hostname.endsWith('.firebasedatabase.app') && !parsed.hostname.endsWith('.firebaseio.com'))
+    ) {
+      return null;
+    }
+    return { url: `${parsed.protocol}//${parsed.host}`, secret: rawSecret };
+  } catch {
+    return null;
+  }
+}
+
+function encodeRtdbKey(id: string): string {
+  return encodeURIComponent(id)
+    .replace(/\./g, '%2E')
+    .replace(/#/g, '%23')
+    .replace(/\$/g, '%24')
+    .replace(/\[/g, '%5B')
+    .replace(/\]/g, '%5D');
+}
+
+function buildRtdbEndpoint(cfg: { url: string; secret: string }, pathSuffix: string, queryExtra = ''): string {
+  const params: string[] = [];
+  if (queryExtra) params.push(queryExtra);
+  if (cfg.secret) params.push(`auth=${encodeURIComponent(cfg.secret)}`);
+  const qs = params.length > 0 ? `?${params.join('&')}` : '';
+  return `${cfg.url}/${pathSuffix}.json${qs}`;
+}
+
+function sanitizeRtdbError(msg: unknown): string {
+  return String(msg || 'Database error')
+    .replace(/auth=[^&\s]+/gi, 'auth=***')
+    .replace(/:\/\/[^@]+@/g, '://***:***@');
+}
+
+async function rtdbFetchJson<T = any>(
+  cfg: { url: string; secret: string },
+  pathSuffix: string,
+  init: RequestInit = {},
+  queryExtra = ''
+): Promise<T> {
+  const endpoint = buildRtdbEndpoint(cfg, pathSuffix, queryExtra);
+  const res = await fetch(endpoint, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init.headers || {}),
+    },
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status} ${text}`);
+  }
+  return (await res.json()) as T;
+}
+
+function normalizeRtdbCollectionOut(raw: unknown): Array<Record<string, any>> {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw
+      .map((item, idx) => (item && typeof item === 'object' ? { ...item, id: String((item as any).id || idx) } : null))
+      .filter((x): x is Record<string, any> => Boolean(x));
+  }
+  if (typeof raw === 'object') {
+    return Object.entries(raw as Record<string, any>)
+      .map(([k, v]) => {
+        if (!v || typeof v !== 'object') return null;
+        let decodedKey = k;
+        try {
+          decodedKey = decodeURIComponent(k);
+        } catch {
+          // keep raw key
+        }
+        return { ...v, id: String((v as any).id || decodedKey) };
+      })
+      .filter((x): x is Record<string, any> => Boolean(x));
+  }
+  return [];
+}
+
+app.get('/api/db/status', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const uri = getNormalizedMongoUri();
+  if (uri) {
+    try {
+      const db = await getMongoDb();
+      if (!db) {
+        return res.json({
+          enabled: false,
+          connected: false,
+          mode: 'firestore-native',
+        });
+      }
+      await db.command({ ping: 1 });
+      return res.json({
+        enabled: true,
+        connected: true,
+        mode: 'firestore-mongodb',
+        database: db.databaseName,
+      });
+    } catch (err: any) {
+      return res.status(503).json({
+        enabled: true,
+        connected: false,
+        mode: 'firestore-mongodb',
+        error: sanitizeRtdbError(err?.message || 'Connection failed'),
+      });
+    }
+  }
+
+  const rtdb = getNormalizedRtdbConfig();
+  if (rtdb) {
+    try {
+      await rtdbFetchJson(rtdb, 'edu_schoolSettings', { method: 'GET' }, 'shallow=true');
+      return res.json({
+        enabled: true,
+        connected: true,
+        mode: 'firebase-rtdb',
+        database: rtdb.url,
+      });
+    } catch (err: any) {
+      return res.status(503).json({
+        enabled: true,
+        connected: false,
+        mode: 'firebase-rtdb',
+        error: sanitizeRtdbError(err?.message || 'Realtime Database connection failed'),
+      });
+    }
+  }
+
+  return res.json({
+    enabled: false,
+    connected: false,
+    mode: 'firestore-native',
+  });
+});
+
+app.get('/api/db/:collection', async (req, res) => {
+  const colName = String(req.params.collection || '');
+  if (!isValidCollectionName(colName)) {
+    return res.status(400).json({ error: 'Invalid collection name' });
+  }
+  try {
+    const db = await getMongoDb();
+    if (db) {
+      const col = db.collection<MongoStoredDoc>(colName);
+      const docs = await col.find({}).toArray();
+      return res.json({ items: docs.map(normalizeMongoDocOut) });
+    }
+    const rtdb = getNormalizedRtdbConfig();
+    if (rtdb) {
+      const raw = await rtdbFetchJson(rtdb, encodeURIComponent(colName), { method: 'GET' });
+      return res.json({ items: normalizeRtdbCollectionOut(raw) });
+    }
+    return res.status(503).json({ error: 'No backend database configured' });
+  } catch (err: any) {
+    return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database read error') });
+  }
+});
+
+app.get('/api/db/:collection/:id', async (req, res) => {
+  const colName = String(req.params.collection || '');
+  const docId = String(req.params.id || '');
+  if (!isValidCollectionName(colName) || !isValidDocId(docId)) {
+    return res.status(400).json({ error: 'Invalid collection or document ID' });
+  }
+  try {
+    const db = await getMongoDb();
+    if (db) {
+      const col = db.collection<MongoStoredDoc>(colName);
+      const doc = await col.findOne({ _id: docId });
+      if (!doc) {
+        return res.status(404).json({ error: 'Not found' });
+      }
+      return res.json({ item: normalizeMongoDocOut(doc) });
+    }
+    const rtdb = getNormalizedRtdbConfig();
+    if (rtdb) {
+      const item = await rtdbFetchJson(
+        rtdb,
+        `${encodeURIComponent(colName)}/${encodeRtdbKey(docId)}`,
+        { method: 'GET' }
+      );
+      if (!item || typeof item !== 'object') {
+        return res.status(404).json({ error: 'Not found' });
+      }
+      return res.json({ item: { ...item, id: String((item as any).id || docId) } });
+    }
+    return res.status(503).json({ error: 'No backend database configured' });
+  } catch (err: any) {
+    return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database read error') });
+  }
+});
+
+app.post('/api/db/:collection', async (req, res) => {
+  const colName = String(req.params.collection || '');
+  if (!isValidCollectionName(colName)) {
+    return res.status(400).json({ error: 'Invalid collection name' });
+  }
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    return res.status(400).json({ error: 'Invalid document payload' });
+  }
+  try {
+    const sanitized = sanitizeMongoPayload(req.body);
+    const docId = isValidDocId(String(sanitized.id || ''))
+      ? String(sanitized.id)
+      : crypto.randomUUID();
+    const db = await getMongoDb();
+    if (db) {
+      const col = db.collection<MongoStoredDoc>(colName);
+      await col.replaceOne(
+        { _id: docId },
+        { ...sanitized, _id: docId, id: docId },
+        { upsert: true }
+      );
+      return res.json({ success: true, id: docId });
+    }
+    const rtdb = getNormalizedRtdbConfig();
+    if (rtdb) {
+      await rtdbFetchJson(
+        rtdb,
+        `${encodeURIComponent(colName)}/${encodeRtdbKey(docId)}`,
+        { method: 'PUT', body: JSON.stringify({ ...sanitized, id: docId }) }
+      );
+      return res.json({ success: true, id: docId });
+    }
+    return res.status(503).json({ error: 'No backend database configured' });
+  } catch (err: any) {
+    return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database write error') });
+  }
+});
+
+app.put('/api/db/:collection/:id', async (req, res) => {
+  const colName = String(req.params.collection || '');
+  const docId = String(req.params.id || '');
+  if (!isValidCollectionName(colName) || !isValidDocId(docId)) {
+    return res.status(400).json({ error: 'Invalid collection or document ID' });
+  }
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    return res.status(400).json({ error: 'Invalid document payload' });
+  }
+  try {
+    const sanitized = sanitizeMongoPayload(req.body);
+    const merge = String(req.query.merge || '') === 'true';
+    const db = await getMongoDb();
+    if (db) {
+      const col = db.collection<MongoStoredDoc>(colName);
+      let payloadToStore: Record<string, any> = { ...sanitized, _id: docId, id: docId };
+      if (merge) {
+        const existing = await col.findOne({ _id: docId });
+        if (existing) {
+          payloadToStore = { ...existing, ...sanitized, _id: docId, id: docId };
+        }
+      }
+      await col.replaceOne({ _id: docId }, payloadToStore, { upsert: true });
+      return res.json({ success: true, id: docId });
+    }
+    const rtdb = getNormalizedRtdbConfig();
+    if (rtdb) {
+      await rtdbFetchJson(
+        rtdb,
+        `${encodeURIComponent(colName)}/${encodeRtdbKey(docId)}`,
+        {
+          method: merge ? 'PATCH' : 'PUT',
+          body: JSON.stringify({ ...sanitized, id: docId }),
+        }
+      );
+      return res.json({ success: true, id: docId });
+    }
+    return res.status(503).json({ error: 'No backend database configured' });
+  } catch (err: any) {
+    return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database write error') });
+  }
+});
+
+app.post('/api/db/:collection/batch', async (req, res) => {
+  const colName = String(req.params.collection || '');
+  if (!isValidCollectionName(colName)) {
+    return res.status(400).json({ error: 'Invalid collection name' });
+  }
+  const { upserts = [], mergeUpserts = [], deletes = [] } = req.body || {};
+  if (!Array.isArray(upserts) || !Array.isArray(mergeUpserts) || !Array.isArray(deletes)) {
+    return res.status(400).json({ error: 'Invalid batch payload' });
+  }
+  try {
+    const db = await getMongoDb();
+    if (db) {
+      const col = db.collection<MongoStoredDoc>(colName);
+
+      const validUpserts = upserts
+        .filter((d: any) => d && typeof d === 'object' && isValidDocId(String(d.id || '')))
+        .map((d: any) => {
+          const docId = String(d.id);
+          const sanitized = sanitizeMongoPayload(d);
+          return { _id: docId, ...sanitized, id: docId };
+        });
+
+      if (validUpserts.length > 0) {
+        try {
+          await col.bulkWrite(
+            validUpserts.map((docObj) => ({
+              replaceOne: {
+                filter: { _id: docObj._id },
+                replacement: docObj,
+                upsert: true,
+              },
+            })),
+            { ordered: false }
+          );
+        } catch {
+          for (const docObj of validUpserts) {
+            await col.replaceOne({ _id: docObj._id }, docObj, { upsert: true });
+          }
+        }
+      }
+
+      for (const rawPatch of mergeUpserts) {
+        if (!rawPatch || typeof rawPatch !== 'object' || !isValidDocId(String(rawPatch.id || ''))) {
+          continue;
+        }
+        const docId = String(rawPatch.id);
+        const sanitized = sanitizeMongoPayload(rawPatch);
+        const existing = await col.findOne({ _id: docId });
+        const merged = existing
+          ? { ...existing, ...sanitized, _id: docId, id: docId }
+          : { ...sanitized, _id: docId, id: docId };
+        await col.replaceOne({ _id: docId }, merged, { upsert: true });
+      }
+
+      const validDeletes = deletes
+        .map((id: any) => String(id || ''))
+        .filter((id: string) => isValidDocId(id));
+      if (validDeletes.length > 0) {
+        await col.deleteMany({ _id: { $in: validDeletes } });
+      }
+
+      return res.json({ success: true });
+    }
+
+    const rtdb = getNormalizedRtdbConfig();
+    if (rtdb) {
+      const patchMap: Record<string, any> = {};
+      for (const d of upserts) {
+        if (!d || typeof d !== 'object' || !isValidDocId(String(d.id || ''))) continue;
+        const docId = String(d.id);
+        patchMap[encodeRtdbKey(docId)] = { ...sanitizeMongoPayload(d), id: docId };
+      }
+      for (const id of deletes) {
+        const docId = String(id || '');
+        if (!isValidDocId(docId)) continue;
+        patchMap[encodeRtdbKey(docId)] = null;
+      }
+      if (Object.keys(patchMap).length > 0) {
+        await rtdbFetchJson(rtdb, encodeURIComponent(colName), {
+          method: 'PATCH',
+          body: JSON.stringify(patchMap),
+        });
+      }
+      for (const rawPatch of mergeUpserts) {
+        if (!rawPatch || typeof rawPatch !== 'object' || !isValidDocId(String(rawPatch.id || ''))) {
+          continue;
+        }
+        const docId = String(rawPatch.id);
+        await rtdbFetchJson(
+          rtdb,
+          `${encodeURIComponent(colName)}/${encodeRtdbKey(docId)}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({ ...sanitizeMongoPayload(rawPatch), id: docId }),
+          }
+        );
+      }
+      return res.json({ success: true });
+    }
+
+    return res.status(503).json({ error: 'No backend database configured' });
+  } catch (err: any) {
+    return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database batch error') });
+  }
+});
+
+app.delete('/api/db/:collection', async (req, res) => {
+  const colName = String(req.params.collection || '');
+  if (!isValidCollectionName(colName)) {
+    return res.status(400).json({ error: 'Invalid collection name' });
+  }
+  try {
+    const db = await getMongoDb();
+    if (db) {
+      const col = db.collection<MongoStoredDoc>(colName);
+      await col.deleteMany({});
+      return res.json({ success: true });
+    }
+    const rtdb = getNormalizedRtdbConfig();
+    if (rtdb) {
+      await rtdbFetchJson(rtdb, encodeURIComponent(colName), { method: 'DELETE' });
+      return res.json({ success: true });
+    }
+    return res.status(503).json({ error: 'No backend database configured' });
+  } catch (err: any) {
+    return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database delete error') });
+  }
+});
+
+app.delete('/api/db/:collection/:id', async (req, res) => {
+  const colName = String(req.params.collection || '');
+  const docId = String(req.params.id || '');
+  if (!isValidCollectionName(colName) || !isValidDocId(docId)) {
+    return res.status(400).json({ error: 'Invalid collection or document ID' });
+  }
+  try {
+    const db = await getMongoDb();
+    if (db) {
+      const col = db.collection<MongoStoredDoc>(colName);
+      await col.deleteOne({ _id: docId });
+      return res.json({ success: true });
+    }
+    const rtdb = getNormalizedRtdbConfig();
+    if (rtdb) {
+      await rtdbFetchJson(
+        rtdb,
+        `${encodeURIComponent(colName)}/${encodeRtdbKey(docId)}`,
+        { method: 'DELETE' }
+      );
+      return res.json({ success: true });
+    }
+    return res.status(503).json({ error: 'No backend database configured' });
+  } catch (err: any) {
+    return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database delete error') });
+  }
 });
 
 // Live CBT Monitoring Session Relay (in-memory + /tmp persistence for cross-browser resilience)
@@ -1224,7 +1802,7 @@ app.post('/api/ai/generate-administrasi', async (req, res) => {
 
     if (tipe === 'modul_ajar') {
       const suggestedAyat = suggestAyatForMateri(mataPelajaran, topik);
-      const topikLabel = topik || 'Materi Pokok Kurikulum Nasional';
+      const topikLabel = (topik || '').trim() || getDefaultMateriByMapel(mataPelajaran);
       const prompt = `Anda adalah pakar Pembelajaran Mendalam (Deep Learning) Kemendikdasmen RI sekaligus pendidik di SMP Islam Modern Al Fakhir.
 Buatkan **Modul Ajar Pembelajaran Mendalam (Deep Learning)** yang sangat detail, profesional, ramah inklusi, berlandaskan 3 prinsip Pembelajaran Mendalam (Berkesadaran/Mindful, Bermakna/Meaningful, Menggembirakan/Joyful), mengacu pada **8 Dimensi Profil Lulusan**, menggunakan pengalaman belajar bertahap (**Memahami, Mengaplikasi, Merefleksi**), serta **WAJIB menyisipkan 1 Ayat Al-Qur'an yang sahih, tepat, dan benar-benar relevan dengan materi yang diajarkan** dalam format JSON terstruktur yang valid.
 
@@ -1329,34 +1907,34 @@ Pastikan seluruh isi Modul Ajar Pembelajaran Mendalam benar-benar spesifik, mend
         model: 'gemini-4-hydrogen',
         contents: prompt,
         config: {
+          systemInstruction:
+            'Anda adalah generator Modul Ajar Pembelajaran Mendalam Kurikulum Nasional RI. Wajib keluarkan SATU objek JSON valid yang memuat seluruh kunci: informasiUmum, ayatAlQuran, kompetensiAwal, dimensiProfilLulusan, profilPelajarPancasila, capaianPembelajaran, lintasDisiplinIlmu, kerangkaPembelajaran, saranaPrasarana, targetPesertaDidik, modelPembelajaran, tujuanPembelajaran, pemahamanBermakna, pertanyaanPemantik, pengalamanBelajarMendalam, kegiatanPembelajaran, asesmen, diferensiasi, remedial, pengayaan, refleksiGuru, refleksiPesertaDidik, dan lampiran. Jangan pernah menghilangkan informasiUmum.',
           responseMimeType: 'application/json'
         }
       });
 
-      const parsedData = JSON.parse(response.text || '{}');
-      // Pastikan integrasi Ayat Al-Qur'an & field Pembelajaran Mendalam selalu terisi valid
-      if (!parsedData.ayatAlQuran || !parsedData.ayatAlQuran.surahAyat || !parsedData.ayatAlQuran.teksArab) {
-        parsedData.ayatAlQuran = {
-          surahAyat: parsedData.ayatAlQuran?.surahAyat || suggestedAyat.surahAyat,
-          teksArab: parsedData.ayatAlQuran?.teksArab || suggestedAyat.teksArab,
-          terjemahan: parsedData.ayatAlQuran?.terjemahan || suggestedAyat.terjemahan,
-          kaitanMateri: parsedData.ayatAlQuran?.kaitanMateri || suggestedAyat.kaitanMateri,
-        };
+      const cleanedJson = stripMarkdownCodeFence(response.text || '{}');
+      let rawParsed: any = {};
+      try {
+        rawParsed = JSON.parse(cleanedJson);
+      } catch {
+        rawParsed = {};
       }
-      if (!Array.isArray(parsedData.dimensiProfilLulusan) || parsedData.dimensiProfilLulusan.length === 0) {
-        parsedData.dimensiProfilLulusan = parsedData.profilPelajarPancasila?.length
-          ? parsedData.profilPelajarPancasila
-          : ['Keimanan dan Ketakwaan terhadap Tuhan YME', 'Penalaran Kritis', 'Kreativitas', 'Kolaborasi', 'Komunikasi'];
-      }
-      if (!parsedData.pengalamanBelajarMendalam) {
-        parsedData.pengalamanBelajarMendalam = {
-          prinsipPembelajaran: [...PRINSIP_PEMBELAJARAN_MENDALAM],
-          memahami: `Peserta didik mengeksplorasi konsep inti ${topikLabel} dan mentadabburi ${parsedData.ayatAlQuran.surahAyat} secara berkesadaran dan bermakna.`,
-          mengaplikasi: `Peserta didik menerapkan konsep ${topikLabel} untuk memecahkan studi kasus/proyek nyata secara kolaboratif dan menggembirakan.`,
-          merefleksi: `Peserta didik merefleksikan pemahaman, sikap, dan kebermanfaatan ${topikLabel} dalam kehidupan sehari-hari.`,
-        };
-      }
-      return res.json({ success: true, isJson: true, data: parsedData });
+
+      const normalizedModul = normalizeModulAjarContent(rawParsed, {
+        mataPelajaran,
+        kelas,
+        semester,
+        tahunAjaran: tahunAjaran || '2026/2027',
+        topik: topikLabel,
+      });
+
+      return res.json({
+        success: true,
+        isJson: true,
+        data: normalizedModul,
+        content: formatModulAjarToPlainText(normalizedModul),
+      });
     }
 
     if (tipe === 'cp') {
@@ -2103,7 +2681,20 @@ Format output lengkap dalam Bahasa Indonesia yang sangat rapi, jelas, dan siap p
           daftarPustaka: `Buku Panduan Guru & Siswa ${mapelLabel} Kemendikdasmen, Panduan Pembelajaran Mendalam (Deep Learning) Kemendikdasmen 2025, serta Al-Qur'an dan Terjemahannya Kemenag RI.`
         }
       };
-      return res.json({ success: true, isJson: true, data: fallbackData, isFallback: true });
+      const normalizedFallback = normalizeModulAjarContent(fallbackData, {
+        mataPelajaran: mapelLabel,
+        kelas: kelas || 'VII',
+        semester,
+        tahunAjaran: tahunAjaran || '2026/2027',
+        topik: topikLabel,
+      });
+      return res.json({
+        success: true,
+        isJson: true,
+        data: normalizedFallback,
+        content: formatModulAjarToPlainText(normalizedFallback),
+        isFallback: true,
+      });
     }
 
     if (tipe === 'cp') {
@@ -2356,6 +2947,11 @@ if (typeof customElements !== 'undefined' && !customElements.get('vite-error-ove
 
   const shutdown = async () => {
     server.close();
+    try {
+      await disconnectFromMongoDB();
+    } catch {
+      // ignore close errors on shutdown
+    }
     if (vite) {
       try {
         await vite.close();

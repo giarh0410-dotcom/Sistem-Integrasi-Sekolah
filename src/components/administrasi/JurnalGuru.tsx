@@ -33,8 +33,8 @@ import {
 } from '../../types/school';
 import { exportAllToGoogleSheets } from '../../lib/googleDriveSync';
 import { SCHEDULE_CLASSES, TEACHER_MAPPINGS, MASTER_SCHEDULE } from '../../types/scheduleData';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
-import { collection, onSnapshot, query } from 'firebase/firestore';
+import { handleFirestoreError, OperationType } from '../../lib/firebase';
+import { dbSubscribeCollection } from '../../lib/firebaseSync';
 import { JadwalMengajarItem } from './JadwalMengajar';
 
 interface JurnalGuruProps {
@@ -340,12 +340,15 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
 
   // Fetch Schedule for Auto-fill
   useEffect(() => {
-    const unsub = onSnapshot(query(collection(db, 'edu_jadwalList')), (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as JadwalMengajarItem[];
-      setJadwalList(data);
-    }, (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'edu_jadwalList');
-    });
+    const unsub = dbSubscribeCollection<JadwalMengajarItem>(
+      'edu_jadwalList',
+      (data) => {
+        setJadwalList(data);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'edu_jadwalList');
+      }
+    );
     return () => unsub();
   }, []);
 

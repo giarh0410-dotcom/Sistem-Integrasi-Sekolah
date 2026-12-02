@@ -19,8 +19,8 @@ import {
   SCHEDULE_CLASSES,
   TeacherMapping
 } from '../../types/scheduleData';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
-import { doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
+import { handleFirestoreError, OperationType } from '../../lib/firebase';
+import { dbSubscribeItem, dbSaveItemMerge } from '../../lib/firebaseSync';
 
 interface JadwalSettingsProps {
   onSettingsChange: () => void;
@@ -32,18 +32,23 @@ export const JadwalSettings: React.FC<JadwalSettingsProps> = ({ onSettingsChange
   const [loading, setLoading] = useState(true);
   const [editingTeacherCode, setEditingTeacherCode] = useState<string | null>(null);
 
-  // Sync from Firestore
+  // Sync from database
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, 'edu_jadwalSettings', 'global'), (docSnap) => {
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        if (data.timeSlots) setTimeSlots(data.timeSlots);
-        if (data.teacherMappings) setTeacherMappings(data.teacherMappings);
+    const unsub = dbSubscribeItem<{ timeSlots?: string[]; teacherMappings?: TeacherMapping[] }>(
+      'edu_jadwalSettings',
+      'global',
+      (data) => {
+        if (data) {
+          if (data.timeSlots) setTimeSlots(data.timeSlots);
+          if (data.teacherMappings) setTeacherMappings(data.teacherMappings);
+        }
+        setLoading(false);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, 'edu_jadwalSettings/global');
+        setLoading(false);
       }
-      setLoading(false);
-    }, (error) => {
-      handleFirestoreError(error, OperationType.GET, 'edu_jadwalSettings/global');
-    });
+    );
 
     return () => unsub();
   }, []);
@@ -54,11 +59,11 @@ export const JadwalSettings: React.FC<JadwalSettingsProps> = ({ onSettingsChange
 
   const saveToFirestore = async (updatedTimeSlots: string[], updatedTeacherMappings: TeacherMapping[]) => {
     try {
-      await setDoc(doc(db, 'edu_jadwalSettings', 'global'), {
+      await dbSaveItemMerge('edu_jadwalSettings', 'global', {
         timeSlots: updatedTimeSlots,
         teacherMappings: updatedTeacherMappings,
         updatedAt: new Date().toISOString()
-      }, { merge: true });
+      });
       
       onSettingsChange();
       setMessage({ type: 'success', text: 'Pengaturan berhasil disimpan ke Database!' });

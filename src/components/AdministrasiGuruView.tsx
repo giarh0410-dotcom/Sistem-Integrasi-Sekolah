@@ -72,6 +72,17 @@ import {
   isStructuredAtpData,
   AtpData,
 } from '../lib/atpHelper';
+import {
+  formatModulAjarToPlainText,
+  formatModulJudul,
+  isCompleteModulJsonData,
+  looksLikeRawJsonText,
+  normalizeModulAjarContent,
+  parseMaybeModulJsonObject,
+  resolveModulData,
+  sanitizeModulDisplayTitle,
+  shouldRenderStructuredModul,
+} from '../lib/modulAjarHelper';
 import { JadwalMengajar } from './administrasi/JadwalMengajar';
 import { KalenderPendidikan } from './administrasi/KalenderPendidikan';
 import { JurnalGuru } from './administrasi/JurnalGuru';
@@ -404,6 +415,10 @@ export const AdministrasiGuruView: React.FC<AdministrasiGuruViewProps> = ({
       q?.informasiUmum?.mataPelajaran || fallbackMapelName || '',
       q?.informasiUmum?.materi || fallbackMateriName || ''
     );
+  };
+
+  const resolveModulAjar = (doc: AdministrasiGuru): ModulAjarContent => {
+    return resolveModulData(doc, schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir');
   };
 
   const isLegacyBrokenCpText = (text?: string) => {
@@ -955,9 +970,17 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
               bahanBacaan: getLampiranField('3', 'Bahan Bacaan Guru & Peserta Didik terkait materi pokok.'),
               rubrik: getLampiranField('2', 'Rubrik Penilaian Portofolio/Performa Hasil Karya.'),
               instrumenAsesmen: getLampiranField('4', 'Integrasi Nilai Islami'),
-              daftarPustaka: getLampiranField('5', 'Daftar Pustaka Pendikulum Merdeka.')
+              daftarPustaka: getLampiranField('5', 'Daftar Pustaka Kurikulum Merdeka.')
             }
           };
+          kontenJsonObj = normalizeModulAjarContent(kontenJsonObj, {
+            mataPelajaran: workspaceMapel,
+            kelas: rawClass,
+            semester: 'Ganjil',
+            tahunAjaran: '2026/2027',
+            guruNama: teacherName,
+            namaSekolah: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
+          });
         } catch (parseErr) {
           console.error('Failed to parse workspace text to JSON structured content:', parseErr);
         }
@@ -1040,6 +1063,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
       setEditedContent(formatProtaToPlainText(resolveProtaData(doc)));
     } else if (shouldRenderStructuredProsem(doc)) {
       setEditedContent(formatProsemToPlainText(resolveProsemData(doc)));
+    } else if (shouldRenderStructuredModul(doc)) {
+      setEditedContent(formatModulAjarToPlainText(resolveModulAjar(doc)));
     } else {
       setEditedContent(doc.content || doc.deskripsi);
     }
@@ -1155,12 +1180,44 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
     setSaveSuccessNotification(`Format resmi Alur Tujuan Pembelajaran "${updatedDoc.judul}" berhasil disimpan ke Arsip!`);
   };
 
+  const handleUpgradeLegacyModulDoc = async () => {
+    if (!activeDoc || activeDoc.tipe !== 'modul_ajar') return;
+    const modulData = resolveModulAjar(activeDoc);
+    const ayat = modulData.ayatAlQuran || resolveModulAyat(modulData, activeDoc.mataPelajaran, modulData.informasiUmum.materi);
+    modulData.ayatAlQuran = ayat;
+    const cleanText = formatModulAjarToPlainText(modulData);
+    const cleanJudul = sanitizeModulDisplayTitle(activeDoc.judul, activeDoc.mataPelajaran, modulData.informasiUmum.materi);
+    const updatedDoc: AdministrasiGuru = {
+      ...activeDoc,
+      judul: cleanJudul,
+      deskripsi: `Modul Ajar Pembelajaran Mendalam terintegrasi ${ayat.surahAyat} untuk materi ${modulData.informasiUmum.materi}`,
+      content: cleanText,
+      kontenJson: modulData,
+      tanggalInput: new Date().toISOString().split('T')[0],
+      status: 'Final',
+    };
+
+    const updatedList = administrasiList.map(d => d.id === activeDoc.id ? updatedDoc : d);
+    setAdministrasiList(updatedList);
+    await dbSaveCollection('edu_administrasiList', updatedList);
+    setActiveDoc(updatedDoc);
+    setEditedContent(cleanText);
+    setSaveSuccessNotification(`Format resmi Modul Ajar "${updatedDoc.judul}" berhasil disimpan ke Arsip!`);
+  };
+
   const handleSaveActiveDoc = async () => {
     if (!activeDoc) return;
+    const shouldClearStructuredJson =
+      activeDoc.tipe === 'cp' ||
+      activeDoc.tipe === 'atp' ||
+      activeDoc.tipe === 'kktp' ||
+      activeDoc.tipe === 'prota' ||
+      activeDoc.tipe === 'prosem' ||
+      (activeDoc.tipe === 'modul_ajar' && !looksLikeRawJsonText(editedContent));
     const updatedDoc: AdministrasiGuru = {
       ...activeDoc,
       content: editedContent,
-      kontenJson: (activeDoc.tipe === 'cp' || activeDoc.tipe === 'atp' || activeDoc.tipe === 'kktp' || activeDoc.tipe === 'prota' || activeDoc.tipe === 'prosem') ? undefined : activeDoc.kontenJson,
+      kontenJson: shouldClearStructuredJson ? undefined : activeDoc.kontenJson,
       deskripsi: editedContent.length > 180 ? editedContent.substring(0, 180) + '...' : editedContent,
       tanggalInput: new Date().toISOString().split('T')[0]
     };
@@ -1717,9 +1774,9 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
           <p style="margin: 6px 0 0 0;"><b>Relevansi terhadap Program Semester:</b> ${prosem.integrasiNilaiIslami.relevansiProsem}</p>
         </div>
       `;
-    } else if (activeDoc.kontenJson && activeDoc.kontenJson.informasiUmum) {
-      const q = activeDoc.kontenJson;
-      const ayat = resolveModulAyat(q, activeDoc.mataPelajaran, activeDoc.judul.replace(/^MODUL AJAR.*?:\s*/i, ''));
+    } else if (shouldRenderStructuredModul(activeDoc)) {
+      const q = resolveModulAjar(activeDoc);
+      const ayat = resolveModulAyat(q, activeDoc.mataPelajaran, q.informasiUmum.materi);
       const dimensiList = (q.dimensiProfilLulusan && q.dimensiProfilLulusan.length > 0)
         ? q.dimensiProfilLulusan
         : (q.profilPelajarPancasila || []);
@@ -2021,12 +2078,17 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
       ? formatProtaToPlainText(resolveProtaData(activeDoc))
       : shouldRenderStructuredProsem(activeDoc)
       ? formatProsemToPlainText(resolveProsemData(activeDoc))
+      : shouldRenderStructuredModul(activeDoc)
+      ? formatModulAjarToPlainText(resolveModulAjar(activeDoc))
       : (activeDoc.content || activeDoc.deskripsi);
+    const cleanJudul = activeDoc.tipe === 'modul_ajar'
+      ? sanitizeModulDisplayTitle(activeDoc.judul, activeDoc.mataPelajaran, shouldRenderStructuredModul(activeDoc) ? resolveModulAjar(activeDoc).informasiUmum.materi : undefined)
+      : activeDoc.judul;
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${activeDoc.judul.replace(/[^a-zA-Z0-9_-]/g, '_')}.txt`;
+    a.download = `${cleanJudul.replace(/[^a-zA-Z0-9_-]/g, '_')}.txt`;
     a.click();
   };
 
@@ -2187,7 +2249,9 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
         </div>
         
         <div class="document-title">
-          ${activeDoc.judul}
+          ${activeDoc.tipe === 'modul_ajar'
+            ? sanitizeModulDisplayTitle(activeDoc.judul, activeDoc.mataPelajaran, shouldRenderStructuredModul(activeDoc) ? resolveModulAjar(activeDoc).informasiUmum.materi : undefined)
+            : activeDoc.judul}
         </div>
         
         <table class="table-info">
@@ -2724,9 +2788,9 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
             <p style="margin: 0; color: #1e293b;"><b>Relevansi terhadap Program Semester:</b> ${prosem.integrasiNilaiIslami.relevansiProsem}</p>
           </div>
           `;
-        })() : (activeDoc.kontenJson && activeDoc.kontenJson.informasiUmum) ? (() => {
-          const q = activeDoc.kontenJson;
-          const ayat = resolveModulAyat(q, activeDoc.mataPelajaran, activeDoc.judul.replace(/^MODUL AJAR.*?:\s*/i, ''));
+        })() : shouldRenderStructuredModul(activeDoc) ? (() => {
+          const q = resolveModulAjar(activeDoc);
+          const ayat = resolveModulAyat(q, activeDoc.mataPelajaran, q.informasiUmum.materi);
           const dimensiList = (q.dimensiProfilLulusan && q.dimensiProfilLulusan.length > 0)
             ? q.dimensiProfilLulusan
             : (q.profilPelajarPancasila || []);
@@ -2968,36 +3032,20 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
 
   const handleSaveModulAjar = async (data: ModulAjarContent) => {
     const teacherName = data.informasiUmum.namaPenyusun || activeTeacher?.nama || 'Guru Pengampu Mapel';
-    const ayat = resolveModulAyat(data);
-    const enrichedData: ModulAjarContent = {
-      ...data,
-      ayatAlQuran: ayat,
-    };
-    const dimensiList = (enrichedData.dimensiProfilLulusan && enrichedData.dimensiProfilLulusan.length > 0)
-      ? enrichedData.dimensiProfilLulusan
-      : enrichedData.profilPelajarPancasila;
-    
-    const readableContent = `
-MODUL AJAR PEMBELAJARAN MENDALAM: ${enrichedData.informasiUmum.materi}
-Penyusun: ${teacherName}
-Sekolah: ${enrichedData.informasiUmum.namaSekolah}
-Mapel: ${enrichedData.informasiUmum.mataPelajaran}
-Kelas: ${enrichedData.informasiUmum.kelas}
+    const enrichedData = normalizeModulAjarContent(data, {
+      mataPelajaran: data.informasiUmum.mataPelajaran,
+      kelas: data.informasiUmum.kelas,
+      semester: data.informasiUmum.semester,
+      tahunAjaran: data.informasiUmum.tahunAjaran,
+      topik: data.informasiUmum.materi,
+      guruNama: teacherName,
+      namaSekolah: data.informasiUmum.namaSekolah || schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
+    });
+    const ayat = enrichedData.ayatAlQuran || resolveModulAyat(enrichedData);
+    enrichedData.ayatAlQuran = ayat;
 
-INTEGRASI AYAT AL-QUR'AN (${ayat.surahAyat}):
-${ayat.teksArab}
-Artinya: "${ayat.terjemahan}"
-Tadabbur & Relevansi: ${ayat.kaitanMateri}
-
-8 DIMENSI PROFIL LULUSAN:
-${dimensiList.map((d, i) => `${i + 1}. ${d}`).join('\n')}
-
-TUJUAN PEMBELAJARAN:
-${enrichedData.tujuanPembelajaran.map((tp, i) => `${i + 1}. ${tp}`).join('\n')}
-
-KEGIATAN INTI (MEMAHAMI, MENGAPLIKASI, MEREFLEKSI):
-${enrichedData.kegiatanPembelajaran.inti.deskripsi}
-    `.trim();
+    const readableContent = formatModulAjarToPlainText(enrichedData);
+    const cleanJudul = formatModulJudul(enrichedData.informasiUmum.mataPelajaran, enrichedData.informasiUmum.materi);
 
     if (editingModulDoc) {
       const updatedDoc: AdministrasiGuru = {
@@ -3007,7 +3055,7 @@ ${enrichedData.kegiatanPembelajaran.inti.deskripsi}
         kelas: enrichedData.informasiUmum.kelas,
         tahunAjaran: enrichedData.informasiUmum.tahunAjaran,
         semester: enrichedData.informasiUmum.semester as any,
-        judul: `MODUL AJAR MENDALAM: ${enrichedData.informasiUmum.materi}`,
+        judul: cleanJudul,
         deskripsi: `Modul Ajar Pembelajaran Mendalam terintegrasi ${ayat.surahAyat} untuk materi ${enrichedData.informasiUmum.materi}`,
         content: readableContent,
         kontenJson: enrichedData,
@@ -3035,7 +3083,7 @@ ${enrichedData.kegiatanPembelajaran.inti.deskripsi}
       kelas: enrichedData.informasiUmum.kelas,
       tahunAjaran: enrichedData.informasiUmum.tahunAjaran,
       semester: enrichedData.informasiUmum.semester as any,
-      judul: `MODUL AJAR MENDALAM: ${enrichedData.informasiUmum.materi}`,
+      judul: cleanJudul,
       deskripsi: `Modul Ajar Pembelajaran Mendalam terintegrasi ${ayat.surahAyat} untuk materi ${enrichedData.informasiUmum.materi}`,
       content: readableContent,
       kontenJson: enrichedData,
@@ -3308,46 +3356,29 @@ ${enrichedData.kegiatanPembelajaran.inti.deskripsi}
       if (data.success) {
         let fullContent = '';
         let kontenJsonObj: any = undefined;
-        let titleDoc = `${aiTipe.toUpperCase().replace('_', ' ')}: ${aiMapel} - ${aiTopik}`;
+        let titleDoc = aiTopik?.trim()
+          ? `${aiTipe.toUpperCase().replace('_', ' ')}: ${aiMapel} - ${aiTopik.trim()}`
+          : `${aiTipe.toUpperCase().replace('_', ' ')}: ${aiMapel} (Kelas ${aiKelas})`;
         let descDoc = `Draf administrasi pembelajaran ${aiTipe.toUpperCase().replace('_', ' ')} Kurikulum Nasional.`;
 
-        if (aiTipe === 'modul_ajar' && data.isJson) {
-          kontenJsonObj = data.data;
-          if (kontenJsonObj.informasiUmum) {
-            kontenJsonObj.informasiUmum.namaPenyusun = teacherName;
-            kontenJsonObj.informasiUmum.mataPelajaran = aiMapel;
-            kontenJsonObj.informasiUmum.kelas = aiKelas;
-            const materiTitle = kontenJsonObj.informasiUmum.materi || aiTopik || 'Materi Pokok';
-            const ayat = resolveModulAyat(kontenJsonObj, aiMapel, materiTitle);
-            kontenJsonObj.ayatAlQuran = ayat;
-            
-            titleDoc = `MODUL AJAR MENDALAM: ${materiTitle}`;
-            descDoc = `Modul Ajar Pembelajaran Mendalam terintegrasi ${ayat.surahAyat} untuk materi ${materiTitle}`;
-            
-            const tps = Array.isArray(kontenJsonObj.tujuanPembelajaran) ? kontenJsonObj.tujuanPembelajaran : [];
-            const intiDeskripsi = kontenJsonObj.kegiatanPembelajaran?.inti?.deskripsi || '-';
-            
-            fullContent = `
-MODUL AJAR PEMBELAJARAN MENDALAM: ${materiTitle}
-Penyusun: ${teacherName}
-Sekolah: ${kontenJsonObj.informasiUmum.namaSekolah || 'SMP Islam Modern Al Fakhir'}
-Mapel: ${aiMapel}
-Kelas: ${aiKelas}
+        if (aiTipe === 'modul_ajar') {
+          const rawSource = data.isJson ? data.data : (parseMaybeModulJsonObject(data.content) || {});
+          const modulData = normalizeModulAjarContent(rawSource, {
+            mataPelajaran: aiMapel,
+            kelas: aiKelas,
+            semester: aiSemester,
+            tahunAjaran: '2026/2027',
+            topik: aiTopik?.trim() || undefined,
+            guruNama: teacherName,
+            namaSekolah: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
+          });
+          const ayat = modulData.ayatAlQuran || resolveModulAyat(modulData, aiMapel, modulData.informasiUmum.materi);
+          modulData.ayatAlQuran = ayat;
 
-INTEGRASI AYAT AL-QUR'AN (${ayat.surahAyat}):
-${ayat.teksArab}
-Artinya: "${ayat.terjemahan}"
-Tadabbur & Relevansi: ${ayat.kaitanMateri}
-
-TUJUAN PEMBELAJARAN:
-${tps.map((tp: string, i: number) => `${i + 1}. ${tp}`).join('\n')}
-
-KEGIATAN INTI (MEMAHAMI, MENGAPLIKASI, MEREFLEKSI):
-${intiDeskripsi}
-            `.trim();
-          } else {
-            fullContent = typeof data.content === 'string' ? data.content : JSON.stringify(data.data, null, 2);
-          }
+          kontenJsonObj = modulData;
+          titleDoc = formatModulJudul(aiMapel, aiTopik?.trim() || modulData.informasiUmum.materi);
+          descDoc = `Modul Ajar Pembelajaran Mendalam terintegrasi ${ayat.surahAyat} untuk materi ${modulData.informasiUmum.materi}`;
+          fullContent = formatModulAjarToPlainText(modulData);
         } else if (aiTipe === 'cp') {
           const cpData: CapaianPembelajaranData =
             data.isJson && isStructuredCpData(data.data)
@@ -3900,8 +3931,11 @@ ${intiDeskripsi}
               filteredDocs
                 .filter(d => d.tipe === activeSubTab)
                 .map(doc => {
+                  const docModulPreview = doc.tipe === 'modul_ajar' && shouldRenderStructuredModul(doc)
+                    ? resolveModulAjar(doc)
+                    : null;
                   const docAyat = doc.tipe === 'modul_ajar'
-                    ? resolveModulAyat(doc.kontenJson, doc.mataPelajaran, doc.judul.replace(/^MODUL AJAR.*?:\s*/i, ''))
+                    ? (docModulPreview?.ayatAlQuran || resolveModulAyat(doc.kontenJson, doc.mataPelajaran, doc.judul.replace(/^MODUL AJAR.*?:\s*/i, '')))
                     : null;
                   const docCpPreview = doc.tipe === 'cp' ? resolveCpData(doc) : null;
                   const docAtpPreview = doc.tipe === 'atp' ? resolveAtpData(doc) : null;
@@ -3911,8 +3945,14 @@ ${intiDeskripsi}
                   const docProtaSummary = docProtaPreview ? calculateProtaSummary(docProtaPreview) : null;
                   const docProsemPreview = doc.tipe === 'prosem' ? resolveProsemData(doc) : null;
                   const docProsemSummary = docProsemPreview ? calculateProsemSummary(docProsemPreview) : null;
+                  const cleanCardTitle =
+                    doc.tipe === 'modul_ajar'
+                      ? sanitizeModulDisplayTitle(doc.judul, doc.mataPelajaran, docModulPreview?.informasiUmum.materi)
+                      : doc.judul;
                   const cleanCardDesc =
-                    doc.tipe === 'cp' && isLegacyBrokenCpText(doc.deskripsi)
+                    doc.tipe === 'modul_ajar' && (looksLikeRawJsonText(doc.deskripsi) || looksLikeRawJsonText(doc.content))
+                      ? `Modul Ajar Pembelajaran Mendalam terintegrasi ${docAyat?.surahAyat || 'Ayat Al-Qur\'an'} untuk materi ${docModulPreview?.informasiUmum.materi || doc.mataPelajaran}`
+                      : doc.tipe === 'cp' && isLegacyBrokenCpText(doc.deskripsi)
                       ? `Capaian Pembelajaran (CP) resmi ${doc.mataPelajaran} ${docCpPreview?.identitas.fase || 'Fase D'} (${docCpPreview?.elemenList.length || 0} Elemen) — Standar BSKAP Kemendikdasmen`
                       : doc.tipe === 'atp' && isLegacyBrokenAtpText(doc.deskripsi)
                       ? `ATP resmi ${doc.mataPelajaran} Kelas ${doc.kelas} ${docAtpPreview?.identitas.fase || 'Fase D'} (${docAtpSummary?.totalTp || 0} TP • ${docAtpSummary?.jumlahElemen || 0} Elemen • Total ${docAtpSummary?.totalJp || 0} JP/Tahun)`
@@ -3950,7 +3990,7 @@ ${intiDeskripsi}
                           {doc.status}
                         </span>
                       </div>
-                      <h4 className="font-bold text-slate-900 text-sm mt-3 leading-snug">{doc.judul}</h4>
+                      <h4 className="font-bold text-slate-900 text-sm mt-3 leading-snug">{cleanCardTitle}</h4>
                       <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">{cleanCardDesc}</p>
                       {docAyat && (
                         <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[10px] font-bold">
@@ -4125,19 +4165,7 @@ ${intiDeskripsi}
       {/* Modul Ajar Editor Modal */}
       {isModulEditorOpen && (
         <ModulAjarEditor 
-          initialData={editingModulDoc?.kontenJson || (editingModulDoc ? {
-            informasiUmum: {
-              namaPenyusun: editingModulDoc.guruNama,
-              namaSekolah: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
-              mataPelajaran: editingModulDoc.mataPelajaran,
-              fase: 'D',
-              kelas: editingModulDoc.kelas,
-              semester: editingModulDoc.semester,
-              tahunAjaran: editingModulDoc.tahunAjaran,
-              alokasiWaktu: '2 JP (2 x 40 Menit)',
-              materi: editingModulDoc.judul.replace(/^MODUL AJAR.*?:\s*/i, ''),
-            }
-          } : undefined)}
+          initialData={editingModulDoc ? resolveModulAjar(editingModulDoc) : undefined}
           onClose={() => {
             setIsModulEditorOpen(false);
             setEditingModulDoc(null);
@@ -4449,7 +4477,11 @@ ${intiDeskripsi}
                     T.A. {activeDoc.tahunAjaran} ({activeDoc.semester})
                   </span>
                 </div>
-                <h3 className="font-bold text-slate-900 text-lg mt-1">{activeDoc.judul}</h3>
+                <h3 className="font-bold text-slate-900 text-lg mt-1">
+                  {activeDoc.tipe === 'modul_ajar'
+                    ? sanitizeModulDisplayTitle(activeDoc.judul, activeDoc.mataPelajaran, shouldRenderStructuredModul(activeDoc) ? resolveModulAjar(activeDoc).informasiUmum.materi : undefined)
+                    : activeDoc.judul}
+                </h3>
                 <p className="text-xs text-slate-500">Penyusun: <span className="font-semibold text-slate-800">{activeDoc.guruNama}</span> • Mapel: <span className="font-semibold text-slate-800">{activeDoc.mataPelajaran}</span> ({activeDoc.kelas})</p>
               </div>
               <button onClick={() => setActiveDoc(null)} className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100">
@@ -4469,6 +4501,15 @@ ${intiDeskripsi}
                     className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg flex items-center gap-1.5 shadow-sm transition-all"
                   >
                     <Layers className="w-3.5 h-3.5" /> Edit Modul &amp; Ayat Al-Qur&apos;an
+                  </button>
+                )}
+                {activeDoc.tipe === 'modul_ajar' && (!isCompleteModulJsonData(activeDoc.kontenJson) || looksLikeRawJsonText(activeDoc.content) || /[-—:]\s*$/.test(activeDoc.judul || '')) && (
+                  <button
+                    onClick={handleUpgradeLegacyModulDoc}
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg flex items-center gap-1.5 shadow-sm transition-all"
+                    title="Rapikan & simpan format resmi Modul Ajar Pembelajaran Mendalam ke arsip"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Simpan Format Modul Resmi
                   </button>
                 )}
                 {activeDoc.tipe === 'cp' && !isStructuredCpData(activeDoc.kontenJson) && (
@@ -5730,9 +5771,9 @@ ${intiDeskripsi}
                   </p>
                 </div>
                 );
-              })() : (activeDoc.kontenJson && activeDoc.kontenJson.informasiUmum) && !isEditingActiveDoc ? (() => {
-                const q = activeDoc.kontenJson;
-                const ayat = resolveModulAyat(q, activeDoc.mataPelajaran, activeDoc.judul.replace(/^MODUL AJAR.*?:\s*/i, ''));
+              })() : shouldRenderStructuredModul(activeDoc) && !isEditingActiveDoc ? (() => {
+                const q = resolveModulAjar(activeDoc);
+                const ayat = resolveModulAyat(q, activeDoc.mataPelajaran, q.informasiUmum.materi);
                 const dimensiList = (q.dimensiProfilLulusan && q.dimensiProfilLulusan.length > 0)
                   ? q.dimensiProfilLulusan
                   : (q.profilPelajarPancasila || []);

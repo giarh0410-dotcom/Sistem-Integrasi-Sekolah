@@ -17,17 +17,15 @@ import {
   BebanJpConfig,
   DEFAULT_BEBAN_JP_CONFIG,
 } from '../../types/scheduleData';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { handleFirestoreError, OperationType } from '../../lib/firebase';
 import {
-  collection,
-  onSnapshot,
-  addDoc,
-  deleteDoc,
-  doc,
-  query,
-  setDoc,
-  writeBatch,
-} from 'firebase/firestore';
+  dbSubscribeCollection,
+  dbSubscribeItem,
+  dbSaveItemMerge,
+  dbAddItem,
+  dbDeleteItem,
+  dbBatchMergeItems,
+} from '../../lib/firebaseSync';
 
 interface JadwalMengajarProps {
   guruList: Guru[];
@@ -119,52 +117,56 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
     }
   }, [currentRole, activeTab]);
 
-  // Firestore Listeners
+  // Database Listeners
   useEffect(() => {
     setLoading(true);
     
     // 1. Sync Jadwal List
-    const qJadwal = query(collection(db, 'edu_jadwalList'));
-    const unsubJadwal = onSnapshot(qJadwal, (snapshot) => {
-      const data = snapshot.docs.map(d => ({
-        ...d.data(),
-        id: d.id
-      })) as JadwalMengajarItem[];
-      setJadwalList(data);
-      setLoading(false);
-    }, (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'edu_jadwalList');
-    });
+    const unsubJadwal = dbSubscribeCollection<JadwalMengajarItem>(
+      'edu_jadwalList',
+      (data) => {
+        setJadwalList(data);
+        setLoading(false);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'edu_jadwalList');
+        setLoading(false);
+      }
+    );
 
     // 2. Sync Settings (including bongkar-pasang classes, slots, header & dock)
-    const unsubSettings = onSnapshot(doc(db, 'edu_jadwalSettings', 'global'), (docSnap) => {
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        if (Array.isArray(data.timeSlots) && data.timeSlots.length > 0) setTimeSlots(data.timeSlots);
-        if (Array.isArray(data.teacherMappings) && data.teacherMappings.length > 0) setTeacherMappings(data.teacherMappings);
-        if (Array.isArray(data.scheduleClasses) && data.scheduleClasses.length > 0) setScheduleClasses(data.scheduleClasses);
-        if (data.headerConfig && typeof data.headerConfig === 'object') {
-          setHeaderConfig({ ...DEFAULT_SCHEDULE_HEADER, ...data.headerConfig });
-        }
-        if (data.bebanJpConfig && typeof data.bebanJpConfig === 'object') {
-          setBebanJpConfig({
-            ...DEFAULT_BEBAN_JP_CONFIG,
-            ...data.bebanJpConfig,
-            overrides: data.bebanJpConfig.overrides || {},
-          });
-        }
-        if (Array.isArray(data.dockItems)) {
-          setDockItems(data.dockItems);
-          try {
-            localStorage.setItem('edu_jadwalDockItems', JSON.stringify(data.dockItems));
-          } catch {
-            // ignore quota errors
+    const unsubSettings = dbSubscribeItem<Record<string, any>>(
+      'edu_jadwalSettings',
+      'global',
+      (data) => {
+        if (data) {
+          if (Array.isArray(data.timeSlots) && data.timeSlots.length > 0) setTimeSlots(data.timeSlots);
+          if (Array.isArray(data.teacherMappings) && data.teacherMappings.length > 0) setTeacherMappings(data.teacherMappings);
+          if (Array.isArray(data.scheduleClasses) && data.scheduleClasses.length > 0) setScheduleClasses(data.scheduleClasses);
+          if (data.headerConfig && typeof data.headerConfig === 'object') {
+            setHeaderConfig({ ...DEFAULT_SCHEDULE_HEADER, ...data.headerConfig });
+          }
+          if (data.bebanJpConfig && typeof data.bebanJpConfig === 'object') {
+            setBebanJpConfig({
+              ...DEFAULT_BEBAN_JP_CONFIG,
+              ...data.bebanJpConfig,
+              overrides: data.bebanJpConfig.overrides || {},
+            });
+          }
+          if (Array.isArray(data.dockItems)) {
+            setDockItems(data.dockItems);
+            try {
+              localStorage.setItem('edu_jadwalDockItems', JSON.stringify(data.dockItems));
+            } catch {
+              // ignore quota errors
+            }
           }
         }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, 'edu_jadwalSettings/global');
       }
-    }, (error) => {
-      handleFirestoreError(error, OperationType.GET, 'edu_jadwalSettings/global');
-    });
+    );
 
     return () => {
       unsubJadwal();
@@ -173,17 +175,16 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
   }, []);
 
   const refreshSettings = () => {
-    // Handled reactively via onSnapshot
+    // Handled reactively via listener
   };
 
-  // --- Interactive Bongkar Pasang Firestore Handlers ---
+  // --- Interactive Bongkar Pasang Database Handlers ---
   const saveGlobalSettingsPatch = async (patch: Record<string, any>) => {
     try {
-      await setDoc(
-        doc(db, 'edu_jadwalSettings', 'global'),
-        { ...patch, updatedAt: new Date().toISOString() },
-        { merge: true }
-      );
+      await dbSaveItemMerge('edu_jadwalSettings', 'global', {
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      });
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, 'edu_jadwalSettings/global');
     }
@@ -210,10 +211,10 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
 
     try {
       if (existingId) {
-        await setDoc(doc(db, 'edu_jadwalList', existingId), dataToSave, { merge: true });
+        await dbSaveItemMerge('edu_jadwalList', existingId, dataToSave);
         return existingId;
       } else {
-        const ref = await addDoc(collection(db, 'edu_jadwalList'), {
+        const ref = await dbAddItem('edu_jadwalList', {
           ...dataToSave,
           createdAt: new Date().toISOString(),
         });
@@ -226,7 +227,7 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
 
   const handleDeleteCell = async (entryId: string) => {
     try {
-      await deleteDoc(doc(db, 'edu_jadwalList', entryId));
+      await dbDeleteItem('edu_jadwalList', entryId);
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `edu_jadwalList/${entryId}`);
     }
@@ -248,39 +249,33 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
     const now = new Date().toISOString();
 
     try {
-      const batch = writeBatch(db);
+      const updates: Array<{ id: string } & Record<string, any>> = [];
 
       if (sourceEntry.id) {
-        batch.set(
-          doc(db, 'edu_jadwalList', sourceEntry.id),
-          {
-            hari: toTitleCaseDay(targetCoord.day),
-            jamMulai: targetTime.jamMulai,
-            jamSelesai: targetTime.jamSelesai,
-            kelas: inferTingkatFromClassName(targetCoord.className),
-            ruang: targetCoord.className,
-            updatedAt: now,
-          },
-          { merge: true }
-        );
+        updates.push({
+          id: sourceEntry.id,
+          hari: toTitleCaseDay(targetCoord.day),
+          jamMulai: targetTime.jamMulai,
+          jamSelesai: targetTime.jamSelesai,
+          kelas: inferTingkatFromClassName(targetCoord.className),
+          ruang: targetCoord.className,
+          updatedAt: now,
+        });
       }
 
       if (targetEntry?.id) {
-        batch.set(
-          doc(db, 'edu_jadwalList', targetEntry.id),
-          {
-            hari: toTitleCaseDay(sourceCoord.day),
-            jamMulai: sourceTime.jamMulai,
-            jamSelesai: sourceTime.jamSelesai,
-            kelas: inferTingkatFromClassName(sourceCoord.className),
-            ruang: sourceCoord.className,
-            updatedAt: now,
-          },
-          { merge: true }
-        );
+        updates.push({
+          id: targetEntry.id,
+          hari: toTitleCaseDay(sourceCoord.day),
+          jamMulai: sourceTime.jamMulai,
+          jamSelesai: sourceTime.jamSelesai,
+          kelas: inferTingkatFromClassName(sourceCoord.className),
+          ruang: sourceCoord.className,
+          updatedAt: now,
+        });
       }
 
-      await batch.commit();
+      await dbBatchMergeItems('edu_jadwalList', updates);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, 'edu_jadwalList');
     }
@@ -303,11 +298,11 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
     try {
       // Remove existing activity docs for this row first
       for (const id of existingActivityIds) {
-        await deleteDoc(doc(db, 'edu_jadwalList', id));
+        await dbDeleteItem('edu_jadwalList', id);
       }
 
       if (activityName) {
-        await addDoc(collection(db, 'edu_jadwalList'), {
+        await dbAddItem('edu_jadwalList', {
           hari: toTitleCaseDay(day),
           jamMulai,
           jamSelesai,
@@ -439,10 +434,10 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
       };
 
       if (editingId) {
-        await setDoc(doc(db, 'edu_jadwalList', editingId), submissionData, { merge: true });
+        await dbSaveItemMerge('edu_jadwalList', editingId, submissionData);
         setManageToast('Jadwal berhasil diperbarui!');
       } else {
-        await addDoc(collection(db, 'edu_jadwalList'), {
+        await dbAddItem('edu_jadwalList', {
           ...submissionData,
           createdAt: new Date().toISOString()
         });
@@ -470,7 +465,7 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
   const handleDelete = async (id: string) => {
     if (editingId === id) setEditingId(null);
     try {
-      await deleteDoc(doc(db, 'edu_jadwalList', id));
+      await dbDeleteItem('edu_jadwalList', id);
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `edu_jadwalList/${id}`);
     }

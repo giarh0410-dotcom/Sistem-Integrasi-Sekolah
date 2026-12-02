@@ -108,8 +108,7 @@ import {
   INITIAL_KOKURIKULER
 } from './data/mockData';
 
-import { initAuth, googleSignOut, db, isFirestoreQuotaError } from './lib/firebase';
-import { onSnapshot, doc } from 'firebase/firestore';
+import { initAuth, googleSignOut, isFirestoreQuotaError } from './lib/firebase';
 import { exportAllToGoogleSheets } from './lib/googleDriveSync';
 import { 
   validateFirestoreConnection, 
@@ -118,6 +117,7 @@ import {
   dbSaveCollection,
   dbClearCollection,
   dbSubscribeCollection,
+  dbSubscribeItem,
   canonicalStringify,
   isWriteQuotaExhausted
 } from './lib/firebaseSync';
@@ -1086,6 +1086,8 @@ export default function App() {
       return [...items, ...missing];
     });
     listenCollection<HasilUjian>('edu_hasilUjianList', setHasilUjianList);
+    listenCollection<RaporSiswa>('edu_raporList', setRaporList);
+    listenCollection<RaporTahfidzSiswa>('edu_raporTahfidzList', setRaporTahfidzList);
 
     if (currentRole !== 'siswa') {
       listenCollection<Guru>('edu_guruList', setGuruList);
@@ -1105,12 +1107,11 @@ export default function App() {
 
     // Document listener for school settings
     try {
-      const unsubSettings = onSnapshot(
-        doc(db, 'edu_schoolSettings', 'current'),
-        (snapshot) => {
-          if (snapshot.metadata.hasPendingWrites) return;
-          if (snapshot.exists()) {
-            const data = snapshot.data() as SchoolSettings;
+      const unsubSettings = dbSubscribeItem<SchoolSettings>(
+        'edu_schoolSettings',
+        'current',
+        (data) => {
+          if (data) {
             const incomingHash = canonicalStringify({ id: 'current', ...data });
             remoteSettingsHashRef.current = incomingHash;
             setSchoolSettings((prev) => {

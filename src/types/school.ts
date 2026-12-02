@@ -892,6 +892,36 @@ export interface AspekPenilaianTahfidz {
   ujianPredikat?: string;
 }
 
+export interface PembelajaranQuranItem {
+  id: string;
+  mataPelajaran: string; // e.g. "Utsmani 1", "Pra Tahfizh", "Juz 30", "Tahsin Tilawah", "Materi"
+  capaianAkhir: string; // e.g. "Hal. 21", "QS. An Nas : 6", "Hukum Nun Mati/ Tanwin"
+  kkm: string | number; // e.g. 75, 80
+  nilai: string | number | null; // e.g. 80, 95, '-'
+}
+
+export interface PembelajaranQuranGroup {
+  id: string;
+  nomor: number; // e.g. 1, 2, 3, 4
+  kategori: string; // e.g. "Pra Tahsin", "Tahfizh", "Lanjutan", "Teori Tajwid"
+  items: PembelajaranQuranItem[];
+}
+
+export interface KegiatanQuranItem {
+  id: string;
+  subKegiatan: string; // e.g. "Utsmani", "Juz"
+  keterangan: string; // e.g. "1", "30"
+  kkm?: string | number | null; // e.g. 75, 70, or '' when merged grade
+  nilai: string | number | null; // e.g. 80, 90, or 'A'
+}
+
+export interface KegiatanQuranGroup {
+  id: string;
+  nomor: number; // e.g. 1, 2, 3, 4
+  namaKegiatan: string; // e.g. "Ujian Kenaikan Jilid", "Ujian Tasmi' (Sekali Duduk)", "Sahabat Muroja'ah", "Ujian Tahfizh (KEMENAG)"
+  items: KegiatanQuranItem[];
+}
+
 export interface RaporTahfidzSiswa {
   id: string;
   siswaId: string;
@@ -899,24 +929,26 @@ export interface RaporTahfidzSiswa {
   nisn: string;
   nis: string;
   namaSekolah: string;
-  kelas: string; // e.g. "VIII (delapan)"
-  semester: string; // e.g. "1" or "Ganjil"
-  tahunAjaran: string; // e.g. "2025/2026"
+  kelas: string; // e.g. "IX (Umar Bin Khattab)"
+  semester: string; // e.g. "Ganjil" or "Genap" or "1"
+  tahunAjaran: string; // e.g. "2026/2027"
   halaqah: string; // e.g. "Tahfidz"
-  pembimbingNama: string; // e.g. "Mutiara Indah Pratiwi, S.Pd"
+  pembimbingNama: string; // e.g. "Ust. Dedi Setiadi"
   pembimbingNip?: string;
-  kepalaSekolahNama: string; // e.g. "Nurhidayati, S. Pd"
+  kepalaSekolahNama: string; // e.g. "Deny Rahmat, S.Sos.I"
   kepalaSekolahNip?: string;
   tempatPenerbitan: string; // e.g. "Depok"
-  tanggalPenerbitan: string; // e.g. "22 Desember 2025" atau "2025-12-22"
+  tanggalPenerbitan: string; // e.g. "22 November 2026"
 
-  // Capaian Hafalan
+  // Format Baru (Rapor Al-Qur'an: Bagian A, B, C)
+  pembelajaranQuran?: PembelajaranQuranGroup[];
+  kegiatanQuran?: KegiatanQuranGroup[];
+
+  // Legacy Capaian Hafalan & Aspek Penilaian (tetap dipertahankan untuk kompatibilitas)
   capaianHafalan: HafalanSuratItem[];
-
-  // Aspek Penilaian
   aspekPenilaian: AspekPenilaianTahfidz;
 
-  // Catatan Guru Pembimbing
+  // C. Catatan Guru Al-Qur'an
   catatan: string;
 
   // Status

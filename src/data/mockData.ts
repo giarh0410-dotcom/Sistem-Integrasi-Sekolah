@@ -1931,15 +1931,80 @@ export const INITIAL_RAPOR_TAHFIDZ: RaporTahfidzSiswa[] = [
     nis: '24250034',
     namaSekolah: 'SMP ISLAM MODERN AL FAKHIR',
     kelas: 'VIII (delapan)',
-    semester: '1',
-    tahunAjaran: '2025/2026',
+    semester: 'Ganjil',
+    tahunAjaran: '2026/2027',
     halaqah: 'Tahfidz',
-    pembimbingNama: 'Mutiara Indah Pratiwi, S.Pd',
-    pembimbingNip: '199503122020122001',
-    kepalaSekolahNama: 'Nurhidayati, S. Pd',
+    pembimbingNama: 'Ust. Dedi Setiadi',
+    pembimbingNip: '-',
+    kepalaSekolahNama: 'Deny Rahmat, S.Sos.I',
     kepalaSekolahNip: '-',
     tempatPenerbitan: 'Depok',
-    tanggalPenerbitan: '22 Desember 2025',
+    tanggalPenerbitan: '22 November 2026',
+    pembelajaranQuran: [
+      {
+        id: 'pg-1',
+        nomor: 1,
+        kategori: 'Pra Tahsin',
+        items: [
+          { id: 'pi-1', mataPelajaran: 'Utsmani 1', capaianAkhir: 'Hal. 21', kkm: 75, nilai: 80 },
+          { id: 'pi-2', mataPelajaran: 'Utsmani 2', capaianAkhir: 'Hal. 16', kkm: 75, nilai: 86 },
+          { id: 'pi-3', mataPelajaran: 'Utsmani 3', capaianAkhir: 'Hal. 28', kkm: 75, nilai: 91 }
+        ]
+      },
+      {
+        id: 'pg-2',
+        nomor: 2,
+        kategori: 'Tahfizh',
+        items: [
+          { id: 'pi-4', mataPelajaran: 'Pra Tahfizh', capaianAkhir: 'QS. An Nas : 6', kkm: 75, nilai: 90 },
+          { id: 'pi-5', mataPelajaran: 'Juz 30', capaianAkhir: 'QS. At Takwir : 29', kkm: 75, nilai: 88 },
+          { id: 'pi-6', mataPelajaran: 'Juz 29', capaianAkhir: 'QS. Al Mulk : 12', kkm: 75, nilai: 87 }
+        ]
+      },
+      {
+        id: 'pg-3',
+        nomor: 3,
+        kategori: 'Lanjutan',
+        items: [
+          { id: 'pi-7', mataPelajaran: 'Tahsin Tilawah', capaianAkhir: 'QS. Al Baqarah : 30', kkm: 75, nilai: 85 },
+          { id: 'pi-8', mataPelajaran: 'Tahfizh', capaianAkhir: "QS. Al Jumu'ah : 6", kkm: 75, nilai: 85 }
+        ]
+      },
+      {
+        id: 'pg-4',
+        nomor: 4,
+        kategori: 'Teori Tajwid',
+        items: [
+          { id: 'pi-9', mataPelajaran: 'Materi', capaianAkhir: 'Hukum Nun Mati/ Tanwin', kkm: 80, nilai: 95 }
+        ]
+      }
+    ],
+    kegiatanQuran: [
+      {
+        id: 'kg-1',
+        nomor: 1,
+        namaKegiatan: 'Ujian Kenaikan Jilid',
+        items: [{ id: 'ki-1', subKegiatan: 'Utsmani', keterangan: '1', kkm: 75, nilai: 80 }]
+      },
+      {
+        id: 'kg-2',
+        nomor: 2,
+        namaKegiatan: "Ujian Tasmi' (Sekali Duduk)",
+        items: [{ id: 'ki-2', subKegiatan: 'Juz', keterangan: '30', kkm: 70, nilai: 80 }]
+      },
+      {
+        id: 'kg-3',
+        nomor: 3,
+        namaKegiatan: "Sahabat Muroja'ah",
+        items: [{ id: 'ki-3', subKegiatan: 'Juz', keterangan: '30', kkm: '', nilai: 'A' }]
+      },
+      {
+        id: 'kg-4',
+        nomor: 4,
+        namaKegiatan: 'Ujian Tahfizh (KEMENAG)',
+        items: [{ id: 'ki-4', subKegiatan: 'Juz', keterangan: '30', kkm: 70, nilai: 90 }]
+      }
+    ],
     capaianHafalan: [
       { id: 'haf-1', nomor: 1, namaSurat: 'AL MULK', juz: 'JUZ 29', nilai: 85, predikat: 'جيد جدا' },
       { id: 'haf-2', nomor: 2, namaSurat: 'AL QALAM', juz: 'JUZ 29', nilai: 82, predikat: 'جيد جدا' },
@@ -1953,16 +2018,16 @@ export const INITIAL_RAPOR_TAHFIDZ: RaporTahfidzSiswa[] = [
     aspekPenilaian: {
       adabHalaqah: 86,
       adabPredikat: 'جيد جدا',
-      tajwid: 80,
+      tajwid: 85,
       tajwidPredikat: 'جيد جدا',
-      makharijulHuruf: 81,
+      makharijulHuruf: 84,
       makharijPredikat: 'جيد جدا',
-      nilaiUjianAlQuran: 82,
+      nilaiUjianAlQuran: 86,
       ujianPredikat: 'جيد جدا'
     },
-    catatan: "Alhamdulillah Zhifani Lhatisya semakin baik bacaan Al-Qur'an nya dan telah menyelesaikan hafalan wajib Q.S. Al-Waqi'ah. Semoga Ananda selalu istiqomah dalam membaca dan menghafal Al-Qur'an di rumah. Aamiin.",
+    catatan: 'Ananda perlu berlatih cara membaca huruf ص - ض - ط - ظ, karena masih sering tertukar saat penyebutannya',
     status: 'Diterbitkan',
-    updatedAt: '2025-12-22T08:30:00Z'
+    updatedAt: '2026-11-22T08:30:00Z'
   },
   {
     id: 'tahfidz-kanza-2025',
@@ -1972,15 +2037,78 @@ export const INITIAL_RAPOR_TAHFIDZ: RaporTahfidzSiswa[] = [
     nis: '25260045',
     namaSekolah: 'SMP ISLAM MODERN AL FAKHIR',
     kelas: 'VII - Ibnu Khaldun',
-    semester: '1',
-    tahunAjaran: '2025/2026',
+    semester: 'Ganjil',
+    tahunAjaran: '2026/2027',
     halaqah: 'Tahfidz',
-    pembimbingNama: 'Mutiara Indah Pratiwi, S.Pd',
-    pembimbingNip: '199503122020122001',
-    kepalaSekolahNama: 'Nurhidayati, S. Pd',
+    pembimbingNama: 'Ust. Dedi Setiadi',
+    pembimbingNip: '-',
+    kepalaSekolahNama: 'Deny Rahmat, S.Sos.I',
     kepalaSekolahNip: '-',
     tempatPenerbitan: 'Depok',
-    tanggalPenerbitan: '22 Desember 2025',
+    tanggalPenerbitan: '22 November 2026',
+    pembelajaranQuran: [
+      {
+        id: 'pg-k1',
+        nomor: 1,
+        kategori: 'Pra Tahsin',
+        items: [
+          { id: 'pi-k1', mataPelajaran: 'Utsmani 1', capaianAkhir: 'Hal. 25', kkm: 75, nilai: 88 },
+          { id: 'pi-k2', mataPelajaran: 'Utsmani 2', capaianAkhir: 'Hal. 20', kkm: 75, nilai: 89 }
+        ]
+      },
+      {
+        id: 'pg-k2',
+        nomor: 2,
+        kategori: 'Tahfizh',
+        items: [
+          { id: 'pi-k3', mataPelajaran: 'Pra Tahfizh', capaianAkhir: 'QS. An Nas : 6', kkm: 75, nilai: 92 },
+          { id: 'pi-k4', mataPelajaran: 'Juz 30', capaianAkhir: 'QS. Al Mutaffifin : 36', kkm: 75, nilai: 88 }
+        ]
+      },
+      {
+        id: 'pg-k3',
+        nomor: 3,
+        kategori: 'Lanjutan',
+        items: [
+          { id: 'pi-k5', mataPelajaran: 'Tahsin Tilawah', capaianAkhir: 'QS. Al Baqarah : 30', kkm: 75, nilai: 86 },
+          { id: 'pi-k6', mataPelajaran: 'Tahfizh', capaianAkhir: "QS. Al Jumu'ah : 6", kkm: 75, nilai: 87 }
+        ]
+      },
+      {
+        id: 'pg-k4',
+        nomor: 4,
+        kategori: 'Teori Tajwid',
+        items: [
+          { id: 'pi-k7', mataPelajaran: 'Materi', capaianAkhir: 'Hukum Nun Mati/ Tanwin', kkm: 80, nilai: 92 }
+        ]
+      }
+    ],
+    kegiatanQuran: [
+      {
+        id: 'kg-k1',
+        nomor: 1,
+        namaKegiatan: 'Ujian Kenaikan Jilid',
+        items: [{ id: 'ki-k1', subKegiatan: 'Utsmani', keterangan: '2', kkm: 75, nilai: 88 }]
+      },
+      {
+        id: 'kg-k2',
+        nomor: 2,
+        namaKegiatan: "Ujian Tasmi' (Sekali Duduk)",
+        items: [{ id: 'ki-k2', subKegiatan: 'Juz', keterangan: '30', kkm: 70, nilai: 85 }]
+      },
+      {
+        id: 'kg-k3',
+        nomor: 3,
+        namaKegiatan: "Sahabat Muroja'ah",
+        items: [{ id: 'ki-k3', subKegiatan: 'Juz', keterangan: '30', kkm: '', nilai: 'A' }]
+      },
+      {
+        id: 'kg-k4',
+        nomor: 4,
+        namaKegiatan: 'Ujian Tahfizh (KEMENAG)',
+        items: [{ id: 'ki-k4', subKegiatan: 'Juz', keterangan: '30', kkm: 70, nilai: 90 }]
+      }
+    ],
     capaianHafalan: [
       { id: 'haf-k1', nomor: 1, namaSurat: "AN-NABA'", juz: 'JUZ 30', nilai: 88, predikat: 'جيد جدا' },
       { id: 'haf-k2', nomor: 2, namaSurat: "AN-NAZI'AT", juz: 'JUZ 30', nilai: 85, predikat: 'جيد جدا' },
@@ -1998,12 +2126,12 @@ export const INITIAL_RAPOR_TAHFIDZ: RaporTahfidzSiswa[] = [
       tajwidPredikat: 'جيد جدا',
       makharijulHuruf: 87,
       makharijPredikat: 'جيد جدا',
-      nilaiUjianAlQuran: 88,
+      nilaiUjianAlQuran: 89,
       ujianPredikat: 'جيد جدا'
     },
     catatan: "Alhamdulillah Ananda Kanza Zahira Humairah memiliki semangat muroja'ah yang sangat tinggi dan makharijul huruf yang fasih. Semoga selalu istiqomah menjaga hafalan Al-Qur'an.",
     status: 'Diterbitkan',
-    updatedAt: '2025-12-22T08:30:00Z'
+    updatedAt: '2026-11-22T08:30:00Z'
   }
 ];
 

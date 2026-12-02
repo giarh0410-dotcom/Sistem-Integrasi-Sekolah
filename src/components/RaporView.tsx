@@ -213,6 +213,12 @@ export const RaporView: React.FC<RaporViewProps> = ({
   const subTab = externalSubTab || internalSubTab;
   const setSubTab = externalSetSubTab || setInternalSubTab;
 
+  useEffect(() => {
+    if (currentRole === 'guru' && subTab === 'pengaturan_rapor') {
+      setSubTab('cetak_rapor');
+    }
+  }, [currentRole, subTab]);
+
   // Filter & Search states
   const [selectedKelas, setSelectedKelas] = useState<string>('Semua');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -1718,17 +1724,19 @@ export const RaporView: React.FC<RaporViewProps> = ({
             <span>Rapor Tahfidz (Al-Qur'an)</span>
           </button>
 
-          <button
-            onClick={() => setSubTab('pengaturan_rapor')}
-            className={`px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
-              subTab === 'pengaturan_rapor'
-                ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm font-bold'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Sliders className="w-3.5 h-3.5" />
-            <span>Format & Titimangsa Rapor</span>
-          </button>
+          {currentRole !== 'guru' && currentRole !== 'kepsek' && (
+            <button
+              onClick={() => setSubTab('pengaturan_rapor')}
+              className={`px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
+                subTab === 'pengaturan_rapor'
+                  ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Format & Titimangsa Rapor</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -4527,7 +4535,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
       )}
 
       {/* SUBTAB 4: PENGATURAN & TITIMANGSA RAPOR */}
-      {subTab === 'pengaturan_rapor' && (
+      {subTab === 'pengaturan_rapor' && currentRole !== 'guru' && currentRole !== 'siswa' && currentRole !== 'kepsek' && (
         <div className="bg-white dark:bg-slate-900/60 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-2xl space-y-5">
           <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">Format & Titimangsa Buku Rapor</h3>

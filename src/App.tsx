@@ -1351,8 +1351,11 @@ export default function App() {
       if (absensiSubTab === 'scan_barcode') {
         setAbsensiSubTab('perizinan');
       }
-      if (cbtSubTab === 'pengaturan_cbt' || cbtSubTab === 'jadwal_kartu' || cbtSubTab === 'simulasi_ujian' || cbtSubTab === 'monitoring_ujian') {
+      if (cbtSubTab === 'pengaturan_cbt' || cbtSubTab === 'jadwal_kartu' || cbtSubTab === 'denah_ruang' || cbtSubTab === 'simulasi_ujian' || cbtSubTab === 'monitoring_ujian') {
         setCbtSubTab('bank_soal');
+      }
+      if (raporSubTab === 'pengaturan_rapor') {
+        setRaporSubTab('cetak_rapor');
       }
     } else if (currentRole === 'petugas_absensi') {
       if (activeTab !== 'absensi') {
@@ -1377,7 +1380,7 @@ export default function App() {
         setCbtSubTab('simulasi_ujian');
       }
     }
-  }, [currentRole, userEmail, activeTab, cbtSubTab, absensiSubTab]);
+  }, [currentRole, userEmail, activeTab, cbtSubTab, absensiSubTab, raporSubTab]);
 
   const handleLogout = async () => {
     try {

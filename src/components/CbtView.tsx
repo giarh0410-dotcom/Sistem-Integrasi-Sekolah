@@ -265,7 +265,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
         setSubTab('simulasi_ujian');
       }
     } else if (currentRole === 'guru') {
-      if (subTab === 'pengaturan_cbt' || subTab === 'jadwal_kartu' || subTab === 'simulasi_ujian' || subTab === 'monitoring_ujian') {
+      if (subTab === 'pengaturan_cbt' || subTab === 'jadwal_kartu' || subTab === 'denah_ruang' || subTab === 'simulasi_ujian' || subTab === 'monitoring_ujian') {
         setSubTab('bank_soal');
       }
     }
@@ -3519,7 +3519,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
       )}
 
       {/* SUBTAB DENAH RUANG UJIAN */}
-      {subTab === 'denah_ruang' && (
+      {subTab === 'denah_ruang' && currentRole !== 'guru' && (
         <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Memuat denah ruang ujian...</div>}>
           <DenahRuangUjian
           siswaList={siswaList}
@@ -3544,7 +3544,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
           cbtSettings={cbtSettings}
           currentRole={currentRole}
           showToast={showToast}
-          onNavigateToDenah={() => setSubTab('denah_ruang')}
+          onNavigateToDenah={currentRole !== 'guru' ? () => setSubTab('denah_ruang') : undefined}
           />
         </Suspense>
       )}

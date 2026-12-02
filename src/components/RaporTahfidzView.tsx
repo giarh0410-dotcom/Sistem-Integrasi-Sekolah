@@ -1754,12 +1754,12 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
               )}
 
               {/* General Metadata */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
                     Tahun Ajaran &amp; Semester
                   </label>
-                  <div className="flex gap-1.5">
+                  <div className="flex gap-2">
                     <input
                       type="text"
                       value={editingTahfidz.tahunAjaran}
@@ -1767,14 +1767,18 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                         setEditingTahfidz({ ...editingTahfidz, tahunAjaran: e.target.value })
                       }
                       placeholder="2026/2027"
-                      className="w-24 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
+                      className="w-28 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                     <select
-                      value={formatSemesterLabel(editingTahfidz.semester)}
+                      value={
+                        formatSemesterLabel(editingTahfidz.semester) === 'GENAP'
+                          ? 'Genap'
+                          : 'Ganjil'
+                      }
                       onChange={e =>
                         setEditingTahfidz({ ...editingTahfidz, semester: e.target.value })
                       }
-                      className="flex-1 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+                      className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     >
                       <option value="Ganjil">Ganjil</option>
                       <option value="Genap">Genap</option>
@@ -1807,13 +1811,13 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                           })
                         }
                         placeholder="Ketik nama Guru Al-Qur'an..."
-                        className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-emerald-500 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="flex-1 min-w-0 px-3 py-1.5 text-xs rounded-lg border border-emerald-500 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                       <button
                         type="button"
                         onClick={() => setIsManualGuruMode(false)}
                         title="Kembali ke pilihan daftar guru"
-                        className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shrink-0 cursor-pointer"
+                        className="px-3 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shrink-0 cursor-pointer"
                       >
                         Daftar
                       </button>
@@ -1894,7 +1898,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                       setEditingTahfidz({ ...editingTahfidz, kepalaSekolahNama: e.target.value })
                     }
                     placeholder="Deny Rahmat, S.Sos.I"
-                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-medium"
+                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
 
@@ -1902,7 +1906,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                   <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
                     Diberikan di &amp; Tanggal
                   </label>
-                  <div className="flex gap-1.5">
+                  <div className="flex gap-2">
                     <input
                       type="text"
                       value={editingTahfidz.tempatPenerbitan}
@@ -1910,7 +1914,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                         setEditingTahfidz({ ...editingTahfidz, tempatPenerbitan: e.target.value })
                       }
                       placeholder="Depok"
-                      className="w-20 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                      className="w-28 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                     <input
                       type="text"
@@ -1919,7 +1923,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                         setEditingTahfidz({ ...editingTahfidz, tanggalPenerbitan: e.target.value })
                       }
                       placeholder="22 November 2026"
-                      className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                      className="flex-1 min-w-0 px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
                 </div>

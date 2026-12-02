@@ -46,7 +46,7 @@ import { SchoolSettings, Siswa, Guru, Staf, RombelKelas, MataPelajaranItem, Abse
 import { exportAllToGoogleSheets } from '../lib/googleDriveSync';
 import { googleSignIn, googleSignOut } from '../lib/firebase';
 import { getFonnteDeviceStatus, sendFonnteMessage, FonnteDeviceStatus } from '../lib/fonnte';
-import { safeSetStorageItem } from '../utils/safeStorage';
+import { safeSetStorageItem, safeSetStorageJson } from '../utils/safeStorage';
 
 interface PengaturanViewProps {
   schoolSettings: SchoolSettings;
@@ -1572,6 +1572,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                           localStorage.removeItem('edu_mapelList');
                           localStorage.removeItem('edu_tagihanList');
                           localStorage.removeItem('edu_transaksiList');
+                          safeSetStorageItem('edu_demo_seed_requested', 'true');
                           setSystemFeedback({ type: 'success', text: 'Database awal berhasil dipulihkan! Halaman akan dimuat ulang...' });
                           setTimeout(() => window.location.reload(), 600);
                         }}
@@ -1705,10 +1706,12 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                             onClick={() => {
                               Object.keys(pendingBackupData).forEach(key => {
                                 if (!key.startsWith('_')) {
-                                  localStorage.setItem(key, JSON.stringify(pendingBackupData[key]));
+                                  safeSetStorageJson(key, pendingBackupData[key]);
                                 }
                               });
                               localStorage.removeItem('edu_system_reset');
+                              localStorage.removeItem('edu_siswa_force_clear');
+                              safeSetStorageItem('edu_backup_restore_pending', 'true');
                               setPendingBackupData(null);
                               setSystemFeedback({ type: 'success', text: 'Database berhasil dipulihkan dari file backup! Halaman akan dimuat ulang...' });
                               setTimeout(() => window.location.reload(), 600);

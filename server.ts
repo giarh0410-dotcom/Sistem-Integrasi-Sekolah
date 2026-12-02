@@ -163,7 +163,7 @@ function normalizeMongoDocOut(doc: Record<string, any>): Record<string, any> {
 function getNormalizedRtdbConfig(): { url: string; secret: string } | null {
   const rawSecret = (process.env.FIREBASE_RTDB_SECRET || '').trim().replace(/^["']|["']$/g, '');
   const rawUrl = (process.env.FIREBASE_RTDB_URL || '').trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '');
-  const candidateUrl = rawUrl || (rawSecret ? 'https://gen-lang-client-0224191675-default-rtdb.asia-southeast1.firebasedatabase.app' : '');
+  const candidateUrl = rawUrl || (rawSecret ? 'https://project-a7d19fb5-ab5c-4568-a0a-default-rtdb.asia-southeast1.firebasedatabase.app' : '');
   if (!candidateUrl) return null;
   try {
     const parsed = new URL(candidateUrl);
@@ -250,7 +250,8 @@ function normalizeRtdbCollectionOut(raw: unknown): Array<Record<string, any>> {
 app.get('/api/db/status', async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const uri = getNormalizedMongoUri();
-  if (uri) {
+  const hasPlaceholder = Boolean(uri && hasMongoPlaceholder(uri));
+  if (uri && !hasPlaceholder) {
     try {
       const db = await getMongoDb();
       if (!db) {
@@ -301,6 +302,9 @@ app.get('/api/db/status', async (_req, res) => {
     enabled: false,
     connected: false,
     mode: 'firestore-native',
+    ...(hasPlaceholder
+      ? { warning: 'MONGODB_URI masih berisi placeholder <db_password>; gunakan password asli di Settings -> Secrets.' }
+      : {}),
   });
 });
 

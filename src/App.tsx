@@ -452,6 +452,46 @@ export default function App() {
     };
   }, [isLoggedIn]);
 
+  const initialStoragePresenceRef = useRef<Set<string> | null>(null);
+  if (initialStoragePresenceRef.current === null) {
+    const keys = [
+      'edu_rombelList',
+      'edu_siswaList',
+      'edu_guruList',
+      'edu_stafList',
+      'edu_mapelList',
+      'edu_ekskulList',
+      'edu_absensiHarian',
+      'edu_absensiKelasList',
+      'edu_absensiGuruList',
+      'edu_bankSoalList',
+      'edu_ujianList',
+      'edu_raporList',
+      'edu_raporTahfidzList',
+      'edu_tujuanPembelajaranList',
+      'edu_kokurikulerList',
+      'edu_tarifBiayaList',
+      'edu_tagihanList',
+      'edu_transaksiList',
+      'edu_gajiList',
+      'edu_schoolSettings',
+    ];
+    const present = new Set<string>();
+    if (typeof window !== 'undefined' && window.localStorage) {
+      keys.forEach((k) => {
+        try {
+          const raw = window.localStorage.getItem(k);
+          if (raw && raw !== '[]' && raw !== 'null') {
+            present.add(k);
+          }
+        } catch {
+          // ignore storage read errors
+        }
+      });
+    }
+    initialStoragePresenceRef.current = present;
+  }
+
   const remoteCollectionHashRef = useRef<Map<string, string>>(new Map());
   const remoteSettingsHashRef = useRef<string>('');
 
@@ -463,6 +503,7 @@ export default function App() {
   // Load database from Firestore upon user login
   useEffect(() => {
     if (isLoggedIn) {
+      setIsDbLoaded(false);
       let retryTimer: ReturnType<typeof setTimeout> | null = null;
       let cancelled = false;
       const safeFetch = async <T,>(colName: string, fromServer = false): Promise<{ ok: boolean; data: T[] }> => {
@@ -482,6 +523,10 @@ export default function App() {
           await validateFirestoreConnection();
 
           const isSystemReset = localStorage.getItem('edu_system_reset') === 'true';
+          const isBackupRestorePending =
+            currentRole === 'admin' && localStorage.getItem('edu_backup_restore_pending') === 'true';
+          const isDemoSeedRequested =
+            currentRole === 'admin' && localStorage.getItem('edu_demo_seed_requested') === 'true';
 
           // Student session: fetch only student/CBT collections in parallel and NEVER overwrite admin collections
           if (currentRole === 'siswa') {
@@ -652,6 +697,18 @@ export default function App() {
             setter: React.Dispatch<React.SetStateAction<T[]>>,
             allowSeedFromClient = currentRole === 'admin'
           ) => {
+            if (allowSeedFromClient && (isBackupRestorePending || isDemoSeedRequested)) {
+              const hadRestoredKey = initialStoragePresenceRef.current?.has(colName) ?? false;
+              if (isDemoSeedRequested || hadRestoredKey) {
+                remoteCollectionHashRef.current.set(colName, computeCollectionHash(localState));
+                try {
+                  await dbSaveCollection(colName, localState);
+                } catch (restoreErr) {
+                  console.warn(`Restore/demo seed skipped for ${colName}:`, restoreErr);
+                }
+                return;
+              }
+            }
             if (!res.ok) {
               // Fetch failed; keep current local state and mark hash so we don't overwrite Firestore on load
               remoteCollectionHashRef.current.set(colName, computeCollectionHash(localState));
@@ -663,7 +720,8 @@ export default function App() {
               setter(res.data);
             } else {
               remoteCollectionHashRef.current.set(colName, computeCollectionHash(localState));
-              if (allowSeedFromClient && localState.length > 0) {
+              const hadSavedLocal = initialStoragePresenceRef.current?.has(colName) ?? false;
+              if (allowSeedFromClient && localState.length > 0 && hadSavedLocal) {
                 try {
                   await dbSaveCollection(colName, localState);
                 } catch (seedErr) {
@@ -796,6 +854,13 @@ export default function App() {
                 setSiswaList(retrySiswa.data);
               }
             }, 2500);
+          }
+
+          if (isBackupRestorePending) {
+            localStorage.removeItem('edu_backup_restore_pending');
+          }
+          if (isDemoSeedRequested) {
+            localStorage.removeItem('edu_demo_seed_requested');
           }
 
           setIsDbLoaded(true);

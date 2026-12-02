@@ -1,4 +1,4 @@
-import { Siswa } from '../types/school';
+import { Guru, Siswa } from '../types/school';
 
 export type UsernamePattern =
   | 'nama_titik'
@@ -327,3 +327,267 @@ export function generateSiswaCredentialsBatch(
     passwordUpdatedCount,
   };
 }
+
+// ==================== GURU CREDENTIALS GENERATOR ====================
+
+export type GuruUsernamePattern =
+  | 'nama_titik'
+  | 'nama_nip4'
+  | 'email_prefix'
+  | 'nip'
+  | 'prefix_nama';
+
+export type GuruPasswordPattern =
+  | 'acak_aman'
+  | 'angka_6'
+  | 'tanggal_lahir'
+  | 'nip_6'
+  | 'kustom';
+
+export interface GenerateGuruCredentialsOptions {
+  usernamePattern: GuruUsernamePattern;
+  passwordPattern: GuruPasswordPattern;
+  customPrefix?: string;
+  customPassword?: string;
+  passwordLength?: number;
+  overwriteUsername: boolean;
+  overwritePassword: boolean;
+  saltSeed?: number;
+}
+
+export interface GuruCredentialPreviewItem {
+  guruId: string;
+  nama: string;
+  mataPelajaran: string;
+  nip: string;
+  email: string;
+  oldUsername: string;
+  oldPassword: string;
+  newUsername: string;
+  newPassword: string;
+  usernameChanged: boolean;
+  passwordChanged: boolean;
+}
+
+export interface GenerateGuruBatchResult {
+  updatedList: Guru[];
+  previewItems: GuruCredentialPreviewItem[];
+  updatedCount: number;
+  usernameUpdatedCount: number;
+  passwordUpdatedCount: number;
+}
+
+const GURU_TITLE_TOKENS = new Set([
+  's', 'pd', 'spd', 'ssi', 'si', 'sos', 'ssos', 'se', 'sh', 'skm', 'kom', 'skom',
+  'mpd', 'msi', 'mm', 'mh', 'mt', 'ma', 'med', 'mkom', 'msos', 'mba',
+  'dr', 'drs', 'dra', 'prof', 'ir', 'h', 'hj', 'kh', 'ust', 'ustadz', 'ustadzah',
+  'phd', 'sag', 'spdi', 'mpdi', 'st', 'hum', 'mhum', 'psi', 'spsi', 'mpsi',
+  'gr', 'amd', 'apt', 'ns', 'kep', 'skep', 'ners', 'lc'
+]);
+
+function getGuruNameTokens(nama: string): string[] {
+  // Strip trailing degree clauses after commas first, e.g. "Aulia Safitri, S.Pd, M.Pd" -> "Aulia Safitri"
+  const beforeComma = (nama || '').split(',')[0] || nama || '';
+  const cleaned = normalizeAsciiLetters(beforeComma);
+  const rawTokens = cleaned.split(/\s+/).filter(Boolean);
+  const withoutTitles = rawTokens.filter(t => !GURU_TITLE_TOKENS.has(t));
+  const effective = withoutTitles.length > 0 ? withoutTitles : rawTokens;
+  if (effective.length <= 2) return effective;
+  const commonPrefixes = new Set(['muhammad', 'mohammad', 'moh', 'muh', 'm', 'abdul', 'nur', 'siti']);
+  const filtered = effective.filter((t, idx) => idx === 0 || !commonPrefixes.has(t));
+  return filtered.length >= 2 ? filtered : effective;
+}
+
+function buildBaseGuruUsername(
+  g: Pick<Guru, 'nama' | 'nip' | 'nik' | 'email'>,
+  pattern: GuruUsernamePattern,
+  customPrefix: string,
+  fallbackIndex: number
+): string {
+  const tokens = getGuruNameTokens(g.nama || '');
+  const first = tokens[0] || 'guru';
+  const second = tokens[1] || '';
+  const cleanNip = digitsOnly(g.nip) || (g.nip || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  const cleanNik = digitsOnly(g.nik) || (g.nik || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  const idDigits = cleanNip || cleanNik;
+  const emailPrefix = ((g.email || '').split('@')[0] || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '');
+  const prefix = (customPrefix || 'guru')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '') || 'guru';
+
+  switch (pattern) {
+    case 'nama_titik': {
+      const joined = second ? `${first}.${second}` : first;
+      return joined.slice(0, 28) || `guru${fallbackIndex + 1}`;
+    }
+    case 'nama_nip4': {
+      const suffix = (idDigits || String(1000 + fallbackIndex)).slice(-4);
+      return `${first.slice(0, 16)}${suffix}`;
+    }
+    case 'email_prefix': {
+      if (emailPrefix) return emailPrefix.slice(0, 28);
+      const joined = second ? `${first}.${second}` : first;
+      return joined.slice(0, 28) || `guru${fallbackIndex + 1}`;
+    }
+    case 'nip': {
+      return idDigits || emailPrefix || `${first}.${fallbackIndex + 1}`;
+    }
+    case 'prefix_nama': {
+      const namePart = first || `guru${fallbackIndex + 1}`;
+      return `${prefix}.${namePart}`.slice(0, 28);
+    }
+    default:
+      return second ? `${first}.${second}` : first;
+  }
+}
+
+function buildPasswordForGuru(
+  g: Pick<Guru, 'nip' | 'nik' | 'tanggalLahir'>,
+  options: GenerateGuruCredentialsOptions
+): string {
+  const len = options.passwordLength || 6;
+  const cleanNip = digitsOnly(g.nip);
+  const cleanNik = digitsOnly(g.nik);
+
+  switch (options.passwordPattern) {
+    case 'acak_aman':
+      return buildRandomReadablePassword(len);
+    case 'angka_6':
+      return buildRandomNumericPin(6);
+    case 'tanggal_lahir': {
+      const dob = formatTanggalLahirDDMMYYYY(g.tanggalLahir);
+      if (dob) return dob;
+      const fallbackDigits = (cleanNip || cleanNik).slice(-6);
+      return fallbackDigits.length >= 4 ? fallbackDigits : buildRandomReadablePassword(6);
+    }
+    case 'nip_6': {
+      const last6 = (cleanNip || cleanNik).slice(-6);
+      return last6.length >= 4 ? last6 : buildRandomNumericPin(6);
+    }
+    case 'kustom': {
+      const custom = (options.customPassword || '').trim();
+      return custom || 'guru2026';
+    }
+    default:
+      return buildRandomReadablePassword(6);
+  }
+}
+
+export function generateSingleGuruCredential(
+  teacher: Pick<Guru, 'id' | 'nama' | 'nip' | 'nik' | 'email' | 'tanggalLahir'>,
+  allGuru: Guru[],
+  options?: Partial<GenerateGuruCredentialsOptions>
+): { username: string; password: string } {
+  const used = new Set<string>();
+  allGuru.forEach(g => {
+    if (g.id !== teacher.id && g.username?.trim()) {
+      used.add(g.username.trim().toLowerCase());
+    }
+  });
+
+  const resolvedOptions: GenerateGuruCredentialsOptions = {
+    usernamePattern: options?.usernamePattern || 'nama_titik',
+    passwordPattern: options?.passwordPattern || 'acak_aman',
+    customPrefix: options?.customPrefix || 'guru',
+    customPassword: options?.customPassword || '',
+    passwordLength: options?.passwordLength || 6,
+    overwriteUsername: true,
+    overwritePassword: true,
+  };
+
+  const base = buildBaseGuruUsername(
+    teacher,
+    resolvedOptions.usernamePattern,
+    resolvedOptions.customPrefix || 'guru',
+    0
+  );
+  const username = ensureUniqueUsername(base, used);
+  const password = buildPasswordForGuru(teacher, resolvedOptions);
+  return { username, password };
+}
+
+export function generateGuruCredentialsBatch(
+  allGuru: Guru[],
+  targetIds: Set<string>,
+  options: GenerateGuruCredentialsOptions
+): GenerateGuruBatchResult {
+  // Reserve all usernames of teachers that will NOT have their username replaced
+  const usedUsernames = new Set<string>();
+  allGuru.forEach(g => {
+    const isTarget = targetIds.has(g.id);
+    const hasExistingUser = Boolean(g.username && g.username.trim());
+    const willKeepExistingUsername = !isTarget || (hasExistingUser && !options.overwriteUsername);
+    if (willKeepExistingUsername && hasExistingUser) {
+      usedUsernames.add(g.username!.trim().toLowerCase());
+    }
+  });
+
+  const previewItems: GuruCredentialPreviewItem[] = [];
+  let updatedCount = 0;
+  let usernameUpdatedCount = 0;
+  let passwordUpdatedCount = 0;
+
+  const updatedList = allGuru.map((g, index) => {
+    if (!targetIds.has(g.id)) return g;
+
+    const oldUsername = (g.username || '').trim();
+    const oldPassword = (g.password || '').trim();
+
+    let newUsername = oldUsername;
+    let newPassword = oldPassword;
+
+    if (!oldUsername || options.overwriteUsername) {
+      const base = buildBaseGuruUsername(
+        g,
+        options.usernamePattern,
+        options.customPrefix || 'guru',
+        index
+      );
+      newUsername = ensureUniqueUsername(base, usedUsernames);
+    }
+
+    if (!oldPassword || options.overwritePassword) {
+      newPassword = buildPasswordForGuru(g, options);
+    }
+
+    const usernameChanged = newUsername !== oldUsername;
+    const passwordChanged = newPassword !== oldPassword;
+
+    if (usernameChanged) usernameUpdatedCount += 1;
+    if (passwordChanged) passwordUpdatedCount += 1;
+    if (usernameChanged || passwordChanged) updatedCount += 1;
+
+    previewItems.push({
+      guruId: g.id,
+      nama: g.nama,
+      mataPelajaran: g.mataPelajaran || '-',
+      nip: g.nip || g.nik || '-',
+      email: g.email || '-',
+      oldUsername,
+      oldPassword,
+      newUsername,
+      newPassword,
+      usernameChanged,
+      passwordChanged,
+    });
+
+    if (!usernameChanged && !passwordChanged) return g;
+
+    return {
+      ...g,
+      username: newUsername,
+      password: newPassword,
+    };
+  });
+
+  return {
+    updatedList,
+    previewItems,
+    updatedCount,
+    usernameUpdatedCount,
+    passwordUpdatedCount,
+  };
+}
+

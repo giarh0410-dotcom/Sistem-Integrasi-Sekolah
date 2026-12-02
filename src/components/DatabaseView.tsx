@@ -58,12 +58,15 @@ import { INITIAL_ROMBEL, INITIAL_MAPEL, INITIAL_EKSKUL } from '../data/mockData'
 import { KartuDigitalModal } from './KartuDigitalModal';
 import { SiswaDuplicateModal } from './SiswaDuplicateModal';
 import { SiswaCredentialsModal } from './SiswaCredentialsModal';
+import { GuruCredentialsModal } from './GuruCredentialsModal';
 import { SiswaPhotoDownloadModal } from './SiswaPhotoDownloadModal';
+import { SiswaPhotoImportModal } from './SiswaPhotoImportModal';
 import { downloadSingleStudentPhoto } from '../utils/photoDownload';
 import { exportAllToGoogleSheets } from '../lib/googleDriveSync';
 import { exportSiswaToExcel, exportSiswaToCsv, exportSiswaToPdf, exportSiswaCredentialsToExcel } from '../lib/exportSiswa';
+import { exportGuruToExcel, exportGuruToCsv, exportGuruToPdf, exportGuruCredentialsToExcel } from '../lib/exportGuru';
 import { summarizeSiswaDuplicates } from '../lib/duplicateSiswa';
-import { generateSingleSiswaCredential } from '../lib/credentialGenerator';
+import { generateSingleSiswaCredential, generateSingleGuruCredential } from '../lib/credentialGenerator';
 
 interface DatabaseViewProps {
   rombelList?: RombelKelas[];
@@ -459,6 +462,12 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const [isExportingSiswa, setIsExportingSiswa] = useState(false);
   const siswaExportMenuRef = useRef<HTMLDivElement>(null);
 
+  // Unduh Data Guru Dropdown State
+  const [showGuruExportMenu, setShowGuruExportMenu] = useState(false);
+  const [guruExportScope, setGuruExportScope] = useState<'filtered' | 'selected' | 'all'>('all');
+  const [isExportingGuru, setIsExportingGuru] = useState(false);
+  const guruExportMenuRef = useRef<HTMLDivElement>(null);
+
   // Cek Data Ganda Siswa Modal State
   const [showSiswaDuplicateModal, setShowSiswaDuplicateModal] = useState(false);
 
@@ -469,8 +478,27 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     [siswaList]
   );
 
+  // Generate Username & Password Guru Modal State
+  const [showGenerateGuruCredentialsModal, setShowGenerateGuruCredentialsModal] = useState(false);
+  const guruMissingCredentialsCount = useMemo(
+    () => guruList.filter(g => !g.username?.trim() || !g.password?.trim()).length,
+    [guruList]
+  );
+
   // Unduh Pasfoto Siswa Modal State
   const [showSiswaPhotoModal, setShowSiswaPhotoModal] = useState(false);
+  const [showSiswaPhotoImportModal, setShowSiswaPhotoImportModal] = useState(false);
+
+  const handleApplyImportedStudentPhotos = (photoByStudentId: Map<string, string>) => {
+    if (photoByStudentId.size === 0) return;
+    setSiswaList(prev =>
+      prev.map(s => {
+        const nextFoto = photoByStudentId.get(s.id);
+        return nextFoto ? { ...s, fotoUrl: nextFoto } : s;
+      })
+    );
+    showToast(`Berhasil mengimpor dan menerapkan pasfoto untuk ${photoByStudentId.size} siswa.`, 'success');
+  };
 
   const handleDownloadSinglePhoto = async (siswa: Siswa) => {
     showToast(`Mengunduh pasfoto ${siswa.nama}...`, 'warning');
@@ -499,6 +527,24 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       document.removeEventListener('keydown', handleEsc);
     };
   }, [showSiswaExportMenu]);
+
+  useEffect(() => {
+    if (!showGuruExportMenu) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (guruExportMenuRef.current && !guruExportMenuRef.current.contains(e.target as Node)) {
+        setShowGuruExportMenu(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowGuruExportMenu(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [showGuruExportMenu]);
 
   // Ekskul specific state & filters
   const [filterKategoriEkskul, setFilterKategoriEkskul] = useState<string>('Semua');
@@ -1229,6 +1275,89 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     (g.mataPelajaran || '').toLowerCase().includes(normalizedSearch)
   );
 
+  const isGuruFiltered = search.trim() !== '';
+
+  const effectiveGuruExportScope: 'selected' | 'filtered' | 'all' =
+    guruExportScope === 'selected' && selectedGuruIds.length > 0
+      ? 'selected'
+      : guruExportScope === 'filtered' && isGuruFiltered
+      ? 'filtered'
+      : guruExportScope === 'all'
+      ? 'all'
+      : selectedGuruIds.length > 0
+      ? 'selected'
+      : isGuruFiltered
+      ? 'filtered'
+      : 'all';
+
+  const guruExportTargetList: Guru[] =
+    effectiveGuruExportScope === 'selected'
+      ? guruList.filter(g => selectedGuruIds.includes(g.id))
+      : effectiveGuruExportScope === 'filtered'
+      ? filteredGuru
+      : guruList;
+
+  const handleToggleGuruExportMenu = () => {
+    setShowGuruExportMenu(prev => {
+      const next = !prev;
+      if (next) {
+        if (selectedGuruIds.length > 0) {
+          setGuruExportScope('selected');
+        } else if (isGuruFiltered) {
+          setGuruExportScope('filtered');
+        } else {
+          setGuruExportScope('all');
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleDownloadGuru = async (format: 'xlsx' | 'csv' | 'pdf' | 'akun_xlsx') => {
+    if (guruExportTargetList.length === 0) {
+      showToast('Tidak ada data guru yang dapat diunduh.', 'warning');
+      return;
+    }
+
+    let filterLabel = 'Semua Data Guru';
+    let fileNamePrefix = 'data_guru';
+
+    if (effectiveGuruExportScope === 'selected') {
+      filterLabel = `${guruExportTargetList.length} Guru Terpilih`;
+      fileNamePrefix = 'data_guru_terpilih';
+    } else if (effectiveGuruExportScope === 'filtered') {
+      filterLabel = search.trim() ? `Pencarian "${search.trim()}"` : 'Semua Data Guru';
+      fileNamePrefix = 'data_guru_filter';
+    }
+
+    setIsExportingGuru(true);
+    try {
+      let fileName = '';
+      if (format === 'xlsx') {
+        fileName = await exportGuruToExcel(guruExportTargetList, { filterLabel, fileNamePrefix });
+      } else if (format === 'csv') {
+        fileName = exportGuruToCsv(guruExportTargetList, { filterLabel, fileNamePrefix });
+      } else if (format === 'akun_xlsx') {
+        fileName = await exportGuruCredentialsToExcel(guruExportTargetList, {
+          filterLabel,
+          fileNamePrefix: fileNamePrefix.replace(/^data_guru/, 'akun_login_guru')
+        });
+      } else {
+        fileName = exportGuruToPdf(guruExportTargetList, { filterLabel, fileNamePrefix });
+      }
+      setShowGuruExportMenu(false);
+      showToast(
+        `Berhasil mengunduh ${guruExportTargetList.length} data guru (${fileName}).`,
+        'success'
+      );
+    } catch (err) {
+      console.error('Gagal mengunduh data guru:', err);
+      showToast('Gagal mengunduh data guru. Silakan coba lagi.', 'error');
+    } finally {
+      setIsExportingGuru(false);
+    }
+  };
+
   const filteredStaf = stafList.filter(st => 
     (st.nama || '').toLowerCase().includes(normalizedSearch) || 
     (st.nik || '').includes(search) ||
@@ -1559,8 +1688,13 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       setIsModalOpen(false);
       return;
     } else if (subTab === 'guru') {
+      const cleanedFormGuru = {
+        ...formGuru,
+        username: (formGuru.username || '').trim(),
+        password: (formGuru.password || '').trim(),
+      };
       if (modalMode === 'add') {
-        const newGuru: Guru = { ...formGuru, id: `gur-${Date.now()}` };
+        const newGuru: Guru = { ...cleanedFormGuru, id: `gur-${Date.now()}` };
         setGuruList(prev => [newGuru, ...prev]);
 
         // Auto-register mapel to activeMapelList if not already present
@@ -1590,7 +1724,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         }
       } else if (editingId) {
         const originalGuru = guruList.find(g => g.id === editingId);
-        setGuruList(prev => prev.map(g => g.id === editingId ? { ...formGuru, id: editingId } : g));
+        setGuruList(prev => prev.map(g => g.id === editingId ? { ...cleanedFormGuru, id: editingId } : g));
 
         // Sync teacher name & subjects in activeMapelList
         if (originalGuru && (originalGuru.nama !== formGuru.nama || originalGuru.nip !== formGuru.nip)) {
@@ -2015,7 +2149,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       />
 
       {/* Filter and Action Bar */}
-      <div className="flex flex-col gap-3 bg-[#121212] p-4 rounded-xl border border-slate-800 shadow-sm min-w-0">
+      <div className="relative z-30 flex flex-col gap-3 bg-[#121212] p-4 rounded-xl border border-slate-800 shadow-sm min-w-0">
         {/* Row 1: Search & Filters */}
         <div className="flex flex-col md:flex-row md:flex-wrap items-stretch md:items-center gap-2.5 w-full min-w-0">
           {/* Search Input */}
@@ -2572,6 +2706,194 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   </button>
                 )}
 
+                {subTab === 'siswa' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSiswaPhotoImportModal(true)}
+                    className="px-3 py-2 bg-cyan-950/80 hover:bg-cyan-900/90 text-cyan-200 border border-cyan-500/40 font-bold rounded-lg text-xs transition-all flex items-center gap-1.5 shadow-sm whitespace-nowrap cursor-pointer"
+                    title="Unduh template import foto & unggah pasfoto siswa secara massal (ZIP, Banyak Foto, Excel/CSV)"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Import Foto</span>
+                  </button>
+                )}
+
+                {subTab === 'guru' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowGenerateGuruCredentialsModal(true)}
+                    className="px-3 py-2 bg-amber-950/80 hover:bg-amber-900/90 text-amber-200 border border-amber-500/45 font-bold rounded-lg text-xs transition-all flex items-center gap-1.5 shadow-sm whitespace-nowrap cursor-pointer"
+                    title="Generate username dan password akun login guru secara otomatis"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Generate Akun</span>
+                    {guruMissingCredentialsCount > 0 ? (
+                      <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black leading-none">
+                        {guruMissingCredentialsCount}
+                      </span>
+                    ) : (
+                      <span className="w-2 h-2 rounded-full bg-emerald-400" title="Semua guru memiliki akun lengkap" />
+                    )}
+                  </button>
+                )}
+
+                {subTab === 'guru' && (
+                  <div className="relative" ref={guruExportMenuRef}>
+                    <button
+                      type="button"
+                      onClick={handleToggleGuruExportMenu}
+                      disabled={isExportingGuru || guruList.length === 0}
+                      className="px-3 py-2 bg-cyan-950/80 hover:bg-cyan-900/90 disabled:opacity-50 disabled:cursor-not-allowed text-cyan-200 border border-cyan-500/40 font-bold rounded-lg text-xs transition-all flex items-center gap-1.5 shadow-sm whitespace-nowrap cursor-pointer"
+                      title="Unduh Data Guru ke Excel, PDF, atau CSV"
+                    >
+                      {isExportingGuru ? (
+                        <Loader2 className="w-3.5 h-3.5 text-cyan-300 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5 text-cyan-300" />
+                      )}
+                      <span>
+                        Unduh Data
+                        {selectedGuruIds.length > 0 ? ` (${selectedGuruIds.length})` : ''}
+                      </span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-cyan-300 transition-transform ${
+                          showGuruExportMenu ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {showGuruExportMenu && (
+                      <div className="absolute left-0 mt-2 w-72 bg-[#141923] border border-slate-700/90 rounded-xl shadow-2xl p-2.5 z-50 text-left">
+                        <div className="flex items-center justify-between px-2 py-1.5 border-b border-slate-800 mb-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                            Unduh Data Guru
+                          </span>
+                          <span className="text-[11px] font-bold text-cyan-300 bg-cyan-950/80 border border-cyan-700/50 px-2 py-0.5 rounded-md">
+                            {guruExportTargetList.length} guru
+                          </span>
+                        </div>
+
+                        {(selectedGuruIds.length > 0 || isGuruFiltered) && (
+                          <div className="mb-2.5 px-1">
+                            <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mb-1.5">
+                              Cakupan Data
+                            </p>
+                            <div className="flex flex-wrap gap-1">
+                              {selectedGuruIds.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setGuruExportScope('selected')}
+                                  className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                                    effectiveGuruExportScope === 'selected'
+                                      ? 'bg-cyan-600/25 text-cyan-200 border-cyan-500/50'
+                                      : 'bg-slate-800/70 text-slate-400 border-slate-700 hover:text-slate-200'
+                                  }`}
+                                >
+                                  Terpilih ({selectedGuruIds.length})
+                                </button>
+                              )}
+                              {isGuruFiltered && (
+                                <button
+                                  type="button"
+                                  onClick={() => setGuruExportScope('filtered')}
+                                  className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                                    effectiveGuruExportScope === 'filtered'
+                                      ? 'bg-cyan-600/25 text-cyan-200 border-cyan-500/50'
+                                      : 'bg-slate-800/70 text-slate-400 border-slate-700 hover:text-slate-200'
+                                  }`}
+                                >
+                                  Sesuai Filter ({filteredGuru.length})
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setGuruExportScope('all')}
+                                className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                                  effectiveGuruExportScope === 'all'
+                                    ? 'bg-cyan-600/25 text-cyan-200 border-cyan-500/50'
+                                    : 'bg-slate-800/70 text-slate-400 border-slate-700 hover:text-slate-200'
+                                }`}
+                              >
+                                Semua ({guruList.length})
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="space-y-1">
+                          <button
+                            type="button"
+                            disabled={isExportingGuru || guruExportTargetList.length === 0}
+                            onClick={() => handleDownloadGuru('xlsx')}
+                            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-emerald-950/60 border border-transparent hover:border-emerald-700/40 transition-all text-left disabled:opacity-50"
+                          >
+                            <div className="w-8 h-8 rounded-lg bg-emerald-950/90 border border-emerald-700/50 flex items-center justify-center shrink-0">
+                              <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-100">Unduh Excel (.xlsx)</div>
+                              <div className="text-[10px] text-slate-400 truncate">
+                                Data lengkap + Sheet Rekap Status Guru
+                              </div>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isExportingGuru || guruExportTargetList.length === 0}
+                            onClick={() => handleDownloadGuru('pdf')}
+                            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-rose-950/60 border border-transparent hover:border-rose-700/40 transition-all text-left disabled:opacity-50"
+                          >
+                            <div className="w-8 h-8 rounded-lg bg-rose-950/90 border border-rose-700/50 flex items-center justify-center shrink-0">
+                              <FileDown className="w-4 h-4 text-rose-400" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-100">Unduh PDF (A4)</div>
+                              <div className="text-[10px] text-slate-400 truncate">
+                                Tabel A4 Landscape rapi siap cetak
+                              </div>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isExportingGuru || guruExportTargetList.length === 0}
+                            onClick={() => handleDownloadGuru('csv')}
+                            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-sky-950/60 border border-transparent hover:border-sky-700/40 transition-all text-left disabled:opacity-50"
+                          >
+                            <div className="w-8 h-8 rounded-lg bg-sky-950/90 border border-sky-700/50 flex items-center justify-center shrink-0">
+                              <FileText className="w-4 h-4 text-sky-400" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-100">Unduh CSV (.csv)</div>
+                              <div className="text-[10px] text-slate-400 truncate">
+                                Format teks UTF-8 untuk spreadsheet
+                              </div>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isExportingGuru || guruExportTargetList.length === 0}
+                            onClick={() => handleDownloadGuru('akun_xlsx')}
+                            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-amber-950/60 border border-transparent hover:border-amber-700/40 transition-all text-left disabled:opacity-50"
+                          >
+                            <div className="w-8 h-8 rounded-lg bg-amber-950/90 border border-amber-700/50 flex items-center justify-center shrink-0">
+                              <KeyRound className="w-4 h-4 text-amber-400" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-100">Daftar Akun Login (.xlsx)</div>
+                              <div className="text-[10px] text-slate-400 truncate">
+                                Email, Username &amp; Password Guru
+                              </div>
+                            </div>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <button
                   onClick={() => handleDownloadTemplate(subTab as 'siswa' | 'guru' | 'staf')}
                   className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold rounded-lg text-xs transition-all flex items-center gap-1.5 shadow-sm whitespace-nowrap"
@@ -3027,6 +3349,79 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         </div>
       )}
 
+      {/* MULTI-SELECT ACTIVE ACTION BANNER (GURU) */}
+      {subTab === 'guru' && selectedGuruIds.length > 0 && (
+        <div className="bg-gradient-to-r from-purple-950/90 via-slate-900 to-amber-950/60 p-3.5 px-4 rounded-xl border border-purple-500/40 flex flex-wrap items-center justify-between gap-3 shadow-xl animate-fadeIn">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-purple-300 font-black text-sm shadow-inner">
+              {selectedGuruIds.length}
+            </div>
+            <div>
+              <p className="text-xs font-black text-white flex items-center gap-1.5">
+                <CheckSquare className="w-4 h-4 text-purple-400" />
+                <span>{selectedGuruIds.length} Guru Terpilih</span>
+              </p>
+              <p className="text-[11px] text-slate-400">
+                {selectedGuruIds.length === guruList.length
+                  ? 'Seluruh data guru dalam database telah dipilih.'
+                  : `Dari ${filteredGuru.length} data yang tampil (${guruList.length} total guru terdaftar).`}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center flex-wrap gap-2">
+            {selectedGuruIds.length < filteredGuru.length ? (
+              <button
+                type="button"
+                onClick={() => handleToggleSelectAllGuru(true)}
+                className="px-3 py-1.5 bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/40 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5"
+              >
+                <CheckSquare className="w-3.5 h-3.5" /> Pilih Semua Yang Tampil ({filteredGuru.length})
+              </button>
+            ) : selectedGuruIds.length < guruList.length ? (
+              <button
+                type="button"
+                onClick={() => setSelectedGuruIds(guruList.map(g => g.id))}
+                className="px-3 py-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" /> Pilih Seluruh Guru Database ({guruList.length})
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={() => setSelectedGuruIds([])}
+              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold transition-all flex items-center gap-1 border border-slate-700"
+            >
+              <X className="w-3.5 h-3.5" /> Batalkan Pilihan
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowGenerateGuruCredentialsModal(true)}
+              className="px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/45 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5"
+            >
+              <KeyRound className="w-3.5 h-3.5" /> Generate Akun ({selectedGuruIds.length})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setBulkDeleteModal({
+                  targetType: 'guru',
+                  mode: 'selected',
+                  count: selectedGuruIds.length,
+                  targetName: `${selectedGuruIds.length} Guru Terpilih`
+                });
+              }}
+              className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-black transition-all shadow-lg shadow-rose-600/25 flex items-center gap-1.5 border border-rose-500/40"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Hapus Terpilih ({selectedGuruIds.length})
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* TABLE DATA LIST */}
       <div className="bg-[#121212] rounded-xl border border-slate-800 shadow-sm overflow-hidden">
         
@@ -3318,6 +3713,12 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                     <td className="px-4 py-3">
                       <div className="text-slate-200">{g.email}</div>
                       <div className="text-[10px] text-slate-500 font-mono">{g.telepon}</div>
+                      {g.username && (
+                        <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 text-[10px] font-mono text-amber-300">
+                          <KeyRound className="w-2.5 h-2.5 shrink-0" />
+                          <span>{g.username}</span>
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <span className="px-2 py-0.5 rounded-full bg-green-500/10 text-green-400 border border-green-500/20 font-bold text-[10px]">
@@ -5270,26 +5671,59 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                         />
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-3 mt-3">
-                      <div>
-                        <label className="text-[11px] font-bold text-slate-400">Username Akun</label>
-                        <input 
-                          type="text" 
-                          placeholder="username_guru"
-                          value={formGuru.username || ''} 
-                          onChange={e => setFormGuru({ ...formGuru, username: e.target.value as any })}
-                          className="w-full p-2 bg-[#181818] border border-slate-800 rounded-lg text-xs text-white" 
-                        />
+                    {/* Akun Login Guru */}
+                    <div className="mt-3 p-3 bg-amber-500/5 border border-amber-500/25 rounded-xl space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+                          <KeyRound className="w-3.5 h-3.5" /> Akun Login Guru
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const creds = generateSingleGuruCredential(
+                              {
+                                id: editingId || '',
+                                nama: formGuru.nama || 'guru',
+                                nip: formGuru.nip,
+                                nik: formGuru.nik,
+                                email: formGuru.email,
+                                tanggalLahir: formGuru.tanggalLahir
+                              },
+                              guruList
+                            );
+                            setFormGuru(prev => ({
+                              ...prev,
+                              username: creds.username,
+                              password: creds.password
+                            }));
+                          }}
+                          className="px-2.5 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-colors"
+                          title="Buat username unik dan password otomatis dari data guru"
+                        >
+                          <Sparkles className="w-3 h-3" /> Generate Otomatis
+                        </button>
                       </div>
-                      <div>
-                        <label className="text-[11px] font-bold text-slate-400">Password Akun</label>
-                        <input 
-                          type="text" 
-                          placeholder="password"
-                          value={formGuru.password || ''} 
-                          onChange={e => setFormGuru({ ...formGuru, password: e.target.value as any })}
-                          className="w-full p-2 bg-[#181818] border border-slate-800 rounded-lg text-xs text-white" 
-                        />
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-400">Username Akun</label>
+                          <input 
+                            type="text" 
+                            placeholder="username_guru"
+                            value={formGuru.username || ''} 
+                            onChange={e => setFormGuru({ ...formGuru, username: e.target.value as any })}
+                            className="w-full p-2 bg-[#181818] border border-slate-800 rounded-lg text-xs text-white font-mono focus:outline-none focus:border-amber-500" 
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-400">Password Akun</label>
+                          <input 
+                            type="text" 
+                            placeholder="password"
+                            value={formGuru.password || ''} 
+                            onChange={e => setFormGuru({ ...formGuru, password: e.target.value as any })}
+                            className="w-full p-2 bg-[#181818] border border-slate-800 rounded-lg text-xs text-white font-mono focus:outline-none focus:border-amber-500" 
+                          />
+                        </div>
                       </div>
                     </div>
                   </>
@@ -6914,6 +7348,31 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
 
             </div>
 
+            {/* Template & Import Pasfoto Siswa Card */}
+            <div className="p-4 rounded-xl bg-cyan-950/20 border border-cyan-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0">
+                  <ImageIcon className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm text-white">Template &amp; Import Pasfoto Siswa</h4>
+                  <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                    Unduh template ZIP / Excel mapping foto siswa dan unggah pasfoto massal dengan pencocokan otomatis NISN/NIS/Nama.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowTemplateHubModal(false);
+                  setShowSiswaPhotoImportModal(true);
+                }}
+                className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1.5 shrink-0 transition-all cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" /> Buka Template Import Foto
+              </button>
+            </div>
+
             {/* Instruction Footer */}
             <div className="p-4 bg-slate-900/90 rounded-xl border border-slate-800 text-xs text-slate-300 space-y-2">
               <div className="font-bold text-white flex items-center gap-1.5">
@@ -7539,6 +7998,21 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         onNotify={showToast}
       />
 
+      {/* GENERATE USERNAME & PASSWORD GURU MODAL */}
+      <GuruCredentialsModal
+        isOpen={showGenerateGuruCredentialsModal}
+        onClose={() => setShowGenerateGuruCredentialsModal(false)}
+        guruList={guruList}
+        filteredGuru={filteredGuru}
+        selectedGuruIds={selectedGuruIds}
+        isFiltered={isGuruFiltered}
+        onApplyCredentials={(updatedList, summaryMsg) => {
+          setGuruList(updatedList);
+          showToast(summaryMsg, 'success');
+        }}
+        onNotify={showToast}
+      />
+
       {/* UNDUH FOTO SISWA MODAL */}
       <SiswaPhotoDownloadModal
         isOpen={showSiswaPhotoModal}
@@ -7549,6 +8023,15 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         isFiltered={isSiswaFiltered}
         currentFilterKelas={filterKelas}
         rombelList={activeRombelList}
+        onNotify={showToast}
+      />
+
+      {/* TEMPLATE & IMPORT FOTO SISWA MODAL */}
+      <SiswaPhotoImportModal
+        isOpen={showSiswaPhotoImportModal}
+        onClose={() => setShowSiswaPhotoImportModal(false)}
+        siswaList={siswaList}
+        onApplyPhotos={handleApplyImportedStudentPhotos}
         onNotify={showToast}
       />
 

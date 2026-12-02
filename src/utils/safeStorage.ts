@@ -11,9 +11,6 @@ const EVICTABLE_CACHE_KEYS = [
   'edu_gajiList',
   'edu_raporList',
   'edu_raporTahfidzList',
-  'edu_stafList',
-  'edu_guruList',
-  'edu_siswaList',
 ];
 
 function isQuotaError(err: unknown): boolean {

@@ -245,10 +245,10 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
   // Active print and modal states
   const [activePrintTahfidz, setActivePrintTahfidz] = useState<RaporTahfidzSiswa | null>(null);
   const [modalBookletTab, setModalBookletTab] = useState<'rapor' | 'semua' | 'cover'>('rapor');
-  const [printColorMode, setPrintColorMode] = useState<'pdf_accent' | 'monochrome'>('pdf_accent');
   const [editingTahfidz, setEditingTahfidz] = useState<RaporTahfidzSiswa | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState<boolean>(false);
   const [modalKelasFilter, setModalKelasFilter] = useState<string>('Semua');
+  const [isManualGuruMode, setIsManualGuruMode] = useState<boolean>(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   const printSheetRef = useRef<HTMLDivElement>(null);
@@ -292,18 +292,54 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
     );
   }, [currentRole, userEmail, siswaList]);
 
+  // Grouped & sorted Data Guru options for Guru Al-Qur'an dropdown
+  const guruQuranSelectGroups = useMemo(() => {
+    const seen = new Set<string>();
+    const uniqueGurus: Guru[] = [];
+    for (const g of guruList) {
+      const cleanName = (g.nama || '').trim();
+      if (!cleanName) continue;
+      const key = cleanName.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        uniqueGurus.push({ ...g, nama: cleanName });
+      }
+    }
+    uniqueGurus.sort((a, b) => a.nama.localeCompare(b.nama, 'id', { sensitivity: 'base' }));
+
+    const isQuranRelated = (g: Guru) =>
+      /(qur|tahfidz|tahsin|tilawah|btq|agama|pai)/i.test(
+        `${g.mataPelajaran || ''} ${g.jabatan || ''}`
+      );
+
+    return {
+      all: uniqueGurus,
+      priority: uniqueGurus.filter(isQuranRelated),
+      others: uniqueGurus.filter(g => !isQuranRelated(g))
+    };
+  }, [guruList]);
+
   // Helper to generate default Rapor Al-Qur'an template for a student
   const generateDefaultTahfidzForSiswa = (s: Siswa): RaporTahfidzSiswa => {
-    const pembimbing = guruList.find(
-      g =>
-        g.nama.toLowerCase().includes('dedi') ||
-        g.mataPelajaran?.toLowerCase().includes('tahfidz') ||
-        g.mataPelajaran?.toLowerCase().includes('alquran') ||
-        g.mataPelajaran?.toLowerCase().includes('agama')
-    ) || {
-      nama: 'Ust. Dedi Setiadi',
-      nip: '-'
-    };
+    const loggedInGuru =
+      currentRole === 'guru' && userEmail
+        ? guruList.find(
+            g =>
+              (g.email && g.email.toLowerCase() === userEmail.toLowerCase()) ||
+              (g.username && g.username.toLowerCase() === userEmail.toLowerCase())
+          )
+        : undefined;
+
+    const pembimbing =
+      loggedInGuru ||
+      guruList.find(g =>
+        /(qur|tahfidz|tahsin|tilawah|btq)/i.test(`${g.mataPelajaran || ''} ${g.jabatan || ''}`)
+      ) ||
+      guruList.find(g => /(agama|pai)/i.test(`${g.mataPelajaran || ''} ${g.jabatan || ''}`)) ||
+      guruList[0] || {
+        nama: 'Ust. Dedi Setiadi',
+        nip: '-'
+      };
 
     const pembelajaranQuran = createDefaultPembelajaranQuran();
     const kegiatanQuran = createDefaultKegiatanQuran();
@@ -438,6 +474,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
 
     setEditingTahfidz(null);
     setIsCreatingNew(false);
+    setIsManualGuruMode(false);
     showToast(`Rapor Al-Qur'an untuk ${payload.siswaNama} berhasil disimpan!`);
   };
 
@@ -591,12 +628,6 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
     showToast("Rekap Rapor Al-Qur'an berhasil diekspor ke CSV.");
   };
 
-  // Print color palette helper
-  const isPdfAccent = printColorMode === 'pdf_accent';
-  const valRed = isPdfAccent ? '#9f1239' : '#000000';
-  const valTeal = isPdfAccent ? '#1e4e68' : '#000000';
-  const valGold = isPdfAccent ? '#9a6b16' : '#000000';
-
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Toast Notification */}
@@ -664,6 +695,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                 const newRapor = generateDefaultTahfidzForSiswa(unEvaluated);
                 setEditingTahfidz(newRapor);
                 setIsCreatingNew(true);
+                setIsManualGuruMode(false);
               }}
               className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
             >
@@ -923,6 +955,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                                 onClick={() => {
                                   setEditingTahfidz(normalizeRaporQuran(r, schoolSettings));
                                   setIsCreatingNew(false);
+                                  setIsManualGuruMode(false);
                                 }}
                                 className="p-1.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-lg transition-colors cursor-pointer"
                                 title="Edit Rapor Al-Qur'an"
@@ -1043,32 +1076,6 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                     }`}
                   >
                     Sampul Depan
-                  </button>
-                </div>
-
-                {/* Color style switcher */}
-                <div className="flex items-center gap-1 bg-slate-200/80 dark:bg-slate-800 p-1 rounded-xl border border-slate-300 dark:border-slate-700">
-                  <button
-                    onClick={() => setPrintColorMode('pdf_accent')}
-                    className={`px-2.5 py-1.5 text-[11px] rounded-lg transition-all cursor-pointer ${
-                      printColorMode === 'pdf_accent'
-                        ? 'bg-slate-900 text-white font-bold shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300 font-semibold'
-                    }`}
-                    title="Tampilan aksen warna persis seperti template PDF"
-                  >
-                    Warna PDF
-                  </button>
-                  <button
-                    onClick={() => setPrintColorMode('monochrome')}
-                    className={`px-2.5 py-1.5 text-[11px] rounded-lg transition-all cursor-pointer ${
-                      printColorMode === 'monochrome'
-                        ? 'bg-slate-900 text-white font-bold shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300 font-semibold'
-                    }`}
-                    title="Tampilan cetak hitam-putih formal"
-                  >
-                    Hitam Putih
                   </button>
                 </div>
               </div>
@@ -1229,9 +1236,9 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                         </h1>
                         <div className="text-[13px] tracking-wide uppercase mt-0.5 font-normal">
                           <span>TAHUN AJARAN </span>
-                          <span style={{ color: valTeal }}>{activePrintTahfidz.tahunAjaran}</span>
+                          <span style={{ color: '#000000' }}>{activePrintTahfidz.tahunAjaran}</span>
                           <span> | SEMESTER </span>
-                          <span style={{ color: valTeal }}>
+                          <span style={{ color: '#000000' }}>
                             {formatSemesterLabel(activePrintTahfidz.semester)}
                           </span>
                         </div>
@@ -1243,14 +1250,14 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                           <div className="grid grid-cols-[88px_10px_1fr]">
                             <span style={{ color: '#000000' }}>Nama Siswa</span>
                             <span style={{ color: '#000000' }}>:</span>
-                            <span className="font-medium" style={{ color: valRed }}>
+                            <span className="font-medium" style={{ color: '#000000' }}>
                               {activePrintTahfidz.siswaNama}
                             </span>
                           </div>
                           <div className="grid grid-cols-[88px_10px_1fr]">
                             <span style={{ color: '#000000' }}>NIS/ NISN</span>
                             <span style={{ color: '#000000' }}>:</span>
-                            <span className="font-medium" style={{ color: valRed }}>
+                            <span className="font-medium" style={{ color: '#000000' }}>
                               {activePrintTahfidz.nis}/ {activePrintTahfidz.nisn}
                             </span>
                           </div>
@@ -1260,14 +1267,14 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                           <div className="grid grid-cols-[96px_10px_1fr]">
                             <span style={{ color: '#000000' }}>Kelas</span>
                             <span style={{ color: '#000000' }}>:</span>
-                            <span className="font-medium" style={{ color: valTeal }}>
+                            <span className="font-medium" style={{ color: '#000000' }}>
                               {activePrintTahfidz.kelas}
                             </span>
                           </div>
                           <div className="grid grid-cols-[96px_10px_1fr]">
                             <span style={{ color: '#000000' }}>Guru Al-Qur&apos;an</span>
                             <span style={{ color: '#000000' }}>:</span>
-                            <span className="font-medium" style={{ color: valTeal }}>
+                            <span className="font-medium" style={{ color: '#000000' }}>
                               {activePrintTahfidz.pembimbingNama}
                             </span>
                           </div>
@@ -1357,7 +1364,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                                       </td>
                                       <td
                                         className="border border-black px-2 py-0.5 text-center"
-                                        style={{ borderColor: '#000000', color: valRed }}
+                                        style={{ borderColor: '#000000', color: '#000000' }}
                                       >
                                         {item.capaianAkhir || '-'}
                                       </td>
@@ -1369,7 +1376,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                                       </td>
                                       <td
                                         className="border border-black px-2 py-0.5 text-center"
-                                        style={{ borderColor: '#000000', color: valRed }}
+                                        style={{ borderColor: '#000000', color: '#000000' }}
                                       >
                                         {item.nilai !== null && item.nilai !== undefined && item.nilai !== ''
                                           ? item.nilai
@@ -1474,7 +1481,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                                         </td>
                                         <td
                                           className="border border-black px-2 py-0.5 text-center"
-                                          style={{ borderColor: '#000000', color: valRed }}
+                                          style={{ borderColor: '#000000', color: '#000000' }}
                                         >
                                           {item.keterangan || '-'}
                                         </td>
@@ -1488,7 +1495,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                                             </td>
                                             <td
                                               className="border border-black px-2 py-0.5 text-center"
-                                              style={{ borderColor: '#000000', color: valRed }}
+                                              style={{ borderColor: '#000000', color: '#000000' }}
                                             >
                                               {item.nilai !== null && item.nilai !== undefined && item.nilai !== ''
                                                 ? item.nilai
@@ -1499,7 +1506,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                                           <td
                                             colSpan={2}
                                             className="border border-black px-2 py-0.5 text-center font-medium"
-                                            style={{ borderColor: '#000000', color: valRed }}
+                                            style={{ borderColor: '#000000', color: '#000000' }}
                                           >
                                             {item.nilai !== null && item.nilai !== undefined && item.nilai !== ''
                                               ? item.nilai
@@ -1529,7 +1536,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                           className="border border-black px-3 py-2.5 text-[12px] text-center leading-relaxed min-h-[38px] flex items-center justify-center"
                           style={{
                             borderColor: '#000000',
-                            color: valRed,
+                            color: '#000000',
                             backgroundColor: '#ffffff'
                           }}
                         >
@@ -1553,7 +1560,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                           <div className="grid grid-cols-[78px_10px_1fr]">
                             <span>Tanggal</span>
                             <span>:</span>
-                            <span style={{ color: valTeal }}>
+                            <span style={{ color: '#000000' }}>
                               {activePrintTahfidz.tanggalPenerbitan || '22 November 2026'}
                             </span>
                           </div>
@@ -1572,7 +1579,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                         <div>
                           <div>Guru Al-Qur&apos;an</div>
                           <div className="h-14"></div>
-                          <div style={{ color: valGold }}>
+                          <div style={{ color: '#000000' }}>
                             ( {formatTeacherSignatureName(activePrintTahfidz.pembimbingNama)} )
                           </div>
                         </div>
@@ -1624,6 +1631,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                 onClick={() => {
                   setEditingTahfidz(null);
                   setIsCreatingNew(false);
+                  setIsManualGuruMode(false);
                 }}
                 className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"
               >
@@ -1775,25 +1783,104 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                    Guru Al-Qur'an
-                  </label>
-                  <input
-                    type="text"
-                    list="daftar-guru-quran"
-                    value={editingTahfidz.pembimbingNama}
-                    onChange={e =>
-                      setEditingTahfidz({ ...editingTahfidz, pembimbingNama: e.target.value })
-                    }
-                    placeholder="Ust. Dedi Setiadi"
-                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-medium"
-                  />
-                  <datalist id="daftar-guru-quran">
-                    <option value="Ust. Dedi Setiadi" />
-                    {guruList.map(g => (
-                      <option key={g.id} value={g.nama} />
-                    ))}
-                  </datalist>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                      Guru Al-Qur&apos;an
+                    </label>
+                    {guruQuranSelectGroups.all.length > 0 && (
+                      <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        {guruQuranSelectGroups.all.length} guru
+                      </span>
+                    )}
+                  </div>
+                  {isManualGuruMode ? (
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        autoFocus
+                        value={editingTahfidz.pembimbingNama}
+                        onChange={e =>
+                          setEditingTahfidz({
+                            ...editingTahfidz,
+                            pembimbingNama: e.target.value,
+                            pembimbingNip: '-'
+                          })
+                        }
+                        placeholder="Ketik nama Guru Al-Qur'an..."
+                        className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-emerald-500 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setIsManualGuruMode(false)}
+                        title="Kembali ke pilihan daftar guru"
+                        className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shrink-0 cursor-pointer"
+                      >
+                        Daftar
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      value={editingTahfidz.pembimbingNama || ''}
+                      onChange={e => {
+                        const val = e.target.value;
+                        if (val === '__MANUAL__') {
+                          setIsManualGuruMode(true);
+                          return;
+                        }
+                        const matchedGuru = guruQuranSelectGroups.all.find(
+                          g => g.nama === val
+                        );
+                        setEditingTahfidz({
+                          ...editingTahfidz,
+                          pembimbingNama: val,
+                          pembimbingNip: matchedGuru?.nip || '-'
+                        });
+                      }}
+                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    >
+                      {!editingTahfidz.pembimbingNama && (
+                        <option value="">-- Pilih Guru Al-Qur&apos;an --</option>
+                      )}
+                      {editingTahfidz.pembimbingNama &&
+                        !guruQuranSelectGroups.all.some(
+                          g => g.nama === editingTahfidz.pembimbingNama
+                        ) && (
+                          <option value={editingTahfidz.pembimbingNama}>
+                            {editingTahfidz.pembimbingNama}
+                          </option>
+                        )}
+                      {guruQuranSelectGroups.priority.length > 0 ? (
+                        <>
+                          <optgroup label="Guru Al-Qur'an / Tahfidz / PAI">
+                            {guruQuranSelectGroups.priority.map(g => (
+                              <option key={g.id} value={g.nama}>
+                                {g.nama}
+                                {g.mataPelajaran ? ` — ${g.mataPelajaran}` : ''}
+                              </option>
+                            ))}
+                          </optgroup>
+                          {guruQuranSelectGroups.others.length > 0 && (
+                            <optgroup label="Semua Guru Lainnya">
+                              {guruQuranSelectGroups.others.map(g => (
+                                <option key={g.id} value={g.nama}>
+                                  {g.nama}
+                                  {g.mataPelajaran ? ` — ${g.mataPelajaran}` : ''}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </>
+                      ) : (
+                        guruQuranSelectGroups.all.map(g => (
+                          <option key={g.id} value={g.nama}>
+                            {g.nama}
+                            {g.mataPelajaran ? ` — ${g.mataPelajaran}` : ''}
+                          </option>
+                        ))
+                      )}
+                      <option value="__MANUAL__">+ Ketik Nama Guru Manual...</option>
+                    </select>
+                  )}
                 </div>
 
                 <div>
@@ -2309,6 +2396,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
                 onClick={() => {
                   setEditingTahfidz(null);
                   setIsCreatingNew(false);
+                  setIsManualGuruMode(false);
                 }}
                 className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
               >

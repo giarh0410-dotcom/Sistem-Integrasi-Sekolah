@@ -265,7 +265,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
         setSubTab('simulasi_ujian');
       }
     } else if (currentRole === 'guru') {
-      if (subTab === 'pengaturan_cbt' || subTab === 'jadwal_kartu' || subTab === 'simulasi_ujian') {
+      if (subTab === 'pengaturan_cbt' || subTab === 'jadwal_kartu' || subTab === 'simulasi_ujian' || subTab === 'monitoring_ujian') {
         setSubTab('bank_soal');
       }
     }
@@ -5291,7 +5291,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
       )}
 
       {/* SUBTAB MONITORING UJIAN LIVE */}
-      {subTab === 'monitoring_ujian' && currentRole !== 'siswa' && (
+      {subTab === 'monitoring_ujian' && currentRole !== 'siswa' && currentRole !== 'guru' && (
         <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Memuat monitoring ujian...</div>}>
           <MonitoringUjianCbt
           siswaList={siswaList}

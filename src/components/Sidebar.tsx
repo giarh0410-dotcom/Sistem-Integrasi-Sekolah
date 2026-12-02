@@ -774,7 +774,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       )}
 
                       {/* 3a. Monitoring Ujian Live */}
-                      {currentRole !== 'siswa' && (
+                      {currentRole !== 'siswa' && currentRole !== 'guru' && (
                         <button
                           onClick={() => {
                             setActiveTab('cbt');

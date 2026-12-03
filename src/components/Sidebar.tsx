@@ -110,7 +110,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   bankSoalCount,
   theme = 'dark'
 }) => {
-  const [perangkatOpen, setPerangkatOpen] = useState(false);
+  const [perangkatOpen, setPerangkatOpen] = useState(currentRole === 'guru_quran');
 
   const allMenuItems: { id: TabType; label: string; icon: React.ReactNode; badge?: string; desc: string }[] = [
     {
@@ -127,9 +127,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'absensi',
-      label: currentRole === 'guru' ? 'Absensi Kelas & Mapel' : 'Absensi Terpadu',
+      label: currentRole === 'guru_quran' ? 'Pengajuan Izin' : currentRole === 'guru' ? 'Absensi Kelas & Mapel' : 'Absensi Terpadu',
       icon: <CalendarCheck className="w-5 h-5" />,
-      desc: currentRole === 'guru' ? 'Presensi Siswa Per Kelas' : 'Harian, Mapel & Guru'
+      desc: currentRole === 'guru_quran' ? 'Izin & Cuti Guru' : currentRole === 'guru' ? 'Presensi Siswa Per Kelas' : 'Harian, Mapel & Guru'
     },
     {
       id: 'cbt',
@@ -143,14 +143,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Administrasi Guru',
       icon: <FileText className="w-5 h-5" />,
       badge: 'Modul Ajar',
-      desc: 'Modul Ajar, Jadwal, Kalender'
+      desc: currentRole === 'guru_quran' ? 'Perangkat & Jurnal Guru' : 'Modul Ajar, Jadwal, Kalender'
     },
     {
       id: 'rapor',
-      label: 'Rapor Sekolah',
+      label: currentRole === 'guru_quran' ? 'Rapor Tahfidz' : 'Rapor Sekolah',
       icon: <Printer className="w-5 h-5" />,
-      badge: 'E-Rapor',
-      desc: currentRole === 'siswa' ? 'Rapor Akademik Saya' : 'Cetak, Leger & Nilai'
+      badge: currentRole === 'guru_quran' ? "Al-Qur'an" : 'E-Rapor',
+      desc: currentRole === 'guru_quran' ? 'Penilaian & Cetak Hafalan' : currentRole === 'siswa' ? 'Rapor Akademik Saya' : 'Cetak, Leger & Nilai'
     },
     {
       id: 'supervisi',
@@ -201,6 +201,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (currentRole === 'guru_bk') {
       return item.id === 'bimbingan_konseling';
     }
+    if (currentRole === 'guru_quran') {
+      // Guru Al-Qur'an hanya menampilkan: Rapor Tahfidz, Pengajuan Izin, Perangkat Pembelajaran & Jurnal Guru
+      return item.id === 'rapor' || item.id === 'absensi' || item.id === 'administrasi';
+    }
     if (currentRole === 'petugas_absensi') {
       return item.id === 'absensi';
     }
@@ -227,6 +231,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className={`glossy-subcard p-3 rounded-xl border flex items-center justify-between ${
           currentRole === 'kepsek' ? 'bg-indigo-950/55 border-indigo-400/35 text-indigo-200' :
           currentRole === 'guru_bk' ? 'bg-teal-950/55 border-teal-400/35 text-teal-200' :
+          currentRole === 'guru_quran' ? 'bg-emerald-950/55 border-emerald-400/35 text-emerald-200' :
           currentRole === 'guru' ? 'bg-purple-950/45 border-purple-400/35 text-purple-200' :
           currentRole === 'petugas_absensi' ? 'bg-cyan-950/45 border-cyan-400/35 text-cyan-200' :
           currentRole === 'admin' ? 'bg-blue-950/50 border-sky-400/35 text-sky-200' :
@@ -236,6 +241,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="flex items-center gap-2">
             {currentRole === 'kepsek' && <Building className="w-4 h-4 text-indigo-400" />}
             {currentRole === 'guru_bk' && <HeartHandshake className="w-4 h-4 text-teal-400" />}
+            {currentRole === 'guru_quran' && <BookOpen className="w-4 h-4 text-emerald-400" />}
             {currentRole === 'guru' && <GraduationCap className="w-4 h-4 text-purple-400" />}
             {currentRole === 'petugas_absensi' && <CalendarCheck className="w-4 h-4 text-cyan-400" />}
             {currentRole === 'admin' && <ShieldCheck className="w-4 h-4 text-blue-400" />}
@@ -244,7 +250,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div>
               <div className="text-[10px] uppercase font-bold text-slate-400 leading-tight">Akses Peran</div>
               <div className="text-xs font-black uppercase tracking-wide">
-                {currentRole === 'kepsek' ? 'Kepala Sekolah' : currentRole === 'guru_bk' ? 'Guru Bimbingan Konseling' : currentRole === 'guru' ? 'Guru / Pendidik' : currentRole === 'petugas_absensi' ? 'Petugas Absensi' : currentRole === 'staf' ? 'Staf / Tata Usaha' : currentRole === 'siswa' ? 'Siswa / Wali' : 'Administrator'}
+                {currentRole === 'kepsek' ? 'Kepala Sekolah' : currentRole === 'guru_bk' ? 'Guru Bimbingan Konseling' : currentRole === 'guru_quran' ? "Guru Al-Qur'an" : currentRole === 'guru' ? 'Guru / Pendidik' : currentRole === 'petugas_absensi' ? 'Petugas Absensi' : currentRole === 'staf' ? 'Staf / Tata Usaha' : currentRole === 'siswa' ? 'Siswa / Wali' : 'Administrator'}
               </div>
             </div>
           </div>
@@ -259,7 +265,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             const isActive = activeTab === item.id || (item.id === 'keuangan' && currentRole === 'staf' && activeTab === 'database');
             
             if (item.id === 'database') {
-              if (currentRole === 'guru' || currentRole === 'guru_bk' || currentRole === 'siswa') {
+              if (currentRole === 'guru' || currentRole === 'guru_bk' || currentRole === 'guru_quran' || currentRole === 'siswa') {
                 return null;
               }
               return (
@@ -448,6 +454,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <button
                     onClick={() => {
                       setActiveTab('absensi');
+                      if (currentRole === 'guru_quran' && setAbsensiSubTab) {
+                        setAbsensiSubTab('perizinan');
+                      }
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
@@ -499,7 +508,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
 
                       {/* Rekap Absensi Terpadu */}
-                      {currentRole !== 'guru' && currentRole !== 'petugas_absensi' && (
+                      {currentRole !== 'guru' && currentRole !== 'guru_quran' && currentRole !== 'petugas_absensi' && (
                         <button
                           onClick={() => {
                             setActiveTab('absensi');
@@ -552,7 +561,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       )}
 
                       {/* 5. Redaksi Notifikasi WA */}
-                      {currentRole !== 'guru' && currentRole !== 'petugas_absensi' && (
+                      {currentRole !== 'guru' && currentRole !== 'guru_quran' && currentRole !== 'petugas_absensi' && (
                         <button
                           onClick={() => {
                             setActiveTab('absensi');
@@ -929,6 +938,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <button
                     onClick={() => {
                       setActiveTab('administrasi');
+                      if (currentRole === 'guru_quran') {
+                        setPerangkatOpen(true);
+                      }
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
@@ -1000,39 +1012,43 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         )}
                       </div>
 
-                      <button
-                        onClick={() => {
-                          setActiveTab('administrasi');
-                          if (setAdministrasiSubTab) setAdministrasiSubTab('jadwal');
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
-                          administrasiSubTab === 'jadwal'
-                            ? 'bg-amber-600/10 text-amber-400 border border-amber-500/20 shadow-sm'
-                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <Clock className="w-3.5 h-3.5 text-amber-400" />
-                          <span>Jadwal Mengajar</span>
-                        </div>
-                      </button>
+                      {currentRole !== 'guru_quran' && (
+                        <button
+                          onClick={() => {
+                            setActiveTab('administrasi');
+                            if (setAdministrasiSubTab) setAdministrasiSubTab('jadwal');
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                            administrasiSubTab === 'jadwal'
+                              ? 'bg-amber-600/10 text-amber-400 border border-amber-500/20 shadow-sm'
+                              : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Clock className="w-3.5 h-3.5 text-amber-400" />
+                            <span>Jadwal Mengajar</span>
+                          </div>
+                        </button>
+                      )}
 
-                      <button
-                        onClick={() => {
-                          setActiveTab('administrasi');
-                          if (setAdministrasiSubTab) setAdministrasiSubTab('kalender');
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
-                          administrasiSubTab === 'kalender'
-                            ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20 shadow-sm'
-                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <Calendar className="w-3.5 h-3.5 text-indigo-400" />
-                          <span>Kalender Pendidikan</span>
-                        </div>
-                      </button>
+                      {currentRole !== 'guru_quran' && (
+                        <button
+                          onClick={() => {
+                            setActiveTab('administrasi');
+                            if (setAdministrasiSubTab) setAdministrasiSubTab('kalender');
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                            administrasiSubTab === 'kalender'
+                              ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20 shadow-sm'
+                              : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Calendar className="w-3.5 h-3.5 text-indigo-400" />
+                            <span>Kalender Pendidikan</span>
+                          </div>
+                        </button>
+                      )}
 
                       <button
                         onClick={() => {
@@ -1062,6 +1078,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <button
                     onClick={() => {
                       setActiveTab('rapor');
+                      if (currentRole === 'guru_quran' && setRaporSubTab) {
+                        setRaporSubTab('rapor_tahfidz');
+                      }
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
@@ -1088,46 +1107,50 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {isActive && (
                     <div className="pl-3 pr-1 py-1 space-y-1 border-l border-slate-800 ml-6 mt-1 transition-all">
                       {/* 1. Cetak Rapor */}
-                      <button
-                        onClick={() => {
-                          setActiveTab('rapor');
-                          if (setRaporSubTab) setRaporSubTab('cetak_rapor');
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
-                          raporSubTab === 'cetak_rapor'
-                            ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20 shadow-sm'
-                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <Printer className="w-3.5 h-3.5 text-indigo-400" />
-                          <span>{currentRole === 'siswa' ? 'Rapor Akademik' : 'Daftar & Cetak Rapor'}</span>
-                        </div>
-                        <span className="text-[9px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-1 py-0.5 rounded font-bold">
-                          A4
-                        </span>
-                      </button>
+                      {currentRole !== 'guru_quran' && (
+                        <button
+                          onClick={() => {
+                            setActiveTab('rapor');
+                            if (setRaporSubTab) setRaporSubTab('cetak_rapor');
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                            raporSubTab === 'cetak_rapor'
+                              ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20 shadow-sm'
+                              : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Printer className="w-3.5 h-3.5 text-indigo-400" />
+                            <span>{currentRole === 'siswa' ? 'Rapor Akademik' : 'Daftar & Cetak Rapor'}</span>
+                          </div>
+                          <span className="text-[9px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-1 py-0.5 rounded font-bold">
+                            A4
+                          </span>
+                        </button>
+                      )}
 
                       {/* 1b. Rapor Bilingual (ID / EN) */}
-                      <button
-                        onClick={() => {
-                          setActiveTab('rapor');
-                          if (setRaporSubTab) setRaporSubTab('rapor_bilingual');
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
-                          raporSubTab === 'rapor_bilingual'
-                            ? 'bg-sky-600/15 text-sky-400 border border-sky-500/25 shadow-sm'
-                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <Globe className="w-3.5 h-3.5 text-sky-400" />
-                          <span>Rapor Bilingual (ID/EN)</span>
-                        </div>
-                        <span className="text-[9px] bg-sky-500/20 text-sky-300 border border-sky-500/30 px-1 py-0.5 rounded font-bold">
-                          ID/EN
-                        </span>
-                      </button>
+                      {currentRole !== 'guru_quran' && (
+                        <button
+                          onClick={() => {
+                            setActiveTab('rapor');
+                            if (setRaporSubTab) setRaporSubTab('rapor_bilingual');
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                            raporSubTab === 'rapor_bilingual'
+                              ? 'bg-sky-600/15 text-sky-400 border border-sky-500/25 shadow-sm'
+                              : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Globe className="w-3.5 h-3.5 text-sky-400" />
+                            <span>Rapor Bilingual (ID/EN)</span>
+                          </div>
+                          <span className="text-[9px] bg-sky-500/20 text-sky-300 border border-sky-500/30 px-1 py-0.5 rounded font-bold">
+                            ID/EN
+                          </span>
+                        </button>
+                      )}
 
                       {/* Rapor Tahfidz (Al-Qur'an) */}
                       <button
@@ -1151,7 +1174,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </button>
 
                       {/* 2. Tujuan Pembelajaran (Guru / Admin) */}
-                      {currentRole !== 'siswa' && currentRole !== 'kepsek' && (
+                      {currentRole !== 'siswa' && currentRole !== 'kepsek' && currentRole !== 'guru_quran' && (
                         <button
                           onClick={() => {
                             setActiveTab('rapor');
@@ -1174,7 +1197,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       )}
 
                       {/* 2b. Data Kokurikuler / P5 (Guru / Admin) */}
-                      {currentRole !== 'siswa' && currentRole !== 'kepsek' && (
+                      {currentRole !== 'siswa' && currentRole !== 'kepsek' && currentRole !== 'guru_quran' && (
                         <button
                           onClick={() => {
                             setActiveTab('rapor');
@@ -1197,7 +1220,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       )}
 
                       {/* 3. Input Nilai Massal (Guru / Admin) */}
-                      {currentRole !== 'siswa' && currentRole !== 'kepsek' && (
+                      {currentRole !== 'siswa' && currentRole !== 'kepsek' && currentRole !== 'guru_quran' && (
                         <button
                           onClick={() => {
                             setActiveTab('rapor');
@@ -1220,7 +1243,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       )}
 
                       {/* 3b. Input Nilai Ekstrakurikuler (Guru / Admin) */}
-                      {currentRole !== 'siswa' && currentRole !== 'kepsek' && (
+                      {currentRole !== 'siswa' && currentRole !== 'kepsek' && currentRole !== 'guru_quran' && (
                         <button
                           onClick={() => {
                             setActiveTab('rapor');
@@ -1243,7 +1266,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       )}
 
                       {/* 3. Leger & Ranking */}
-                      {currentRole !== 'siswa' && (
+                      {currentRole !== 'siswa' && currentRole !== 'guru_quran' && (
                         <button
                           onClick={() => {
                             setActiveTab('rapor');
@@ -1266,7 +1289,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       )}
 
                       {/* 4. Format & Titimangsa */}
-                      {currentRole !== 'guru' && currentRole !== 'siswa' && currentRole !== 'kepsek' && (
+                      {currentRole !== 'guru' && currentRole !== 'guru_quran' && currentRole !== 'siswa' && currentRole !== 'kepsek' && (
                         <button
                           onClick={() => {
                             setActiveTab('rapor');
@@ -1703,7 +1726,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <Sparkles className="w-3.5 h-3.5" /> Workspace Sekolah 2026
             </div>
             <p className="text-[11px] text-slate-300/80 leading-relaxed relative z-10">
-              {currentRole === 'guru' 
+              {currentRole === 'guru_quran'
+                ? "Terhubung dengan Google Drive untuk menyimpan Perangkat Pembelajaran, Jurnal Guru & Rapor Tahfidz Al-Qur'an."
+                : currentRole === 'guru'
                 ? 'Terhubung dengan Google Drive untuk menyimpan Modul Ajar, ATP & Bank Soal Ujian.'
                 : 'Ekspor rekap keuangan & absensi langsung ke Google Drive & Spreadsheet secara otomatis.'}
             </p>

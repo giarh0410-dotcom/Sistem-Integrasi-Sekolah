@@ -88,6 +88,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
     } else if (role === 'guru_bk') {
       setEmailInput('bk');
       setPasswordInput('bk123');
+    } else if (role === 'guru_quran') {
+      setEmailInput('guru.quran');
+      setPasswordInput('quran123');
     } else if (role === 'siswa') {
       setEmailInput(demoSiswaUser);
       setPasswordInput(demoSiswaPass);
@@ -234,10 +237,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
             norm(validGuru.jabatan).includes('bk') ||
             norm(validGuru.jabatan).includes('bimbingan') ||
             norm(validGuru.jabatan).includes('konseling');
+          const isQuranGuru =
+            !isBkGuru &&
+            /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
+              `${validGuru.mataPelajaran || ''} ${validGuru.jabatan || ''}`
+            );
           onLoginSuccess(
             validGuru.email || `${validGuru.username || 'guru'}@guru.sch.id`,
             'gmail_oauth_token_active',
-            isBkGuru ? 'guru_bk' : 'guru'
+            isBkGuru ? 'guru_bk' : isQuranGuru ? 'guru_quran' : 'guru'
           );
           return { status: 'success' };
         }
@@ -349,6 +357,45 @@ export const LoginView: React.FC<LoginViewProps> = ({
         return { status: 'success' };
       }
 
+      // Check Guru Al-Qur'an
+      const isGuruQuran =
+        inputIdOrEmail === 'quran' ||
+        inputIdOrEmail === 'alquran' ||
+        inputIdOrEmail === 'al-quran' ||
+        inputIdOrEmail === 'tahfidz' ||
+        inputIdOrEmail === 'guru_quran' ||
+        inputIdOrEmail === 'guru.quran' ||
+        inputIdOrEmail === 'guru.tahfidz' ||
+        inputIdOrEmail === 'quran@sekolah.sch.id' ||
+        inputIdOrEmail === 'guru.quran@guru.sch.id';
+
+      if (isGuruQuran) {
+        const isValidQuranPassword =
+          password === 'quran' ||
+          password === 'quran123' ||
+          password === 'tahfidz' ||
+          password === 'tahfidz123' ||
+          password === 'password' ||
+          password === 'password123' ||
+          password === '123456';
+
+        if (!isValidQuranPassword) {
+          return { status: 'wrong_password', message: 'Kata sandi salah untuk akun Guru Al-Qur\'an ini.' };
+        }
+
+        const dbQuranGuru = currentGuruList.find(g =>
+          /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
+            `${g.mataPelajaran || ''} ${g.jabatan || ''}`
+          )
+        );
+        onLoginSuccess(
+          dbQuranGuru?.email || 'guru.quran@guru.sch.id',
+          'gmail_oauth_token_active',
+          'guru_quran'
+        );
+        return { status: 'success' };
+      }
+
       if (inputIdOrEmail.includes('@')) {
         onLoginSuccess(emailInput.trim(), 'gmail_oauth_token_active', selectedRole);
         return { status: 'success' };
@@ -358,9 +405,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
       if (inputIdOrEmail) {
         let assignedRole: Role = selectedRole;
         let assignedEmail = `${inputIdOrEmail}@sekolah.sch.id`;
-        if (inputIdOrEmail.includes('guru') || currentGuruList.some(g => norm(g.nama).includes(inputIdOrEmail))) {
-          assignedRole = 'guru';
-          assignedEmail = `${inputIdOrEmail}@guru.sch.id`;
+        const matchedGuruByName = currentGuruList.find(g => norm(g.nama).includes(inputIdOrEmail));
+        if (inputIdOrEmail.includes('guru') || matchedGuruByName) {
+          const isMatchedQuran =
+            matchedGuruByName &&
+            /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
+              `${matchedGuruByName.mataPelajaran || ''} ${matchedGuruByName.jabatan || ''}`
+            );
+          assignedRole = isMatchedQuran ? 'guru_quran' : 'guru';
+          assignedEmail = matchedGuruByName?.email || `${inputIdOrEmail}@guru.sch.id`;
         } else if (inputIdOrEmail.includes('staf') || inputIdOrEmail.includes('keuangan')) {
           assignedRole = 'staf';
           assignedEmail = `${inputIdOrEmail}@staf.sch.id`;

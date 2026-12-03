@@ -1316,6 +1316,11 @@ export default function App() {
       setAbsensiSubTab('perizinan');
     } else if (role === 'guru_bk') {
       setActiveTab('bimbingan_konseling');
+    } else if (role === 'guru_quran') {
+      setActiveTab('rapor');
+      setRaporSubTab('rapor_tahfidz');
+      setAbsensiSubTab('perizinan');
+      setAdministrasiSubTab('modul_ajar');
     } else if (role === 'guru') {
       setActiveTab('cbt');
       setCbtSubTab('bank_soal');
@@ -1344,6 +1349,23 @@ export default function App() {
     } else if (currentRole === 'guru_bk') {
       if (activeTab !== 'bimbingan_konseling') {
         setActiveTab('bimbingan_konseling');
+      }
+    } else if (currentRole === 'guru_quran') {
+      if (activeTab !== 'rapor' && activeTab !== 'absensi' && activeTab !== 'administrasi') {
+        setActiveTab('rapor');
+      }
+      if (raporSubTab !== 'rapor_tahfidz') {
+        setRaporSubTab('rapor_tahfidz');
+      }
+      if (absensiSubTab !== 'perizinan') {
+        setAbsensiSubTab('perizinan');
+      }
+      if (
+        administrasiSubTab === 'jadwal' ||
+        administrasiSubTab === 'kalender' ||
+        (administrasiSubTab as string) === 'rekap_jurnal'
+      ) {
+        setAdministrasiSubTab('modul_ajar');
       }
     } else if (currentRole === 'guru') {
       if (activeTab !== 'absensi' && activeTab !== 'administrasi' && activeTab !== 'cbt' && activeTab !== 'rapor') {
@@ -1381,7 +1403,7 @@ export default function App() {
         setCbtSubTab('simulasi_ujian');
       }
     }
-  }, [currentRole, userEmail, activeTab, cbtSubTab, absensiSubTab, raporSubTab]);
+  }, [currentRole, userEmail, activeTab, cbtSubTab, absensiSubTab, administrasiSubTab, raporSubTab]);
 
   const handleLogout = async () => {
     try {
@@ -1559,7 +1581,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'database' && currentRole !== 'guru' && currentRole !== 'guru_bk' && currentRole !== 'siswa' && (
+          {activeTab === 'database' && currentRole !== 'guru' && currentRole !== 'guru_bk' && currentRole !== 'guru_quran' && currentRole !== 'siswa' && (
             <DatabaseView
               rombelList={rombelList}
               setRombelList={setRombelList}

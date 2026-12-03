@@ -166,7 +166,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
   };
 
   useEffect(() => {
-    if (currentRole === 'guru') {
+    if (currentRole === 'guru' || currentRole === 'guru_quran') {
       setScanTargetType('siswa');
     }
   }, [currentRole]);
@@ -212,8 +212,12 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
     }
   }, [schoolSettings?.jadwalPresensi, localJadwal]);
 
-  // Auto redirect away from scan_barcode if not admin or petugas_absensi
+  // Auto redirect away from scan_barcode (and non-perizinan tabs for guru_quran)
   useEffect(() => {
+    if (currentRole === 'guru_quran' && subTab !== 'perizinan' && setSubTab) {
+      setSubTab('perizinan');
+      return;
+    }
     if (currentRole !== 'admin' && currentRole !== 'petugas_absensi' && subTab === 'scan_barcode' && setSubTab) {
       setSubTab('perizinan');
     }
@@ -1154,8 +1158,8 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
         </div>
       )}
       
-      {/* Top Navigation - shown for non-kepsek roles since PerizinanView has its own full executive header */}
-      {currentRole !== 'kepsek' && (
+      {/* Top Navigation - shown for non-kepsek/non-guru_quran roles since PerizinanView has its own full header */}
+      {currentRole !== 'kepsek' && currentRole !== 'guru_quran' && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#121212] p-5 rounded-xl border border-slate-800 shadow-sm">
           <div>
             <h2 className="text-xl font-bold text-white flex items-center gap-2">

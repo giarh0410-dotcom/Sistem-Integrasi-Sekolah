@@ -29,7 +29,8 @@ import {
   StatusAbsensi,
   RombelKelas,
   MataPelajaranItem,
-  SchoolSettings
+  SchoolSettings,
+  Role
 } from '../../types/school';
 import { exportAllToGoogleSheets } from '../../lib/googleDriveSync';
 import { SCHEDULE_CLASSES, TEACHER_MAPPINGS, MASTER_SCHEDULE } from '../../types/scheduleData';
@@ -48,6 +49,8 @@ interface JurnalGuruProps {
   schoolSettings?: SchoolSettings;
   absensiHarian?: any[]; // For syncing
   stafList?: any[]; // For syncing
+  currentRole?: Role;
+  userEmail?: string;
 }
 
 export const JurnalGuru: React.FC<JurnalGuruProps> = ({
@@ -60,10 +63,29 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
   userGoogleToken = 'demo_workspace_token_active',
   schoolSettings,
   absensiHarian = [],
-  stafList = []
+  stafList = [],
+  currentRole,
+  userEmail = ''
 }) => {
+  const normalizedEmail = userEmail.toLowerCase().trim();
+  const loggedInTeacher =
+    guruList.find(
+      g =>
+        (g.email && g.email.toLowerCase().trim() === normalizedEmail) ||
+        (g.username && g.username.toLowerCase().trim() === normalizedEmail)
+    ) ||
+    (currentRole === 'guru_quran'
+      ? guruList.find(g =>
+          /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
+            `${g.mataPelajaran || ''} ${g.jabatan || ''}`
+          )
+        )
+      : undefined);
+
   // Dynamic selection lists
   const subjectsOptions = Array.from(new Set([
+    ...(loggedInTeacher?.mataPelajaran ? [loggedInTeacher.mataPelajaran] : []),
+    ...(currentRole === 'guru_quran' ? ["Al Qur'an", 'Tahfidz'] : []),
     ...mapelList.map(m => m.namaMapel),
     ...TEACHER_MAPPINGS.map(t => t.subject.split(' & ')[0].split(' 7')[0].split(' 8')[0].split(' 9')[0]),
     'Informatika',
@@ -81,6 +103,7 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
   ])).filter(Boolean);
 
   const teachersOptions = Array.from(new Set([
+    ...(loggedInTeacher?.nama ? [loggedInTeacher.nama] : []),
     ...guruList.map(g => g.nama),
     ...TEACHER_MAPPINGS.map(t => t.name),
     'Giar Hermawan, S.Kom',
@@ -120,8 +143,11 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
   }, [rombelList]);
 
   const [mapelKelas, setMapelKelas] = useState(() => availableKelasOptions.includes('IX - Utsman bin Affan') ? 'IX - Utsman bin Affan' : (availableKelasOptions[0] || 'IX - Utsman bin Affan'));
-  const [mapelNama, setMapelNama] = useState(subjectsOptions[0] || 'Informatika');
-  const [mapelGuru, setMapelGuru] = useState(teachersOptions[0] || 'Guru Pengampu');
+  const [mapelNama, setMapelNama] = useState(
+    loggedInTeacher?.mataPelajaran ||
+      (currentRole === 'guru_quran' ? "Al Qur'an" : subjectsOptions[0] || 'Informatika')
+  );
+  const [mapelGuru, setMapelGuru] = useState(loggedInTeacher?.nama || teachersOptions[0] || 'Guru Pengampu');
   const [mapelJam, setMapelJam] = useState(hoursOptions[0] || '1 - 2 (07:00 - 08:30)');
   const [mapelMateri, setMapelMateri] = useState('');
   const [mapelTujuan, setMapelTujuan] = useState('');
@@ -137,6 +163,13 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
       setMapelKelas(availableKelasOptions[0]);
     }
   }, [availableKelasOptions, mapelKelas]);
+
+  useEffect(() => {
+    if (loggedInTeacher) {
+      if (loggedInTeacher.nama) setMapelGuru(loggedInTeacher.nama);
+      if (loggedInTeacher.mataPelajaran) setMapelNama(loggedInTeacher.mataPelajaran);
+    }
+  }, [loggedInTeacher?.id]);
 
   // Memoized student list for Absensi Mapel
   const classSiswaMapelList = useMemo(() => {

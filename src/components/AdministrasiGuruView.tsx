@@ -351,13 +351,43 @@ export const AdministrasiGuruView: React.FC<AdministrasiGuruViewProps> = ({
       const name = m.namaMapel || (m as any).nama;
       if (name && typeof name === 'string' && name.trim()) set.add(name.trim());
     });
+    if (
+      currentRole === 'guru_quran' &&
+      !Array.from(set).some(m => /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(m))
+    ) {
+      set.add("Al Qur'an");
+    }
     return Array.from(set).sort();
-  }, [mapelList]);
+  }, [mapelList, currentRole]);
 
-  // Find active teacher based on email or default
-  const activeTeacher = guruList.find(g => g.email.toLowerCase() === userEmail.toLowerCase());
-  const fallbackMapel = availableMapelList.length > 0 ? availableMapelList[0] : 'Umum';
-  const initialMapel = activeTeacher?.mataPelajaran || (userEmail.includes('guru.ahmad') ? fallbackMapel : currentRole === 'guru' ? fallbackMapel : 'Semua');
+  // Find active teacher based on email or username (with Al-Qur'an fallback for guru_quran)
+  const normalizedEmail = userEmail.toLowerCase().trim();
+  const activeTeacher =
+    guruList.find(
+      g =>
+        (g.email && g.email.toLowerCase().trim() === normalizedEmail) ||
+        (g.username && g.username.toLowerCase().trim() === normalizedEmail)
+    ) ||
+    (currentRole === 'guru_quran'
+      ? guruList.find(g =>
+          /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
+            `${g.mataPelajaran || ''} ${g.jabatan || ''}`
+          )
+        )
+      : undefined);
+  const fallbackMapel =
+    currentRole === 'guru_quran'
+      ? availableMapelList.find(m => /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(m)) || "Al Qur'an"
+      : availableMapelList.length > 0
+      ? availableMapelList[0]
+      : 'Umum';
+  const initialMapel =
+    activeTeacher?.mataPelajaran ||
+    (userEmail.includes('guru.ahmad')
+      ? fallbackMapel
+      : currentRole === 'guru' || currentRole === 'guru_quran'
+      ? fallbackMapel
+      : 'Semua');
 
   const [selectedMapelFilter, setSelectedMapelFilter] = useState<string>(initialMapel);
 
@@ -383,10 +413,19 @@ export const AdministrasiGuruView: React.FC<AdministrasiGuruViewProps> = ({
   };
 
   useEffect(() => {
-    if (currentRole === 'guru' && selectedMapelFilter === 'Semua') {
+    if ((currentRole === 'guru' || currentRole === 'guru_quran') && selectedMapelFilter === 'Semua') {
       setSelectedMapelFilter(initialMapel);
     }
   }, [currentRole, userEmail]);
+
+  useEffect(() => {
+    if (
+      currentRole === 'guru_quran' &&
+      (activeSubTab === 'jadwal' || activeSubTab === 'kalender' || (activeSubTab as string) === 'rekap_jurnal')
+    ) {
+      setActiveSubTab('modul_ajar');
+    }
+  }, [currentRole, activeSubTab]);
 
   // AI Generator & Structured Editors Modal
   const [isAiModalOpen, setIsAiModalOpen] = useState(false);
@@ -3710,11 +3749,11 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
       )}
 
       {/* Content Area */}
-      {activeSubTab === 'jadwal' && (
+      {activeSubTab === 'jadwal' && currentRole !== 'guru_quran' && (
         <JadwalMengajar guruList={guruList} mapelList={mapelList} rombelList={rombelList} currentRole={currentRole} schoolSettings={schoolSettings} />
       )}
 
-      {activeSubTab === 'kalender' && (
+      {activeSubTab === 'kalender' && currentRole !== 'guru_quran' && (
         <KalenderPendidikan />
       )}
 
@@ -3730,10 +3769,12 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
           schoolSettings={schoolSettings}
           absensiHarian={absensiHarian}
           stafList={stafList}
+          currentRole={currentRole}
+          userEmail={userEmail}
         />
       )}
 
-      {activeSubTab === 'rekap_jurnal' as any && (
+      {activeSubTab === 'rekap_jurnal' as any && currentRole !== 'guru_quran' && (
         <RekapJurnal 
           absensiKelasList={absensiKelasList}
           siswaList={siswaList}

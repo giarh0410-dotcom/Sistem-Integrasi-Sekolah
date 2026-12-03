@@ -216,6 +216,8 @@ export const RaporView: React.FC<RaporViewProps> = ({
   useEffect(() => {
     if (currentRole === 'guru' && subTab === 'pengaturan_rapor') {
       setSubTab('cetak_rapor');
+    } else if (currentRole === 'guru_quran' && subTab !== 'rapor_tahfidz') {
+      setSubTab('rapor_tahfidz');
     }
   }, [currentRole, subTab]);
 
@@ -1580,7 +1582,8 @@ export const RaporView: React.FC<RaporViewProps> = ({
         </div>
       )}
 
-      {/* Top Banner & Title */}
+      {/* Top Banner & Title (hidden for guru_quran since RaporTahfidzView has its own dedicated header) */}
+      {currentRole !== 'guru_quran' && (
       <div className={`${theme === 'light' ? 'bg-white border-slate-200' : 'bg-slate-900/80 border-slate-800'} p-6 rounded-2xl border shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors`}>
         <div>
           <div className="flex items-center gap-2.5 mb-1.5">
@@ -1621,9 +1624,10 @@ export const RaporView: React.FC<RaporViewProps> = ({
           </div>
         )}
       </div>
+      )}
 
-      {/* Navigation Sub-Tabs (For non-student roles) */}
-      {currentRole !== 'siswa' && (
+      {/* Navigation Sub-Tabs (For non-student and non-guru_quran roles) */}
+      {currentRole !== 'siswa' && currentRole !== 'guru_quran' && (
         <div className="flex items-center gap-1.5 p-1.5 bg-slate-100 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
           <button
             onClick={() => setSubTab('cetak_rapor')}

@@ -322,7 +322,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
   // Helper to generate default Rapor Al-Qur'an template for a student
   const generateDefaultTahfidzForSiswa = (s: Siswa): RaporTahfidzSiswa => {
     const loggedInGuru =
-      currentRole === 'guru' && userEmail
+      (currentRole === 'guru' || currentRole === 'guru_quran') && userEmail
         ? guruList.find(
             g =>
               (g.email && g.email.toLowerCase() === userEmail.toLowerCase()) ||

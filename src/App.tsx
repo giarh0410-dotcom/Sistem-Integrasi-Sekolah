@@ -122,7 +122,14 @@ import {
   canonicalStringify,
   isWriteQuotaExhausted
 } from './lib/firebaseSync';
-import { safeGetStorageItem, safeSetStorageItem, safeSetStorageJson } from './utils/safeStorage';
+import { safeGetNormalizedString, safeGetStorageItem, safeSetStorageItem, safeSetStorageJson, unwrapStoredString } from './utils/safeStorage';
+
+const VALID_ROLES: Role[] = ['admin', 'guru', 'siswa', 'staf', 'kepsek', 'petugas_absensi', 'guru_bk', 'guru_quran'];
+
+function normalizeStoredRole(raw: string | null | undefined): Role {
+  const cleaned = (unwrapStoredString(raw) || '').toLowerCase() as Role;
+  return VALID_ROLES.includes(cleaned) ? cleaned : 'admin';
+}
 
 function getSavedData<T>(key: string, initial: T): T {
   try {
@@ -179,10 +186,10 @@ export default function App() {
   });
 
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
-    return safeGetStorageItem('edu_isLoggedIn') === 'true';
+    return safeGetNormalizedString('edu_isLoggedIn') === 'true';
   });
   const [currentRole, setCurrentRole] = useState<Role>(() => {
-    return (safeGetStorageItem('edu_currentRole') as Role) || 'admin';
+    return normalizeStoredRole(safeGetStorageItem('edu_currentRole'));
   });
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
   const [databaseSubTab, setDatabaseSubTab] = useState<SubTab>('siswa');
@@ -197,7 +204,7 @@ export default function App() {
   // Google OAuth Auth State
   const [userGoogleToken, setUserGoogleToken] = useState<string>('');
   const [userEmail, setUserEmail] = useState<string>(() => {
-    const email = safeGetStorageItem('edu_userEmail') || '';
+    const email = safeGetNormalizedString('edu_userEmail') || '';
     if (!email || email.includes('belajar.id') || email.includes('giar.hermawan4')) {
       return 'giarh0410@gmail.com';
     }
@@ -426,8 +433,11 @@ export default function App() {
     safeSetStorageJson('edu_schoolSettings', normalizedSettings);
     return normalizedSettings;
   });
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => (safeGetStorageItem('edu_theme') as 'dark' | 'light') || 'dark');
-  const [colorTheme, setColorTheme] = useState<string>(() => safeGetStorageItem('edu_colorTheme') || 'emerald');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    const t = safeGetNormalizedString('edu_theme');
+    return t === 'light' ? 'light' : 'dark';
+  });
+  const [colorTheme, setColorTheme] = useState<string>(() => safeGetNormalizedString('edu_colorTheme') || 'emerald');
 
   useEffect(() => {
     safeSetStorageItem('edu_theme', theme);
@@ -1308,10 +1318,10 @@ export default function App() {
   useEffect(() => {
     initAuth(
       (user, token) => {
-        const savedRole = localStorage.getItem('edu_currentRole');
-        const savedLoggedIn = localStorage.getItem('edu_isLoggedIn') === 'true';
+        const savedRole = normalizeStoredRole(localStorage.getItem('edu_currentRole'));
+        const savedLoggedIn = unwrapStoredString(localStorage.getItem('edu_isLoggedIn')) === 'true';
         // Only override if not logged in with a manual account of a different role
-        if (savedLoggedIn && savedRole && savedRole !== 'admin') {
+        if (savedLoggedIn && savedRole !== 'admin') {
           return;
         }
         setUserGoogleToken(token || '');

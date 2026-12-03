@@ -95,3 +95,47 @@ export function safeSetStorageJson(key: string, data: unknown): boolean {
     return false;
   }
 }
+
+export function unwrapStoredString(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  let current = String(value).trim();
+  for (let i = 0; i < 3; i++) {
+    if (
+      (current.startsWith('"') && current.endsWith('"') && current.length >= 2) ||
+      (current.startsWith("'") && current.endsWith("'") && current.length >= 2)
+    ) {
+      try {
+        const parsed = JSON.parse(current);
+        if (typeof parsed === 'string') {
+          current = parsed.trim();
+          continue;
+        }
+        if (typeof parsed === 'boolean' || typeof parsed === 'number') {
+          current = String(parsed);
+          break;
+        }
+      } catch {
+        current = current.slice(1, -1).trim();
+        continue;
+      }
+    }
+    break;
+  }
+  return current;
+}
+
+export function safeGetNormalizedString(key: string): string | null {
+  return unwrapStoredString(safeGetStorageItem(key));
+}
+
+export function safeRestoreStorageValue(key: string, value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'string') {
+    const clean = unwrapStoredString(value) ?? value;
+    return safeSetStorageItem(key, clean);
+  }
+  if (typeof value === 'boolean' || typeof value === 'number') {
+    return safeSetStorageItem(key, String(value));
+  }
+  return safeSetStorageJson(key, value);
+}

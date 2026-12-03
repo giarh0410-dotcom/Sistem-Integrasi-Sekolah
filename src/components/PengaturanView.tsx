@@ -46,7 +46,7 @@ import { SchoolSettings, Siswa, Guru, Staf, RombelKelas, MataPelajaranItem, Abse
 import { exportAllToGoogleSheets } from '../lib/googleDriveSync';
 import { googleSignIn, googleSignOut } from '../lib/firebase';
 import { getFonnteDeviceStatus, sendFonnteMessage, FonnteDeviceStatus } from '../lib/fonnte';
-import { safeSetStorageItem, safeSetStorageJson } from '../utils/safeStorage';
+import { safeRestoreStorageValue, safeSetStorageItem, unwrapStoredString } from '../utils/safeStorage';
 
 interface PengaturanViewProps {
   schoolSettings: SchoolSettings;
@@ -111,7 +111,9 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
     setFormData({ ...schoolSettings });
   }, [schoolSettings]);
 
-  if (currentRole !== 'admin') {
+  const normalizedCurrentRole = (unwrapStoredString(currentRole) || 'siswa').toLowerCase();
+
+  if (normalizedCurrentRole !== 'admin') {
     return (
       <div className="bg-[#121212] border border-red-950/50 rounded-2xl p-10 text-center max-w-xl mx-auto space-y-6 my-16 shadow-2xl">
         <div className="w-16 h-16 rounded-full bg-red-950/40 text-red-500 flex items-center justify-center mx-auto border border-red-900/40">
@@ -120,12 +122,12 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
         <div className="space-y-2">
           <h3 className="text-lg font-bold text-white">Akses Terbatas: Hanya Admin</h3>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Halaman pengaturan sistem, identitas sekolah, dan konfigurasi sinkronisasi Google Drive hanya diperuntukkan bagi akun dengan peran **ADMIN**.
+            Halaman pengaturan sistem, identitas sekolah, dan konfigurasi sinkronisasi Google Drive hanya diperuntukkan bagi akun dengan peran <strong>ADMIN</strong>.
           </p>
         </div>
         <div className="pt-2">
           <p className="text-[10px] text-slate-500">
-            Peran Anda saat ini: <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold uppercase">{currentRole || 'Siswa'}</span>
+            Peran Anda saat ini: <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold uppercase">{normalizedCurrentRole || 'Siswa'}</span>
           </p>
         </div>
       </div>
@@ -1612,13 +1614,20 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                         const backupData: Record<string, any> = {};
                         for (let i = 0; i < localStorage.length; i++) {
                           const key = localStorage.key(i);
-                          if (key && (key.startsWith('edu_') || key.startsWith('sim_') || key.startsWith('pos_'))) {
+                          if (
+                            key &&
+                            (key.startsWith('edu_') || key.startsWith('sim_') || key.startsWith('pos_')) &&
+                            key !== 'edu_system_reset' &&
+                            key !== 'edu_backup_restore_pending' &&
+                            key !== 'edu_demo_seed_requested'
+                          ) {
                             const val = localStorage.getItem(key);
-                            if (val) {
+                            if (val !== null) {
                               try {
-                                backupData[key] = JSON.parse(val);
+                                const parsed = JSON.parse(val);
+                                backupData[key] = typeof parsed === 'string' ? (unwrapStoredString(parsed) ?? parsed) : parsed;
                               } catch {
-                                backupData[key] = val;
+                                backupData[key] = unwrapStoredString(val) ?? val;
                               }
                             }
                           }
@@ -1702,7 +1711,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                             onClick={() => {
                               Object.keys(pendingBackupData).forEach(key => {
                                 if (!key.startsWith('_')) {
-                                  safeSetStorageJson(key, pendingBackupData[key]);
+                                  safeRestoreStorageValue(key, pendingBackupData[key]);
                                 }
                               });
                               localStorage.removeItem('edu_system_reset');

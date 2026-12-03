@@ -272,7 +272,11 @@ export default function App() {
   };
 
   // Main School Master Data
-  const [rombelList, setRombelList] = useState<RombelKelas[]>(() => getSavedData('edu_rombelList', INITIAL_ROMBEL));
+  const [rombelList, setRombelList] = useState<RombelKelas[]>(() => {
+    const saved = getSavedData<RombelKelas[] | null>('edu_rombelList', null);
+    if (Array.isArray(saved) && saved.length > 0) return [...saved];
+    return [...INITIAL_ROMBEL];
+  });
   const [siswaList, setSiswaList] = useState<Siswa[]>(() => {
     const saved = getSavedData<Siswa[] | null>('edu_siswaList', null);
     if (Array.isArray(saved) && saved.length > 0) {
@@ -280,10 +284,26 @@ export default function App() {
     }
     return [...INITIAL_SISWA];
   });
-  const [guruList, setGuruList] = useState<Guru[]>(() => getSavedData('edu_guruList', INITIAL_GURU));
-  const [stafList, setStafList] = useState<Staf[]>(() => getSavedData('edu_stafList', INITIAL_STAF));
-  const [mapelList, setMapelList] = useState<MataPelajaranItem[]>(() => getSavedData('edu_mapelList', INITIAL_MAPEL));
-  const [ekskulList, setEkskulList] = useState<EkstrakurikulerItem[]>(() => getSavedData('edu_ekskulList', INITIAL_EKSKUL));
+  const [guruList, setGuruList] = useState<Guru[]>(() => {
+    const saved = getSavedData<Guru[] | null>('edu_guruList', null);
+    if (Array.isArray(saved) && saved.length > 0) return [...saved];
+    return [...INITIAL_GURU];
+  });
+  const [stafList, setStafList] = useState<Staf[]>(() => {
+    const saved = getSavedData<Staf[] | null>('edu_stafList', null);
+    if (Array.isArray(saved) && saved.length > 0) return [...saved];
+    return [...INITIAL_STAF];
+  });
+  const [mapelList, setMapelList] = useState<MataPelajaranItem[]>(() => {
+    const saved = getSavedData<MataPelajaranItem[] | null>('edu_mapelList', null);
+    if (Array.isArray(saved) && saved.length > 0) return [...saved];
+    return [...INITIAL_MAPEL];
+  });
+  const [ekskulList, setEkskulList] = useState<EkstrakurikulerItem[]>(() => {
+    const saved = getSavedData<EkstrakurikulerItem[] | null>('edu_ekskulList', null);
+    if (Array.isArray(saved) && saved.length > 0) return [...saved];
+    return [...INITIAL_EKSKUL];
+  });
 
   // Attendance State
   const [absensiHarian, setAbsensiHarian] = useState<AbsensiSiswaHarian[]>(() => getSavedData('edu_absensiHarian', INITIAL_ABSENSI_SISWA_HARIAN));

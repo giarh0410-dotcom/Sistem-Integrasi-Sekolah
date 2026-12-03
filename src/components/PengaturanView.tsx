@@ -1612,7 +1612,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                         const backupData: Record<string, any> = {};
                         for (let i = 0; i < localStorage.length; i++) {
                           const key = localStorage.key(i);
-                          if (key && (key.startsWith('edu_') || key.startsWith('sim_'))) {
+                          if (key && (key.startsWith('edu_') || key.startsWith('sim_') || key.startsWith('pos_'))) {
                             const val = localStorage.getItem(key);
                             if (val) {
                               try {

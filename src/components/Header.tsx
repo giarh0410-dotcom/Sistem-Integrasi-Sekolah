@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   GraduationCap, 
   LogIn, 
@@ -46,6 +46,29 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [loadingAuth, setLoadingAuth] = useState(false);
   const [authMessage, setAuthMessage] = useState<string | null>(null);
+  const [dbMode, setDbMode] = useState<'firestore' | 'mongodb'>('firestore');
+
+  useEffect(() => {
+    let active = true;
+    const checkDbMode = async () => {
+      try {
+        const res = await fetch('/api/db/status', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = (await res.json().catch(() => ({}))) as { connected?: boolean; mode?: string };
+        if (active && data.connected && data.mode === 'firestore-mongodb') {
+          setDbMode('mongodb');
+        } else if (active) {
+          setDbMode('firestore');
+        }
+      } catch {
+        // keep default firestore label
+      }
+    };
+    void checkDbMode();
+    return () => {
+      active = false;
+    };
+  }, [firebaseSyncStatus]);
 
   const handleGoogleAuth = async () => {
     setLoadingAuth(true);
@@ -142,6 +165,8 @@ export const Header: React.FC<HeaderProps> = ({
             title={
               firebaseSyncStatus === 'local'
                 ? 'Kuota tulis harian Firestore sedang penuh. Data disimpan aman di penyimpanan lokal.'
+                : dbMode === 'mongodb'
+                ? 'Sistem Sinkronisasi Otomatis Database MongoDB Atlas'
                 : 'Sistem Sinkronisasi Otomatis Cloud Firebase'
             }
           >
@@ -168,7 +193,7 @@ export const Header: React.FC<HeaderProps> = ({
             ) : (
               <>
                 <Database className="w-3.5 h-3.5 text-sky-400" />
-                <span className="hidden md:inline">Firebase Aktif</span>
+                <span className="hidden md:inline">{dbMode === 'mongodb' ? 'MongoDB Aktif' : 'Firebase Aktif'}</span>
               </>
             )}
             <span className="relative flex h-2 w-2">

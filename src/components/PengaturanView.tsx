@@ -1609,25 +1609,21 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                   <div className="pt-2">
                     <button
                       onClick={() => {
-                        const keys = [
-                          'edu_siswaList', 'edu_guruList', 'edu_stafList', 'edu_rombelList', 'edu_mapelList',
-                          'edu_bankSoalList', 'edu_ujianList', 'edu_jadwalUjianList', 'edu_tagihanList',
-                          'edu_transaksiList', 'edu_absensiHarian', 'edu_absensiKelasList', 'edu_absensiGuruList',
-                          'edu_raporList', 'edu_raporTahfidzList', 'edu_schoolSettings', 'edu_cbtSettings',
-                          'edu_ekskulList', 'edu_gajiList', 'edu_tarifBiayaList', 'edu_administrasiList'
-                        ];
                         const backupData: Record<string, any> = {};
-                        keys.forEach(key => {
-                          const val = localStorage.getItem(key);
-                          if (val) {
-                            try {
-                              backupData[key] = JSON.parse(val);
-                            } catch {
-                              backupData[key] = val;
+                        for (let i = 0; i < localStorage.length; i++) {
+                          const key = localStorage.key(i);
+                          if (key && (key.startsWith('edu_') || key.startsWith('sim_'))) {
+                            const val = localStorage.getItem(key);
+                            if (val) {
+                              try {
+                                backupData[key] = JSON.parse(val);
+                              } catch {
+                                backupData[key] = val;
+                              }
                             }
                           }
-                        });
-                        backupData._backupVersion = '1.0';
+                        }
+                        backupData._backupVersion = '2.0';
                         backupData._backupTimestamp = new Date().toISOString();
 
                         const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupData, null, 2));

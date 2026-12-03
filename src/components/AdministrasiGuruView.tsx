@@ -3380,19 +3380,55 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
     setLoadingAi(true);
     try {
       const teacherName = activeTeacher?.nama || 'Guru Pengampu Mapel';
-      const res = await fetch('/api/ai/generate-administrasi', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tipe: aiTipe,
-          mataPelajaran: aiMapel,
-          kelas: aiKelas,
-          semester: aiSemester,
-          topik: aiTopik
-        })
-      });
-      const data = await res.json();
-      if (data.success) {
+      let data: any = null;
+      try {
+        const res = await fetch('/api/ai/generate-administrasi', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tipe: aiTipe,
+            mataPelajaran: aiMapel,
+            kelas: aiKelas,
+            semester: aiSemester,
+            topik: aiTopik
+          })
+        });
+        if (res.ok) {
+          const contentType = res.headers.get('content-type') || '';
+          if (contentType.includes('application/json')) {
+            data = await res.json();
+          }
+        }
+      } catch (netErr) {
+        console.warn('Network fetch error for AI generation, using local builder fallback:', netErr);
+      }
+
+      if (!data || !data.success) {
+        if (aiTipe === 'cp') {
+          data = { success: true, isJson: true, formatType: 'cp_resmi', data: buildOfficialCpData({ mataPelajaran: aiMapel, kelas: aiKelas, topik: aiTopik, tahunAjaran: '2026/2027', semester: aiSemester, namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
+        } else if (aiTipe === 'atp') {
+          data = { success: true, isJson: true, formatType: 'atp_resmi', data: buildOfficialAtpData({ mataPelajaran: aiMapel, kelas: aiKelas, topik: aiTopik, tahunAjaran: '2026/2027', namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
+        } else if (aiTipe === 'kktp') {
+          data = { success: true, isJson: true, formatType: 'kktp_resmi', data: buildOfficialKktpData({ mataPelajaran: aiMapel, kelas: aiKelas, topik: aiTopik, tahunAjaran: '2026/2027', semester: aiSemester, namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
+        } else if (aiTipe === 'prota') {
+          data = { success: true, isJson: true, formatType: 'prota_resmi', data: buildOfficialProtaData({ mataPelajaran: aiMapel, kelas: aiKelas, topik: aiTopik, tahunAjaran: '2026/2027', namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
+        } else if (aiTipe === 'prosem') {
+          data = { success: true, isJson: true, formatType: 'prosem_resmi', data: buildOfficialProsemData({ mataPelajaran: aiMapel, kelas: aiKelas, semester: aiSemester, topik: aiTopik, tahunAjaran: '2026/2027', namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
+        } else {
+          const fallbackModul = normalizeModulAjarContent({}, {
+            mataPelajaran: aiMapel,
+            kelas: aiKelas,
+            semester: aiSemester,
+            tahunAjaran: '2026/2027',
+            topik: aiTopik?.trim() || undefined,
+            guruNama: teacherName,
+            namaSekolah: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
+          });
+          data = { success: true, isJson: true, data: fallbackModul, content: formatModulAjarToPlainText(fallbackModul) };
+        }
+      }
+
+      if (data && data.success) {
         let fullContent = '';
         let kontenJsonObj: any = undefined;
         let titleDoc = aiTopik?.trim()

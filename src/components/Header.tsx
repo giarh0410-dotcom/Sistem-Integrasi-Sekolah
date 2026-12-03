@@ -65,8 +65,10 @@ export const Header: React.FC<HeaderProps> = ({
       }
     };
     void checkDbMode();
+    const interval = setInterval(checkDbMode, 5000);
     return () => {
       active = false;
+      clearInterval(interval);
     };
   }, [firebaseSyncStatus]);
 

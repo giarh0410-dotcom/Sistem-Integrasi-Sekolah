@@ -1,6 +1,7 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { getFirestore, setLogLevel, initializeFirestore } from 'firebase/firestore';
+import { getDatabase, type Database } from 'firebase/database';
 import { getAnalytics, isSupported as isAnalyticsSupported, type Analytics } from 'firebase/analytics';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -18,6 +19,16 @@ try {
   firestoreDb = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 }
 export const db = firestoreDb;
+
+export let rtdb: Database | null = null;
+try {
+  if ((firebaseConfig as Record<string, any>).databaseURL) {
+    rtdb = getDatabase(app);
+  }
+} catch {
+  rtdb = null;
+}
+
 setLogLevel("silent");
 
 export let analytics: Analytics | null = null;

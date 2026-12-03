@@ -4,6 +4,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { GoogleGenAI, Type } from '@google/genai';
 import { MongoClient, Db } from 'mongodb';
+import { attachDatabasePool } from '@vercel/functions';
 import dotenv from 'dotenv';
 import { suggestAyatForMateri, PRINSIP_PEMBELAJARAN_MENDALAM } from './src/lib/quranAyatPresets';
 import { buildOfficialCpData, formatCpToPlainText } from './src/lib/capaianPembelajaranHelper';
@@ -96,6 +97,11 @@ async function getMongoDb(): Promise<Db | null> {
         socketTimeoutMS: 20000,
       });
       await client.connect();
+      try {
+        attachDatabasePool(client);
+      } catch {
+        // ignore if outside vercel serverless environment
+      }
       mongoClientInstance = client;
       const dbName = getMongoDbNameFromUri(uri);
       return client.db(dbName);

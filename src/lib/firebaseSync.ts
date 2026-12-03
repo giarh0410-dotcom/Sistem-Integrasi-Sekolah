@@ -44,8 +44,13 @@ export async function isMongoBackendActive(forceRefresh = false): Promise<boolea
         8_000,
         'mongoDbStatus'
       );
-      if (res.status === 404 || res.status === 405) {
+      if (res.status === 404 || res.status === 405 || !res.ok) {
         mongoBackendCache = { checkedAt: Date.now(), active: false, enabled: false };
+        return false;
+      }
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        mongoBackendCache = { checkedAt: Date.now(), active: false, enabled: false, transientFailure: true };
         return false;
       }
       const data = (await res.json().catch(() => ({}))) as {
@@ -79,7 +84,31 @@ async function mongoRequest<T = any>(
     const text = await res.text().catch(() => '');
     throw new Error(`HTTP ${res.status} ${text}`);
   }
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`API returned non-JSON response (${res.status}): ${text.slice(0, 100)}`);
+  }
   return (await res.json()) as T;
+}
+
+function getLocalCollection<T>(collectionName: string): T[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(`sim_fallback_${collectionName}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as T[];
+    }
+  } catch {}
+  return [];
+}
+
+function saveLocalCollection<T>(collectionName: string, items: T[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(`sim_fallback_${collectionName}`, JSON.stringify(items));
+  } catch {}
 }
 
 // Memory cache for differential sync to drastically reduce Firestore write quota
@@ -1119,7 +1148,11 @@ export async function dbFetchItem<T>(
         const text = await res.text().catch(() => '');
         throw new Error(`HTTP ${res.status} ${text}`);
       }
-      const payload = (await res.json()) as { item?: T | null };
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        return null;
+      }
+      const payload = (await res.json().catch(() => ({}))) as { item?: T | null };
       return (payload?.item ?? null) as T | null;
     }
 
@@ -1254,8 +1287,16 @@ export async function dbFetchCollection<T>(
       cacheMap.set(docItem.id, canonicalStringify(docItem));
     }
     collectionCache.set(collectionName, cacheMap);
-    return reassembleDocsFromFirestore<T>(rawDocs);
+    const assembled = reassembleDocsFromFirestore<T>(rawDocs);
+    if (assembled.length > 0) {
+      saveLocalCollection(collectionName, assembled);
+    }
+    return assembled;
   } catch (error) {
+    const local = getLocalCollection<T>(collectionName);
+    if (local.length > 0) {
+      return local;
+    }
     handleFirestoreError(error, OperationType.GET, collectionName, {
       rethrowOnQuota: options?.rethrowOnQuota,
       rethrowOnTransient: options?.rethrowOnTransient

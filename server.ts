@@ -691,8 +691,8 @@ async function generateContentWithFallback(options: { model: string; contents: a
   }
 
   const client = getGenAI();
-  const primaryModel = options.model || 'gemini-4-hydrogen';
-  const models = [primaryModel, 'gemini-3.1-flash-lite'];
+  const primaryModel = options.model || 'gemini-2.5-flash';
+  const models = [primaryModel, 'gemini-2.5-pro', 'gemini-2.5-flash-lite'];
   const uniqueModels = Array.from(new Set(models.filter(Boolean)));
   
   let lastError: any = null;
@@ -1513,7 +1513,7 @@ PANDUAN MUTU:
         : prompt;
 
       const response = await generateContentWithFallback({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-2.5-flash',
         contents: contentsPayload,
         config: {
           systemInstruction: `Anda adalah pakar pembuat soal CBT Kurikulum Merdeka jenjang SMP/SMA Indonesia. Keluarkan tepat ${currentBatchCount} objek soal dalam JSON array sesuai skema tanpa teks tambahan di luar JSON.`,
@@ -1621,7 +1621,7 @@ Ketentuan SVG:
 4. Jangan menuliskan langsung kunci jawaban secara eksplisit pada label gambar jika gambar tersebut ditanyakan sebagai bagian yang harus dicari/tebak oleh siswa (gunakan "?" atau label netral).`;
 
     const response = await generateContentWithFallback({
-      model: 'gemini-4-hydrogen',
+      model: 'gemini-2.5-flash',
       contents: prompt,
       config: {
         systemInstruction: 'Anda adalah ilustrator grafis edukasi SVG untuk soal ujian sekolah Indonesia. Kembalikan JSON valid berisi deskripsiGambar dan ilustrasiSvg.',
@@ -1712,7 +1712,7 @@ Daftar butir jawaban yang harus dikoreksi:
 ${JSON.stringify(sanitizedItems, null, 2)}`;
 
     const response = await generateContentWithFallback({
-      model: 'gemini-4-hydrogen',
+      model: 'gemini-2.5-flash',
       contents: prompt,
       config: {
         systemInstruction:
@@ -1914,7 +1914,7 @@ Format output HARUS berupa JSON object valid yang memiliki struktur berikut (jan
 Pastikan seluruh isi Modul Ajar Pembelajaran Mendalam benar-benar spesifik, mendalam, aplikatif untuk materi "${topikLabel}", dan menggunakan Bahasa Indonesia yang profesional. Jangan tambahkan komentar teks apapun di luar JSON tersebut agar JSON dapat diparse langsung.`;
 
       const response = await generateContentWithFallback({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           systemInstruction:
@@ -2001,7 +2001,7 @@ PENTING:
 }`;
 
       const response = await generateContentWithFallback({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           responseMimeType: 'application/json'
@@ -2110,7 +2110,7 @@ PENTING:
 }`;
 
       const response = await generateContentWithFallback({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
@@ -2262,7 +2262,7 @@ PENTING:
 }`;
 
       const response = await generateContentWithFallback({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
@@ -2378,7 +2378,7 @@ PENTING:
 }`;
 
       const response = await generateContentWithFallback({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
@@ -2493,7 +2493,7 @@ PENTING:
 }`;
 
       const response = await generateContentWithFallback({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
@@ -2583,7 +2583,7 @@ ${customInstructions}
 Format output lengkap dalam Bahasa Indonesia yang sangat rapi, jelas, dan siap pakai.`;
 
     const response = await generateContentWithFallback({
-      model: 'gemini-4-hydrogen',
+      model: 'gemini-2.5-flash',
       contents: prompt,
     });
 

@@ -785,9 +785,23 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       filename = 'Template_Data_Peserta_Didik_Al_Fakhir.xls';
     } else if (type === 'guru') {
       headers = 'NIP,NIK,Nama,GelarDepan,GelarBelakang,MataPelajaran,Jabatan,Email,Telepon,JenisKelamin,TempatLahir,TanggalLahir,Agama,Pendidikan,Status\n';
-      sampleRows = '198501152010011002,3171011501850002,Ahmad Dahlan,Drs.,M.Pd.,Matematika Tingkat Lanjut,Guru Utama,ahmad@sekolah.sch.id,081122334455,L,Bandung,1985-01-15,Islam,S2 Pendidikan,PNS\n' +
-                   '198903202015022001,3171022003890001,Dewi Kartika,S.Pd.,M.Si.,Fisika,Guru Mata Pelajaran,dewi@sekolah.sch.id,081233445566,P,Surakarta,1989-03-20,Islam,S1 Fisika,PNS\n';
-      filename = 'Template_Import_Data_Guru_2026.csv';
+      sampleRows = 
+        '198501152010011002,3171011501850002,Ahmad Dahlan,Drs.,M.Pd.,Matematika Tingkat Lanjut,Guru Utama,ahmad@sekolah.sch.id,081122334455,L,Bandung,1985-01-15,Islam,S2 Pendidikan,PNS\n' +
+        '198903202015022001,3171022003890001,Dewi Kartika,S.Pd.,M.Si.,Fisika,Guru Mata Pelajaran,dewi@sekolah.sch.id,081233445566,P,Surakarta,1989-03-20,Islam,S1 Fisika,PNS\n' +
+        '198305122008011003,3171031205830003,Ustadz H. Abdullah,Lc.,M.Ag.,Al-Qur\'an & Tahfidz,Guru Pembina Tahfidz,abdullah@sekolah.sch.id,081333445577,L,Yogyakarta,1983-05-12,Islam,S2 Tafsir,PNS\n' +
+        '199107182016021004,3171041807910004,Budi Santoso,S.Pd.,,Bahasa Indonesia,Guru Mata Pelajaran,budi@sekolah.sch.id,081444556688,L,Semarang,1991-07-18,Islam,S1 Pendidikan Bahasa,PNS\n' +
+        '199209222017022005,3171052209920005,Siti Aminah,S.Pd.,M.Pd.,Bahasa Inggris,Guru Mata Pelajaran,siti@sekolah.sch.id,081555667799,P,Malang,1992-09-22,Islam,S2 Pend. Bahasa Inggris,PNS\n' +
+        '198812102012011006,3171061012880006,Eko Prasetyo,S.Kom.,,Informatika & TIK,Guru TIK,eko@sekolah.sch.id,081666778800,L,Surabaya,1988-12-10,Islam,S1 Ilmu Komputer,PNS\n' +
+        '199004052014022007,3171070504900007,Rina Marlina,S.Pd.,,Biologi & IPA,Guru Mata Pelajaran,rina@sekolah.sch.id,081777889911,P,Bandung,1990-04-05,Islam,S1 Biologi,PNS\n' +
+        '198611112010011008,3171081111860008,Hendra Gunawan,S.Pd.,,PJOK,Guru Olahraga,hendra@sekolah.sch.id,081888990022,L,Medan,1986-11-11,Islam,S1 Olahraga,PNS\n' +
+        '199302142018022009,3171091402930009,Nurul Hidayah,S.Psi.,,Bimbingan Konseling (BK),Guru BK,nurul@sekolah.sch.id,081999001133,P,Bogor,1993-02-14,Islam,S1 Psikologi,PNS\n' +
+        '198708252011011010,3171102508870010,Agus Setiawan,S.Pd.,,Sejarah & IPS,Guru Mata Pelajaran,agus@sekolah.sch.id,081000112244,L,Cirebon,1987-08-25,Islam,S1 Sejarah,PNS\n' +
+        '199406302019022011,3171113006940011,Putri Melati,S.Sn.,,Seni Budaya & Prakarya,Guru Seni,putri@sekolah.sch.id,081111223355,P,Bali,1994-06-30,Islam,S1 Seni Rupa,PNS\n' +
+        '198403192009011012,3171121903840012,Dr. H. M. Fauzi,M.Pd.I,,Pendidikan Agama Islam (PAI),Guru PAI,fauzi@sekolah.sch.id,081222334466,L,Padang,1984-03-19,Islam,S3 Pendidikan Agama,PNS\n' +
+        '199510122020021013,3171131210950013,Rian Hidayat,S.Pd.,,PKn,Guru PKn,rian@sekolah.sch.id,081333445578,L,Palembang,1995-10-12,Islam,S1 PPKn,PNS\n' +
+        '198804152011012014,3171141504880014,Dr. Retno Wulandari,M.Si.,,Kimia Tingkat Lanjut,Guru Kimia,retno@sekolah.sch.id,081444556689,P,Yogyakarta,1988-04-15,Islam,S3 Kimia,PNS\n' +
+        '199211082017021015,3171150811920015,Fajar Nugraha,S.Pd.,,Ekonomi & IPS,Guru Ekonomi,fajar@sekolah.sch.id,081555667790,L,Malang,1992-11-08,Islam,S1 Pendidikan Ekonomi,PNS\n';
+      filename = 'Template_Import_Data_Guru_Lengkap_2026.csv';
     } else {
       headers = 'NIK,Nama,Bagian,Email,Telepon,JenisKelamin,TempatLahir,TanggalLahir,Agama,Pendidikan,Status\n';
       sampleRows = '3171022002900003,Rina Hastuti,Tata Usaha & Keuangan,rina@sekolah.sch.id,081299887766,P,Surakarta,1990-02-20,Islam,S1 Akuntansi,Tetap\n' +
@@ -1030,54 +1044,140 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             alert(`✓ Berhasil mengimpor ${validNewItems.length} data siswa baru.\n⚠️ ${duplicateCount} data ganda dilewati (sudah terdaftar berdasarkan NISN, NIS, atau NIK).`);
             count = validNewItems.length;
           } else if (importTargetType === 'guru') {
-            const newGuruItems: Guru[] = dataRows.map((row, idx) => {
-              const cols = row.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
-              return {
-                id: `gur-imp-${Date.now()}-${idx}`,
-                nip: cols[0] || `19850101201001100${idx}`,
-                nik: cols[1] || `31710000000000${idx}`,
-                nama: cols[2] || `Guru Impor ${idx + 1}`,
-                gelarDepan: cols[3] || '',
-                gelarBelakang: cols[4] || 'S.Pd.',
-                mataPelajaran: cols[5] || 'Umum',
-                jabatan: cols[6] || 'Guru Mata Pelajaran',
-                email: cols[7] || `guru${idx}@sekolah.sch.id`,
-                telepon: cols[8] || '08123456789',
-                jenisKelamin: (cols[9] === 'P' ? 'P' : 'L') as 'L' | 'P',
-                tempatLahir: cols[10] || 'Jakarta',
-                tanggalLahir: normalizeDateForInput(cols[11] || '1985-01-01'),
-                agama: cols[12] || 'Islam',
-                alamatLengkap: 'Jl. Pendidikan No. 1',
-                pendidikanTerakhir: cols[13] || 'S1 Pendidikan',
-                sertifikasiGuru: true,
-                status: (cols[14] as any) || 'PNS',
-                kodeBarcode: `GUR-${cols[0] || '1985'}`
-              };
+            let duplicateCount = 0;
+            const validNewItems: Guru[] = [];
+
+            dataRows.forEach((row, idx) => {
+              const cols = row.split(delimiter).map(c => c.trim().replace(/^"|"$/g, ''));
+              const nip = cols[0] || `19850101201001100${idx}`;
+              const nik = cleanNik(cols[1]) || `31710000000000${idx}`;
+              
+              let namaRaw = cols[2] || `Guru ${idx + 1}`;
+              let gelarDepan = cols[3] || '';
+              let gelarBelakang = cols[4] || '';
+
+              if (!gelarDepan && !gelarBelakang && namaRaw.includes(',')) {
+                const parts = namaRaw.split(',').map(p => p.trim());
+                if (parts.length >= 2) {
+                  namaRaw = parts[0];
+                  if (namaRaw.startsWith('Dr.') || namaRaw.startsWith('Prof.')) {
+                    gelarDepan = namaRaw.split(' ')[0];
+                    namaRaw = namaRaw.split(' ').slice(1).join(' ');
+                  }
+                  gelarBelakang = parts.slice(1).join(', ');
+                }
+              }
+              if (!gelarBelakang) {
+                gelarBelakang = 'S.Pd.';
+              }
+              const nama = namaRaw;
+
+              const mataPelajaran = cols[5] || 'Umum';
+              const jabatan = cols[6] || 'Guru Mata Pelajaran';
+              const email = cols[7] || `guru${idx}@sekolah.sch.id`;
+              const telepon = cols[8] || '08123456789';
+              const jenisKelamin = (cols[9] === 'P' || cols[9] === 'p' ? 'P' : 'L') as 'L' | 'P';
+              const tempatLahir = cols[10] || 'Jakarta';
+              const tanggalLahir = normalizeDateForInput(cols[11] || '1985-01-01');
+              const agama = cols[12] || 'Islam';
+              const pendidikanTerakhir = cols[13] || 'S1 Pendidikan';
+              const status = (cols[14] as any) || 'PNS';
+
+              const isDuplicate = guruList.some(g =>
+                (nip && g.nip && g.nip.trim() === nip.trim()) ||
+                (nik && g.nik && g.nik.trim() === nik.trim()) ||
+                (email && g.email && g.email.toLowerCase() === email.toLowerCase())
+              ) || validNewItems.some(g =>
+                (nip && g.nip && g.nip.trim() === nip.trim()) ||
+                (nik && g.nik && g.nik.trim() === nik.trim()) ||
+                (email && g.email && g.email.toLowerCase() === email.toLowerCase())
+              );
+
+              if (isDuplicate) {
+                duplicateCount++;
+              } else {
+                validNewItems.push({
+                  id: `gur-imp-${Date.now()}-${idx}`,
+                  nip,
+                  nik,
+                  nama,
+                  gelarDepan,
+                  gelarBelakang,
+                  mataPelajaran,
+                  jabatan,
+                  email,
+                  telepon,
+                  jenisKelamin,
+                  tempatLahir,
+                  tanggalLahir,
+                  agama,
+                  alamatLengkap: 'Jl. Pendidikan No. 1',
+                  pendidikanTerakhir,
+                  sertifikasiGuru: true,
+                  status,
+                  kodeBarcode: `GUR-${nip || '1985'}`
+                });
+              }
             });
-            setGuruList(prev => [...newGuruItems, ...prev]);
-            count = newGuruItems.length;
+
+            if (validNewItems.length > 0) {
+              setGuruList(prev => [...validNewItems, ...prev]);
+            }
+            alert(`✓ Berhasil mengimpor ${validNewItems.length} data guru baru.\n⚠️ ${duplicateCount} data ganda dilewati.`);
+            count = validNewItems.length;
           } else {
-            const newStafItems: Staf[] = dataRows.map((row, idx) => {
-              const cols = row.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
-              return {
-                id: `stf-imp-${Date.now()}-${idx}`,
-                nik: cols[0] || `31710000000000${idx}`,
-                nama: cols[1] || `Staf Impor ${idx + 1}`,
-                bagian: cols[2] || 'Tata Usaha',
-                email: cols[3] || `staf${idx}@sekolah.sch.id`,
-                telepon: cols[4] || '08123456789',
-                jenisKelamin: (cols[5] === 'P' ? 'P' : 'L') as 'L' | 'P',
-                tempatLahir: cols[6] || 'Jakarta',
-                tanggalLahir: normalizeDateForInput(cols[7] || '1990-01-01'),
-                agama: cols[8] || 'Islam',
-                alamatLengkap: 'Jl. Pendidikan No. 1',
-                pendidikanTerakhir: cols[9] || 'S1',
-                status: (cols[10] as any) || 'Tetap',
-                kodeBarcode: `STF-${cols[0] || '3171'}`
-              };
+            let duplicateCount = 0;
+            const validNewItems: Staf[] = [];
+
+            dataRows.forEach((row, idx) => {
+              const cols = row.split(delimiter).map(c => c.trim().replace(/^"|"$/g, ''));
+              const nik = cleanNik(cols[0]) || `31710000000000${idx}`;
+              const nama = cols[1] || `Staf ${idx + 1}`;
+              const bagian = cols[2] || 'Tata Usaha';
+              const email = cols[3] || `staf${idx}@sekolah.sch.id`;
+              const telepon = cols[4] || '08123456789';
+              const jenisKelamin = (cols[5] === 'P' || cols[5] === 'p' ? 'P' : 'L') as 'L' | 'P';
+              const tempatLahir = cols[6] || 'Jakarta';
+              const tanggalLahir = normalizeDateForInput(cols[7] || '1990-01-01');
+              const agama = cols[8] || 'Islam';
+              const pendidikanTerakhir = cols[9] || 'S1';
+              const status = (cols[10] as any) || 'Tetap';
+
+              const isDuplicate = stafList.some(s =>
+                (nik && s.nik && s.nik.trim() === nik.trim()) ||
+                (email && s.email && s.email.toLowerCase() === email.toLowerCase())
+              ) || validNewItems.some(s =>
+                (nik && s.nik && s.nik.trim() === nik.trim()) ||
+                (email && s.email && s.email.toLowerCase() === email.toLowerCase())
+              );
+
+              if (isDuplicate) {
+                duplicateCount++;
+              } else {
+                validNewItems.push({
+                  id: `stf-imp-${Date.now()}-${idx}`,
+                  nik,
+                  nama,
+                  bagian,
+                  email,
+                  telepon,
+                  jenisKelamin,
+                  tempatLahir,
+                  tanggalLahir,
+                  agama,
+                  alamatLengkap: 'Jl. Pendidikan No. 1',
+                  pendidikanTerakhir,
+                  status,
+                  kodeBarcode: `STF-${nik || '3171'}`
+                });
+              }
             });
-            setStafList(prev => [...newStafItems, ...prev]);
-            count = newStafItems.length;
+
+            if (validNewItems.length > 0) {
+              setStafList(prev => [...validNewItems, ...prev]);
+            }
+            alert(`✓ Berhasil mengimpor ${validNewItems.length} data staf baru.\n⚠️ ${duplicateCount} data ganda dilewati.`);
+            count = validNewItems.length;
           }
 
           alert(`✓ Berhasil mengimpor ${count} data ${importTargetType.toUpperCase()} ke dalam database sekolah!`);

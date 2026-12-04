@@ -1644,11 +1644,11 @@ export default function App() {
       : theme;
 
   return (
-    <div className={`min-h-screen ${effectiveTheme === 'light' ? 'bg-slate-50 text-slate-900' : 'dark-glossy-theme bg-gradient-to-br from-[#040916] via-[#071329] to-[#030711] text-slate-100'} font-sans flex flex-col antialiased selection:bg-sky-500/40 selection:text-white relative overflow-x-hidden transition-colors`}>
+    <div className={`min-h-screen isolate ${effectiveTheme === 'light' ? 'bg-slate-50 text-slate-900' : 'dark-glossy-theme bg-gradient-to-br from-[#040916] via-[#071329] to-[#030711] text-slate-100'} font-sans flex flex-col antialiased selection:bg-sky-500/40 selection:text-white relative overflow-x-hidden transition-colors`}>
       
       {/* Luminous Ambient Refraction Backdrop so Glossy Glass Panels Reflect Light */}
       {effectiveTheme === 'dark' && (
-        <div className="pointer-events-none fixed inset-0 overflow-hidden print:hidden" aria-hidden="true">
+        <div className="pointer-events-none fixed inset-0 -z-20 overflow-hidden print:hidden" aria-hidden="true">
           <div className="animate-glossy-orb absolute -top-24 left-[8%] w-[520px] h-[520px] rounded-full bg-gradient-to-br from-sky-400/25 via-blue-600/18 to-transparent blur-[125px]" />
           <div className="animate-glossy-orb-reverse absolute top-[22%] right-[6%] w-[480px] h-[440px] rounded-full bg-gradient-to-bl from-emerald-400/22 via-teal-500/15 to-transparent blur-[130px]" />
           <div className="animate-glossy-orb absolute -bottom-28 left-[32%] w-[560px] h-[380px] rounded-full bg-gradient-to-tr from-indigo-500/20 via-cyan-400/15 to-transparent blur-[130px]" />
@@ -1677,7 +1677,7 @@ export default function App() {
       </Suspense>
 
       {/* Main App Layout */}
-      <div className="relative z-10 flex-1 max-w-[1400px] w-full mx-auto flex flex-col md:flex-row my-4 px-3 sm:px-6 gap-6">
+      <div className="flex-1 max-w-[1400px] w-full mx-auto flex flex-col md:flex-row my-4 px-3 sm:px-6 gap-6">
         
         {/* Navigation Sidebar */}
         {!(activeTab === 'cbt' && cbtSubTab === 'simulasi_ujian' && currentRole === 'siswa') && (
@@ -1723,7 +1723,7 @@ export default function App() {
         )}
 
         {/* Content View Area */}
-        <main className={`flex-1 min-w-0 relative isolate ${effectiveTheme === 'light' ? 'bg-white text-slate-900 border-slate-200 shadow-xl' : 'text-slate-100 border-white/15'} border rounded-2xl p-4 sm:p-6 transition-colors duration-300`}>
+        <main className={`flex-1 min-w-0 relative ${effectiveTheme === 'light' ? 'bg-white text-slate-900 border-slate-200 shadow-xl' : 'text-slate-100 border-white/15'} border rounded-2xl p-4 sm:p-6 transition-colors duration-300`}>
           {effectiveTheme === 'dark' && (
             <>
               <div

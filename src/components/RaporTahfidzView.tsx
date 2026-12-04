@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BookOpen,
   Printer,
@@ -984,7 +985,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
       </div>
 
       {/* Confirmation Modal for Delete */}
-      {deleteConfirmId && (
+      {deleteConfirmId && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
             <div className="w-12 h-12 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-600 flex items-center justify-center mx-auto">
@@ -1013,15 +1014,16 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ======================================================== */}
       {/* MODAL 1: PREVIEW & CETAK RAPOR AL-QUR'AN (SESUAI PDF)    */}
       {/* ======================================================== */}
-      {activePrintTahfidz && (
+      {activePrintTahfidz && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[140] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-5xl w-full max-h-[96vh] flex flex-col shadow-2xl animate-in zoom-in-95 duration-200 overflow-hidden text-slate-900 dark:text-white">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-5xl w-full max-h-[92vh] flex flex-col shadow-2xl animate-in zoom-in-95 duration-200 overflow-hidden text-slate-900 dark:text-white">
             {/* Modal Header Controls */}
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900/90">
               <div className="flex items-center gap-3">
@@ -1600,15 +1602,16 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ======================================================== */}
       {/* MODAL 2: INPUT & EDIT RAPOR AL-QUR'AN                    */}
       {/* ======================================================== */}
-      {editingTahfidz && (
-        <div className="fixed inset-0 z-[140] bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-4xl w-full max-h-[93vh] flex flex-col shadow-2xl animate-in zoom-in-95 duration-200 overflow-hidden">
+      {editingTahfidz && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[140] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl animate-in zoom-in-95 duration-200 overflow-hidden text-slate-900 dark:text-white">
             {/* Header */}
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/80">
               <div className="flex items-center gap-3">
@@ -2415,7 +2418,8 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

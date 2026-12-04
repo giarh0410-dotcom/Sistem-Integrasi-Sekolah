@@ -45,7 +45,10 @@ import {
   Link2,
   Code2,
   ShieldCheck,
-  LogOut
+  LogOut,
+  Server,
+  HardDrive,
+  Share2
 } from 'lucide-react';
 import {
   SchoolSettings,
@@ -92,6 +95,16 @@ import {
   saveSheetsDbConfig,
   SheetsDatabaseConfig
 } from '../lib/sheetsDatabase';
+import { invalidateBackendStatusCache } from '../lib/firebaseSync';
+import {
+  ALL_SERVER_SYNC_COLLECTIONS,
+  fetchServerDbStatus,
+  fetchServerFullSnapshot,
+  getServerDbOverride,
+  pushServerFullSnapshot,
+  ServerDbStatusResponse,
+  setServerDbOverride
+} from '../lib/serverDatabase';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { WorkspaceConfirmModal, WorkspaceConfirmAction } from './WorkspaceConfirmModal';
 
@@ -183,6 +196,34 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [sheetsAuthBusy, setSheetsAuthBusy] = useState(false);
   const [sheetsFeedback, setSheetsFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [workspaceConfirm, setWorkspaceConfirm] = useState<WorkspaceConfirmAction | null>(null);
+
+  // Centralized Server Database State
+  const [serverStatus, setServerStatus] = useState<ServerDbStatusResponse | null>(null);
+  const [serverLoading, setServerLoading] = useState(false);
+  const [serverBusy, setServerBusy] = useState(false);
+  const [serverFeedback, setServerFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const refreshServerStatus = async () => {
+    setServerLoading(true);
+    try {
+      const status = await fetchServerDbStatus();
+      setServerStatus(status);
+    } catch (err: any) {
+      setServerStatus({
+        enabled: false,
+        connected: false,
+        error: err?.message || 'Tidak dapat menghubungi server',
+      });
+    } finally {
+      setServerLoading(false);
+    }
+  };
+
+  React.useEffect(() => {
+    if (activeSubTab === 'database_sheets' || activeSubTab === 'sistem') {
+      void refreshServerStatus();
+    }
+  }, [activeSubTab]);
 
   React.useEffect(() => {
     const syncListener = () => {
@@ -1575,21 +1616,34 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
         const hasOAuth = hasSheetsOAuthToken(userGoogleToken);
         const hasBridge = hasSheetsAppsScriptBridge();
         const isSheetsMode = sheetsConfig.enabled || schoolSettings.databaseMode === 'google_sheets';
+        const isFirestoreMode =
+          !isSheetsMode &&
+          (schoolSettings.databaseMode === 'firestore' || getServerDbOverride() === 'firestore');
+        const activeEngine: 'server' | 'google_sheets' | 'firestore' = isSheetsMode
+          ? 'google_sheets'
+          : isFirestoreMode
+          ? 'firestore'
+          : 'server';
         const effectiveSheetId = extractSpreadsheetId(sheetIdInput || sheetsConfig.spreadsheetId || schoolSettings.googleSyncSpreadsheetId || '');
         const shareableUrl = effectiveSheetId ? buildShareableSheetsLink(effectiveSheetId, sheetsConfig.appsScriptUrl) : '';
+        const serverAccessUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
         const readLocalCollection = (colName: string): any[] => {
           try {
             const raw = localStorage.getItem(colName);
             if (!raw) return [];
             const parsed = JSON.parse(raw);
-            return Array.isArray(parsed) ? parsed : [];
+            if (Array.isArray(parsed)) return parsed;
+            if (parsed && typeof parsed === 'object') {
+              return [{ id: 'current', ...parsed }];
+            }
+            return [];
           } catch {
             return [];
           }
         };
 
-        const buildFullSnapshot = (): FullSnapshotPayload => {
+        const buildFullSnapshot = (includeExtended = false): FullSnapshotPayload => {
           const snapshot: FullSnapshotPayload = {};
           const fromProps: Record<string, any[] | undefined> = {
             edu_rombelList: rombelList,
@@ -1615,7 +1669,8 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             edu_kokurikulerList: kokurikulerList,
           };
 
-          ALL_DB_COLLECTIONS.forEach((colName) => {
+          const colList = includeExtended ? ALL_SERVER_SYNC_COLLECTIONS : ALL_DB_COLLECTIONS;
+          colList.forEach((colName) => {
             if (colName === 'edu_schoolSettings') {
               snapshot[colName] = [{ id: 'current', ...schoolSettings }];
               return;
@@ -1668,8 +1723,16 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
           }
         };
 
-        const handleSelectDatabaseMode = (mode: 'google_sheets' | 'firestore') => {
+        const handleSelectDatabaseMode = (mode: 'server' | 'google_sheets' | 'firestore') => {
           const enableSheets = mode === 'google_sheets';
+          if (mode === 'server') {
+            setServerDbOverride('server');
+          } else if (mode === 'firestore') {
+            setServerDbOverride('firestore');
+          } else {
+            setServerDbOverride('auto');
+          }
+          invalidateBackendStatusCache();
           const updatedCfg = saveSheetsDbConfig({
             enabled: enableSheets,
             spreadsheetId: effectiveSheetId || sheetsConfig.spreadsheetId,
@@ -1681,12 +1744,121 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             googleSyncSpreadsheetId: updatedCfg.spreadsheetId || prev.googleSyncSpreadsheetId,
             googleSyncSpreadsheetUrl: updatedCfg.spreadsheetUrl || prev.googleSyncSpreadsheetUrl,
           }));
-          setSheetsFeedback({
-            type: 'success',
-            text: enableSheets
-              ? 'Mode Database Google Spreadsheet diaktifkan! Seluruh pembacaan & penyimpanan data dialihkan ke Google Sheets (tanpa batas kuota harian Firestore).'
-              : 'Mode Database dikembalikan ke Firebase Firestore.',
+          const feedbackMsg =
+            mode === 'server'
+              ? 'Mode Server Terpusat diaktifkan! Seluruh data disimpan di server dan dapat diakses otomatis oleh perangkat lain di mana pun.'
+              : mode === 'google_sheets'
+              ? 'Mode Database Google Spreadsheet diaktifkan! Seluruh pembacaan & penyimpanan data dialihkan ke Google Sheets (tanpa batas kuota harian).'
+              : 'Mode Database dialihkan ke Firebase Firestore Cloud.';
+          setServerFeedback({ type: 'success', text: feedbackMsg });
+          setSheetsFeedback({ type: 'success', text: feedbackMsg });
+        };
+
+        const handleRequestPushAllToServer = () => {
+          const snapshot = buildFullSnapshot(true);
+          const totalItems = Object.values(snapshot).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
+          setWorkspaceConfirm({
+            title: 'Kirim & Simpan Semua Data ke Server Terpusat',
+            description: 'Seluruh koleksi data sekolah, CBT, absensi, rapor, administrasi guru, keuangan, dan Kasir POS dari perangkat ini akan disimpan ke Server Terpusat agar perangkat lain langsung dapat mengakses data terbaru.',
+            targetLabel: serverStatus?.engineLabel || 'Server Terpusat (Built-in Storage)',
+            affectedItems: [
+              `${ALL_SERVER_SYNC_COLLECTIONS.length} koleksi lengkap (${totalItems} total rekaman data)`,
+              `Master (Siswa ${siswaList?.length ?? 0}, Guru ${guruList?.length ?? 0}, Rombel ${rombelList?.length ?? 0})`,
+              `Akademik & Keuangan (CBT, Rapor, Tagihan ${tagihanList?.length ?? 0}, Transaksi ${transaksiList?.length ?? 0}, POS Kasir)`
+            ],
+            confirmLabel: 'Ya, Simpan Semua ke Server',
+            variant: 'primary',
+            onConfirm: async () => {
+              setServerBusy(true);
+              setServerFeedback(null);
+              try {
+                const res = await pushServerFullSnapshot(snapshot, false);
+                await refreshServerStatus();
+                setServerFeedback({
+                  type: 'success',
+                  text: `Berhasil menyimpan ${res.totalCollections} koleksi (${res.totalRecords} data) ke ${res.engineLabel}. Semua perangkat lain kini dapat mengakses data ini.`,
+                });
+              } catch (err: any) {
+                setServerFeedback({
+                  type: 'error',
+                  text: err?.message || 'Gagal mengirim data ke server.',
+                });
+              } finally {
+                setServerBusy(false);
+                setWorkspaceConfirm(null);
+              }
+            }
           });
+        };
+
+        const handleRequestPullFromServer = () => {
+          setWorkspaceConfirm({
+            title: 'Muat & Sinkronkan Semua Data dari Server',
+            description: 'Data lokal di browser ini akan diperbarui menggunakan seluruh data terbaru yang tersimpan di Server Terpusat.',
+            targetLabel: serverStatus?.engineLabel || 'Server Terpusat',
+            affectedItems: [
+              `${serverStatus?.totalCollections ?? 0} koleksi aktif (${serverStatus?.totalRecords ?? 0} total rekaman data) di Server`,
+              'Menyegarkan Siswa, Guru, Keuangan, CBT, E-Rapor, Jadwal, Administrasi & Kasir POS'
+            ],
+            confirmLabel: 'Ya, Muat Data dari Server',
+            variant: 'warning',
+            onConfirm: async () => {
+              setServerBusy(true);
+              setServerFeedback(null);
+              try {
+                const res = await fetchServerFullSnapshot();
+                if (res.totalRecords === 0) {
+                  setServerFeedback({
+                    type: 'error',
+                    text: 'Server belum memiliki data tersimpan. Klik "Kirim & Simpan Semua Data ke Server" terlebih dahulu dari perangkat utama.',
+                  });
+                  return;
+                }
+                onHydrateFromSpreadsheet?.(res.collections);
+                await refreshServerStatus();
+                setServerFeedback({
+                  type: 'success',
+                  text: `Berhasil memuat ${res.totalCollections} koleksi (${res.totalRecords} total rekaman data) dari ${res.engineLabel}.`,
+                });
+              } catch (err: any) {
+                setServerFeedback({
+                  type: 'error',
+                  text: err?.message || 'Gagal memuat data dari server.',
+                });
+              } finally {
+                setServerBusy(false);
+                setWorkspaceConfirm(null);
+              }
+            }
+          });
+        };
+
+        const handleDownloadServerSnapshot = async () => {
+          setServerBusy(true);
+          setServerFeedback(null);
+          try {
+            const res = await fetchServerFullSnapshot();
+            const blob = new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = `Server-Database-Snapshot-${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            URL.revokeObjectURL(url);
+            setServerFeedback({
+              type: 'success',
+              text: `Snapshot server (${res.totalRecords} data) berhasil diunduh.`,
+            });
+          } catch (err: any) {
+            setServerFeedback({
+              type: 'error',
+              text: err?.message || 'Gagal mengunduh snapshot dari server.',
+            });
+          } finally {
+            setServerBusy(false);
+          }
         };
 
         const handleSaveSheetLink = () => {
@@ -1967,6 +2139,239 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
 
         return (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            {/* SERVER DATABASE TERPUSAT (MULTI-DEVICE) */}
+            <div className="bg-[#121212] border border-sky-500/35 rounded-2xl overflow-hidden shadow-xl">
+              <div className="p-5 border-b border-slate-800 bg-gradient-to-r from-sky-950/60 via-[#151a24] to-[#121212] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="p-2.5 bg-sky-500/15 border border-sky-500/30 rounded-xl shrink-0">
+                    <Server className="w-6 h-6 text-sky-400" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-extrabold text-base text-white">Server Database Terpusat (Akses Semua Perangkat)</h3>
+                      <span className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold uppercase ${
+                        serverStatus?.connected
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                          : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                      }`}>
+                        {serverLoading ? 'Memeriksa...' : serverStatus?.connected ? 'Server Online' : 'Offline'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                      Semua data sekolah, absensi, CBT, rapor, administrasi guru, keuangan, dan Kasir POS disimpan langsung di Server sehingga perangkat lain (laptop, tablet, HP guru/staf/siswa) dapat mengakses data yang sama dari mana pun.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={serverLoading}
+                  onClick={() => void refreshServerStatus()}
+                  className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${serverLoading ? 'animate-spin' : ''}`} /> Segarkan Status
+                </button>
+              </div>
+
+              <div className="p-6 space-y-5">
+                {serverFeedback && (
+                  <div className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+                    serverFeedback.type === 'success'
+                      ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                      : 'bg-rose-950/50 border-rose-500/40 text-rose-200'
+                  }`}>
+                    <div className="flex items-center gap-2">
+                      {serverFeedback.type === 'success' ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                      )}
+                      <span>{serverFeedback.text}</span>
+                    </div>
+                    <button type="button" onClick={() => setServerFeedback(null)} className="text-slate-400 hover:text-white">✕</button>
+                  </div>
+                )}
+
+                {/* Live Server Telemetry Summary */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="p-3.5 bg-[#181818] border border-slate-800 rounded-xl space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                      <HardDrive className="w-3.5 h-3.5 text-sky-400" /> Mesin Penyimpanan Server
+                    </span>
+                    <p className="text-xs font-extrabold text-white">
+                      {serverStatus?.engineLabel || 'Server Terpusat (Built-in Storage)'}
+                    </p>
+                  </div>
+                  <div className="p-3.5 bg-[#181818] border border-slate-800 rounded-xl space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                      <Database className="w-3.5 h-3.5 text-emerald-400" /> Data Tersimpan di Server
+                    </span>
+                    <p className="text-xs font-extrabold text-emerald-300">
+                      {serverStatus?.totalRecords ?? 0} Rekaman ({serverStatus?.totalCollections ?? 0} Koleksi)
+                    </p>
+                  </div>
+                  <div className="p-3.5 bg-[#181818] border border-slate-800 rounded-xl space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-amber-400" /> Pembaruan Server Terakhir
+                    </span>
+                    <p className="text-xs font-bold text-slate-200">
+                      {serverStatus?.updatedAt
+                        ? new Date(serverStatus.updatedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+                        : 'Belum ada sinkronisasi'}
+                    </p>
+                  </div>
+                </div>
+
+                {serverStatus?.warning && (
+                  <div className="p-3.5 bg-amber-950/35 border border-amber-500/35 rounded-xl flex items-start gap-2.5 text-[11px] text-amber-200 leading-relaxed">
+                    <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <span>{serverStatus.warning}</span>
+                  </div>
+                )}
+
+                {serverStatus?.ephemeral && (
+                  <div className="p-3.5 bg-amber-950/35 border border-amber-500/35 rounded-xl flex items-start gap-2.5 text-[11px] text-amber-200 leading-relaxed">
+                    <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      Lingkungan server ini memakai penyimpanan sementara (ephemeral). Untuk hosting serverless agar data tetap permanen saat server restart, tambahkan <code className="text-amber-100 font-bold">MONGODB_URI</code> atau <code className="text-amber-100 font-bold">FIREBASE_RTDB_URL</code> pada variabel lingkungan server.
+                    </span>
+                  </div>
+                )}
+
+                {/* Multi-device Server Access URL */}
+                <div className="p-4 bg-[#181818] border border-slate-800 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <h4 className="text-xs font-bold text-white flex items-center gap-2">
+                      <Share2 className="w-4 h-4 text-sky-400 shrink-0" />
+                      Alamat Akses Perangkat Lain (HP / Laptop / Tablet)
+                    </h4>
+                    <p className="text-[11px] text-slate-400 truncate font-mono">
+                      {serverAccessUrl || 'https://...'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (serverAccessUrl) {
+                        navigator.clipboard.writeText(serverAccessUrl);
+                        setServerFeedback({
+                          type: 'success',
+                          text: 'Alamat aplikasi server berhasil disalin! Buka alamat tersebut di perangkat lain untuk langsung mengakses data server.',
+                        });
+                      }
+                    }}
+                    className="px-3.5 py-2 bg-sky-600/20 hover:bg-sky-600/30 text-sky-200 border border-sky-500/40 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Copy className="w-3.5 h-3.5" /> Salin Alamat Server
+                  </button>
+                </div>
+
+                {/* Server Actions: Push All, Pull All, Download Snapshot */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <button
+                    type="button"
+                    disabled={serverBusy}
+                    onClick={handleRequestPushAllToServer}
+                    className="py-3 px-4 bg-sky-600 hover:bg-sky-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-sky-600/20 cursor-pointer disabled:opacity-60"
+                  >
+                    {serverBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
+                    Kirim & Simpan Semua ke Server
+                  </button>
+                  <button
+                    type="button"
+                    disabled={serverBusy}
+                    onClick={handleRequestPullFromServer}
+                    className="py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-600/20 cursor-pointer disabled:opacity-60"
+                  >
+                    {serverBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                    Muat Data Terbaru dari Server
+                  </button>
+                  <button
+                    type="button"
+                    disabled={serverBusy}
+                    onClick={() => void handleDownloadServerSnapshot()}
+                    className="py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl text-xs border border-slate-700 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    <FileText className="w-4 h-4 text-sky-400" />
+                    Unduh Backup Server (.json)
+                  </button>
+                </div>
+
+                {/* 1. Database Engine Selector (3 Engines) */}
+                <div className="space-y-3 pt-2 border-t border-slate-800">
+                  <label className="text-xs font-bold text-slate-300 uppercase tracking-wider block">
+                    1. Pilih Mesin Database Utama Aplikasi
+                  </label>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectDatabaseMode('server')}
+                      className={`p-4 rounded-xl border text-left transition-all cursor-pointer space-y-2 ${
+                        activeEngine === 'server'
+                          ? 'bg-sky-950/40 border-sky-500 ring-2 ring-sky-500/30'
+                          : 'bg-[#181818] border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-sky-300 flex items-center gap-2">
+                          <Server className="w-4 h-4 shrink-0" /> Server Terpusat
+                        </span>
+                        {activeEngine === 'server' && (
+                          <span className="px-2 py-0.5 rounded bg-sky-500 text-slate-950 text-[10px] font-black">AKTIF</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        Menyimpan seluruh data ke server terpusat (Built-in / MongoDB / RTDB) agar langsung bisa diakses semua perangkat di mana saja tanpa login Google.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectDatabaseMode('google_sheets')}
+                      className={`p-4 rounded-xl border text-left transition-all cursor-pointer space-y-2 ${
+                        activeEngine === 'google_sheets'
+                          ? 'bg-emerald-950/35 border-emerald-500 ring-2 ring-emerald-500/30'
+                          : 'bg-[#181818] border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-emerald-300 flex items-center gap-2">
+                          <FileSpreadsheet className="w-4 h-4 shrink-0" /> Google Spreadsheet
+                        </span>
+                        {activeEngine === 'google_sheets' && (
+                          <span className="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-black">AKTIF</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        Membaca & menyimpan seluruh koleksi melalui Google Sheets API + tab laporan otomatis tanpa batas kuota harian.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectDatabaseMode('firestore')}
+                      className={`p-4 rounded-xl border text-left transition-all cursor-pointer space-y-2 ${
+                        activeEngine === 'firestore'
+                          ? 'bg-indigo-950/35 border-indigo-500 ring-2 ring-indigo-500/30'
+                          : 'bg-[#181818] border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-indigo-300 flex items-center gap-2">
+                          <Database className="w-4 h-4 shrink-0" /> Firebase Firestore
+                        </span>
+                        {activeEngine === 'firestore' && (
+                          <span className="px-2 py-0.5 rounded bg-indigo-500 text-white text-[10px] font-black">AKTIF</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        Database cloud bawaan Firebase dengan listener real-time (terikat kuota paket Firestore Anda).
+                      </p>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="bg-[#121212] border border-emerald-500/30 rounded-2xl overflow-hidden shadow-xl">
               <div className="p-5 border-b border-slate-800 bg-gradient-to-r from-emerald-950/50 via-[#151a24] to-[#121212] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
@@ -2015,58 +2420,6 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                     <button type="button" onClick={() => setSheetsFeedback(null)} className="text-slate-400 hover:text-white">✕</button>
                   </div>
                 )}
-
-                {/* 1. Database Engine Selector */}
-                <div className="space-y-3">
-                  <label className="text-xs font-bold text-slate-300 uppercase tracking-wider block">
-                    1. Pilih Mesin Database Utama Aplikasi
-                  </label>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <button
-                      type="button"
-                      onClick={() => handleSelectDatabaseMode('google_sheets')}
-                      className={`p-4 rounded-xl border text-left transition-all cursor-pointer space-y-2 ${
-                        isSheetsMode
-                          ? 'bg-emerald-950/35 border-emerald-500 ring-2 ring-emerald-500/30'
-                          : 'bg-[#181818] border-slate-800 hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-extrabold text-emerald-300 flex items-center gap-2">
-                          <FileSpreadsheet className="w-4 h-4" /> Google Spreadsheet (Bebas Kuota)
-                        </span>
-                        {isSheetsMode && (
-                          <span className="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-black">AKTIF</span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-400 leading-relaxed">
-                        Membaca & menyimpan seluruh koleksi melalui Google Sheets API + tab laporan otomatis. Bebas dari batas tulis 20.000/hari Spark Firestore.
-                      </p>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleSelectDatabaseMode('firestore')}
-                      className={`p-4 rounded-xl border text-left transition-all cursor-pointer space-y-2 ${
-                        !isSheetsMode
-                          ? 'bg-blue-950/35 border-blue-500 ring-2 ring-blue-500/30'
-                          : 'bg-[#181818] border-slate-800 hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-extrabold text-blue-300 flex items-center gap-2">
-                          <Database className="w-4 h-4" /> Firebase Firestore Cloud
-                        </span>
-                        {!isSheetsMode && (
-                          <span className="px-2 py-0.5 rounded bg-blue-500 text-white text-[10px] font-black">AKTIF</span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-400 leading-relaxed">
-                        Database cloud bawaan Firebase dengan listener real-time (terikat kuota paket Firestore Anda).
-                      </p>
-                    </button>
-                  </div>
-                </div>
 
                 {/* 2. Google Workspace Account Connection */}
                 <div className="p-4 bg-[#181818] border border-slate-800 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -2308,22 +2661,22 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
       {/* SUBTAB 7: SISTEM & DATABASE (RESET) */}
       {activeSubTab === 'sistem' && (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-          <div className="p-4 bg-emerald-950/25 border border-emerald-500/35 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-4 bg-sky-950/25 border border-sky-500/35 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
-              <div className="p-2 bg-emerald-500/20 rounded-xl shrink-0">
-                <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
+              <div className="p-2 bg-sky-500/20 rounded-xl shrink-0">
+                <Server className="w-5 h-5 text-sky-400" />
               </div>
               <div>
-                <h4 className="text-xs font-extrabold text-emerald-200">Database Google Spreadsheet (Tanpa Batas Kuota)</h4>
-                <p className="text-[11px] text-emerald-300/80">Pindahkan penyimpanan database utama aplikasi ke Google Sheets agar tidak terkena batas kuota tulis harian Firestore.</p>
+                <h4 className="text-xs font-extrabold text-sky-200">Server Terpusat & Database Spreadsheet</h4>
+                <p className="text-[11px] text-sky-300/80">Simpan seluruh data di Server Terpusat agar semua perangkat bisa mengaksesnya dari mana pun, atau hubungkan Google Sheets.</p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setActiveSubTab('database_sheets')}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl text-xs cursor-pointer shrink-0"
+              className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white font-extrabold rounded-xl text-xs cursor-pointer shrink-0"
             >
-              Kelola Database Spreadsheet
+              Kelola Server & Spreadsheet
             </button>
           </div>
           <div className="bg-[#121212] border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
@@ -2608,8 +2961,8 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
 
       <WorkspaceConfirmModal
         action={workspaceConfirm}
-        busy={sheetsBusy}
-        onClose={() => !sheetsBusy && setWorkspaceConfirm(null)}
+        busy={sheetsBusy || serverBusy}
+        onClose={() => !(sheetsBusy || serverBusy) && setWorkspaceConfirm(null)}
       />
 
     </div>

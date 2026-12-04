@@ -120,7 +120,9 @@ import {
   dbSubscribeCollection,
   dbSubscribeItem,
   canonicalStringify,
-  isWriteQuotaExhausted
+  isWriteQuotaExhausted,
+  isMongoBackendActive,
+  invalidateBackendStatusCache
 } from './lib/firebaseSync';
 import {
   getSheetsDbConfig,
@@ -129,6 +131,7 @@ import {
   isSheetsDatabaseConfigured,
   saveSheetsDbConfig
 } from './lib/sheetsDatabase';
+import { setServerDbOverride } from './lib/serverDatabase';
 import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { safeGetNormalizedString, safeGetStorageItem, safeSetStorageItem, safeSetStorageJson, unwrapStoredString } from './utils/safeStorage';
 
@@ -511,11 +514,18 @@ export default function App() {
       'edu_raporTahfidzList',
       'edu_tujuanPembelajaranList',
       'edu_kokurikulerList',
+      'edu_hasilUjianList',
       'edu_tarifBiayaList',
       'edu_tagihanList',
       'edu_transaksiList',
       'edu_gajiList',
       'edu_schoolSettings',
+      'pos_products',
+      'pos_suppliers',
+      'pos_customers',
+      'pos_transactions',
+      'pos_stockMovements',
+      'pos_settings',
     ];
     const present = new Set<string>();
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -862,12 +872,59 @@ export default function App() {
 
           if (hasilUjianRes.ok && hasilUjianRes.data.length > 0) {
             remoteCollectionHashRef.current.set('edu_hasilUjianList', computeCollectionHash(hasilUjianRes.data));
+            safeSetStorageJson('edu_hasilUjianList', hasilUjianRes.data);
             setHasilUjianList(hasilUjianRes.data);
           } else {
             remoteCollectionHashRef.current.set('edu_hasilUjianList', computeCollectionHash(hasilUjianList));
+            const hadSavedHasil = initialStoragePresenceRef.current?.has('edu_hasilUjianList') ?? false;
+            if (currentRole === 'admin' && hasilUjianList.length > 0 && hadSavedHasil) {
+              try {
+                await dbSaveCollection('edu_hasilUjianList', hasilUjianList);
+              } catch {
+                // ignore initial seed error
+              }
+            }
           }
 
           await syncFetchedOrSeed('edu_gajiList', gajiRes, gajiList, setGajiList);
+
+          // Sync POS Kasir collections when centralized Server / Sheets backend is active (safe from Firestore edu_* rule constraint)
+          const serverBackendAvailable = await isMongoBackendActive();
+          if ((serverBackendAvailable || isSheetsDatabaseActive()) && (currentRole === 'admin' || currentRole === 'staf')) {
+            const [
+              posProdRes,
+              posSupRes,
+              posCustRes,
+              posTrxRes,
+              posMovRes,
+              posSetRes
+            ] = await Promise.all([
+              safeFetch<Product>('pos_products'),
+              safeFetch<Supplier>('pos_suppliers'),
+              safeFetch<Customer>('pos_customers'),
+              safeFetch<Transaction>('pos_transactions'),
+              safeFetch<StockMovement>('pos_stockMovements'),
+              safeFetch<StoreSettings & { id?: string }>('pos_settings')
+            ]);
+            if (!cancelled) {
+              await syncFetchedOrSeed('pos_products', posProdRes, products, setProducts, currentRole === 'admin');
+              await syncFetchedOrSeed('pos_suppliers', posSupRes, suppliers, setSuppliers, currentRole === 'admin');
+              await syncFetchedOrSeed('pos_customers', posCustRes, customers, setCustomers, currentRole === 'admin');
+              await syncFetchedOrSeed('pos_transactions', posTrxRes, transactions, setTransactions, currentRole === 'admin');
+              await syncFetchedOrSeed('pos_stockMovements', posMovRes, stockMovements, setStockMovements, currentRole === 'admin');
+              if (posSetRes.ok && posSetRes.data.length > 0 && posSetRes.data[0]) {
+                const { id: _ignoredId, ...cleanPosSettings } = posSetRes.data[0] as any;
+                safeSetStorageJson('pos_settings', cleanPosSettings);
+                setPosSettings(prev => ({ ...prev, ...cleanPosSettings }));
+              } else if (posSetRes.ok && currentRole === 'admin' && (initialStoragePresenceRef.current?.has('pos_settings') ?? false)) {
+                try {
+                  await dbSaveItem('pos_settings', { id: 'current', ...posSettings });
+                } catch {
+                  // ignore initial POS settings seed failure
+                }
+              }
+            }
+          }
 
           if (settingsRes.ok && settingsRes.data.length > 0) {
             const foundSetting = settingsRes.data.find(s => s.namaSekolah);
@@ -1164,6 +1221,50 @@ export default function App() {
     }
   }, [schoolSettings, isDbLoaded, isLoggedIn, currentRole]);
 
+  // Sync Kasir POS data to localStorage & centralized server when server/sheets backend is active
+  const syncPosToServer = async (colName: string, items: any[]) => {
+    if (!isDbLoaded || !isLoggedIn || (currentRole !== 'admin' && currentRole !== 'staf')) return;
+    const serverReady = (await isMongoBackendActive()) || isSheetsDatabaseActive();
+    if (!serverReady) return;
+    await saveCollectionWithStatus(colName, items);
+  };
+
+  useEffect(() => {
+    safeSetStorageJson('pos_products', products);
+    void syncPosToServer('pos_products', products);
+  }, [products, isDbLoaded, isLoggedIn, currentRole]);
+
+  useEffect(() => {
+    safeSetStorageJson('pos_suppliers', suppliers);
+    void syncPosToServer('pos_suppliers', suppliers);
+  }, [suppliers, isDbLoaded, isLoggedIn, currentRole]);
+
+  useEffect(() => {
+    safeSetStorageJson('pos_customers', customers);
+    void syncPosToServer('pos_customers', customers);
+  }, [customers, isDbLoaded, isLoggedIn, currentRole]);
+
+  useEffect(() => {
+    safeSetStorageJson('pos_transactions', transactions);
+    void syncPosToServer('pos_transactions', transactions);
+  }, [transactions, isDbLoaded, isLoggedIn, currentRole]);
+
+  useEffect(() => {
+    safeSetStorageJson('pos_stockMovements', stockMovements);
+    void syncPosToServer('pos_stockMovements', stockMovements);
+  }, [stockMovements, isDbLoaded, isLoggedIn, currentRole]);
+
+  useEffect(() => {
+    safeSetStorageJson('pos_settings', posSettings);
+    if (!isDbLoaded || !isLoggedIn || currentRole !== 'admin') return;
+    void (async () => {
+      const serverReady = (await isMongoBackendActive()) || isSheetsDatabaseActive();
+      if (serverReady) {
+        await saveItemWithStatus('pos_settings', { id: 'current', ...posSettings });
+      }
+    })();
+  }, [posSettings, isDbLoaded, isLoggedIn, currentRole]);
+
   // Realtime synchronization from Firestore (Admin <-> TU/Staf/Guru integration)
   useEffect(() => {
     if (!isLoggedIn || !isDbLoaded) return;
@@ -1332,9 +1433,12 @@ export default function App() {
     schoolSettings.googleSyncSpreadsheetId
   ]);
 
-  // Keep Spreadsheet database config aligned with settings & handle Sheets auth events
+  // Keep Server / Spreadsheet / Firestore database config aligned with settings
   useEffect(() => {
-    if (schoolSettings.databaseMode === 'google_sheets') {
+    const mode = schoolSettings.databaseMode;
+    if (mode === 'google_sheets') {
+      setServerDbOverride('auto');
+      invalidateBackendStatusCache();
       const currentCfg = getSheetsDbConfig();
       if (!currentCfg.enabled || (!currentCfg.spreadsheetId && schoolSettings.googleSyncSpreadsheetId)) {
         saveSheetsDbConfig({
@@ -1342,6 +1446,20 @@ export default function App() {
           spreadsheetId: currentCfg.spreadsheetId || schoolSettings.googleSyncSpreadsheetId || '',
           appsScriptUrl: currentCfg.appsScriptUrl || schoolSettings.sheetsAppsScriptUrl || ''
         });
+      }
+    } else if (mode === 'firestore') {
+      setServerDbOverride('firestore');
+      invalidateBackendStatusCache();
+      const currentCfg = getSheetsDbConfig();
+      if (currentCfg.enabled) {
+        saveSheetsDbConfig({ enabled: false });
+      }
+    } else if (mode === 'server') {
+      setServerDbOverride('server');
+      invalidateBackendStatusCache();
+      const currentCfg = getSheetsDbConfig();
+      if (currentCfg.enabled) {
+        saveSheetsDbConfig({ enabled: false });
       }
     }
   }, [schoolSettings.databaseMode, schoolSettings.googleSyncSpreadsheetId, schoolSettings.sheetsAppsScriptUrl]);
@@ -1442,15 +1560,42 @@ export default function App() {
     applyCol('edu_tujuanPembelajaranList', setTujuanPembelajaranList);
     applyCol('edu_kokurikulerList', setKokurikulerList);
 
-    if (Array.isArray(collections['edu_jadwalUjianList'])) {
-      safeSetStorageJson('edu_jadwalUjianList', collections['edu_jadwalUjianList']);
+    const extraStorageCols = [
+      'edu_jadwalUjianList',
+      'edu_cbtSettings',
+      'edu_cbtSesiAktifList',
+      'edu_denahRuangList',
+      'edu_pengawasUjianList',
+      'edu_beritaAcaraUjianList',
+      'edu_kisiKisiSoalList',
+      'edu_jadwalList',
+      'edu_jadwalSettings',
+      'edu_modulAjarList',
+      'edu_kalenderList',
+      'edu_supervisi_list',
+      'edu_bkKonselingList',
+      'edu_bkJanjiTemuList',
+    ];
+    extraStorageCols.forEach((colKey) => {
+      if (Array.isArray(collections[colKey])) {
+        safeSetStorageJson(colKey, collections[colKey]);
+      }
+    });
+
+    applyCol('pos_products', setProducts);
+    applyCol('pos_suppliers', setSuppliers);
+    applyCol('pos_customers', setCustomers);
+    applyCol('pos_transactions', setTransactions);
+    applyCol('pos_stockMovements', setStockMovements);
+    if (Array.isArray(collections['pos_settings']) && collections['pos_settings'].length > 0) {
+      const loadedPos = collections['pos_settings'][0] as StoreSettings & { id?: string };
+      if (loadedPos) {
+        const { id: _ignoredId, ...cleanPos } = loadedPos as any;
+        safeSetStorageJson('pos_settings', cleanPos);
+        setPosSettings(prev => ({ ...prev, ...cleanPos }));
+      }
     }
-    if (Array.isArray(collections['edu_cbtSettings'])) {
-      safeSetStorageJson('edu_cbtSettings', collections['edu_cbtSettings']);
-    }
-    if (Array.isArray(collections['edu_cbtSesiAktifList'])) {
-      safeSetStorageJson('edu_cbtSesiAktifList', collections['edu_cbtSesiAktifList']);
-    }
+
     if (Array.isArray(collections['edu_schoolSettings']) && collections['edu_schoolSettings'].length > 0) {
       const loadedSetting = collections['edu_schoolSettings'][0] as SchoolSettings;
       if (loadedSetting) {

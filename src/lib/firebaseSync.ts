@@ -26,11 +26,25 @@ import {
   sheetsClearCollection,
 } from './sheetsDatabase';
 
-// Optional MongoDB-compatible Firestore backend state (when MONGODB_URI is configured on server)
+// Server database backend state (MongoDB, Firebase RTDB, or Built-in Server Storage)
 let mongoBackendCache: { checkedAt: number; active: boolean; enabled: boolean; transientFailure?: boolean } | null = null;
 let mongoStatusInFlight: Promise<boolean> | null = null;
 
+export function invalidateBackendStatusCache(): void {
+  mongoBackendCache = null;
+  mongoStatusInFlight = null;
+}
+
 export async function isMongoBackendActive(forceRefresh = false): Promise<boolean> {
+  if (typeof window !== 'undefined') {
+    try {
+      if (localStorage.getItem('edu_db_engine_override') === 'firestore') {
+        return false;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
   const now = Date.now();
   if (!forceRefresh && mongoBackendCache) {
     const ttl = mongoBackendCache.active

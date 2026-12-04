@@ -1671,10 +1671,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       >
                         <div className="flex items-center gap-2">
                           <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Database Spreadsheet</span>
+                          <span>Server & Spreadsheet</span>
                         </div>
                         <span className="text-[9px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1 py-0.5 rounded font-bold">
-                          No Quota
+                          Sync
                         </span>
                       </button>
 

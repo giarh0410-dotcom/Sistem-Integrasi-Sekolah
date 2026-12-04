@@ -45,7 +45,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [loadingAuth, setLoadingAuth] = useState(false);
   const [authBanner, setAuthBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [dbMode, setDbMode] = useState<'firestore' | 'mongodb'>('firestore');
+  const [dbMode, setDbMode] = useState<'server-disk' | 'mongodb' | 'rtdb' | 'firestore'>('server-disk');
   const [sheetsConfig, setSheetsConfig] = useState<SheetsDatabaseConfig>(() => getSheetsDbConfig());
   const [sheetsAuthNeeded, setSheetsAuthNeeded] = useState(false);
 
@@ -76,25 +76,49 @@ export const Header: React.FC<HeaderProps> = ({
     let active = true;
     const checkDbMode = async () => {
       try {
+        if (
+          typeof window !== 'undefined' &&
+          localStorage.getItem('edu_db_engine_override') === 'firestore'
+        ) {
+          if (active) setDbMode('firestore');
+          return;
+        }
+      } catch {
+        // ignore storage errors
+      }
+      try {
         const res = await fetch('/api/db/status', { cache: 'no-store' });
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (active) setDbMode('firestore');
+          return;
+        }
         const data = (await res.json().catch(() => ({}))) as { connected?: boolean; mode?: string };
-        if (active && data.connected && data.mode === 'firestore-mongodb') {
+        if (!active) return;
+        if (data.connected && data.mode === 'firestore-mongodb') {
           setDbMode('mongodb');
-        } else if (active) {
+        } else if (data.connected && data.mode === 'firebase-rtdb') {
+          setDbMode('rtdb');
+        } else if (data.connected && data.mode === 'server-disk') {
+          setDbMode('server-disk');
+        } else {
           setDbMode('firestore');
         }
       } catch {
-        // keep default firestore label
+        if (active) setDbMode('firestore');
       }
     };
     void checkDbMode();
-    const interval = setInterval(checkDbMode, 5000);
+    const handleEngineChanged = () => {
+      void checkDbMode();
+    };
+    window.addEventListener('edu-server-engine-changed', handleEngineChanged);
+    const interval = setInterval(checkDbMode, 8000);
     return () => {
       active = false;
       clearInterval(interval);
+      window.removeEventListener('edu-server-engine-changed', handleEngineChanged);
     };
-  }, [firebaseSyncStatus]);
+  }, [firebaseSyncStatus, schoolSettings?.databaseMode]);
 
   const isSheetsEnabled = sheetsConfig.enabled || schoolSettings?.databaseMode === 'google_sheets';
   const hasOAuthToken = hasSheetsOAuthToken(userGoogleToken);
@@ -225,7 +249,11 @@ export const Header: React.FC<HeaderProps> = ({
                 : firebaseSyncStatus === 'local'
                 ? 'Kuota tulis harian Firestore sedang penuh. Data disimpan di penyimpanan lokal.'
                 : dbMode === 'mongodb'
-                ? 'Sistem Sinkronisasi Otomatis Database MongoDB Atlas'
+                ? 'Database Server Terpusat (MongoDB) aktif — semua perangkat dapat mengakses data dimanapun berada'
+                : dbMode === 'rtdb'
+                ? 'Database Server Terpusat (Firebase Realtime DB) aktif — sinkronisasi lintas perangkat'
+                : dbMode === 'server-disk'
+                ? 'Database Server Terpusat Aktif — semua data tersimpan di server & dapat diakses lintas perangkat'
                 : 'Sistem Sinkronisasi Otomatis Cloud Firebase'
             }
           >
@@ -259,7 +287,15 @@ export const Header: React.FC<HeaderProps> = ({
             ) : (
               <>
                 <Database className="w-3.5 h-3.5 text-sky-400" />
-                <span className="hidden md:inline">{dbMode === 'mongodb' ? 'MongoDB Aktif' : 'Firebase Aktif'}</span>
+                <span className="hidden md:inline">
+                  {dbMode === 'mongodb'
+                    ? 'MongoDB Aktif'
+                    : dbMode === 'rtdb'
+                    ? 'RTDB Aktif'
+                    : dbMode === 'server-disk'
+                    ? 'Server Aktif'
+                    : 'Firebase Aktif'}
+                </span>
               </>
             )}
             <span className="relative flex h-2 w-2">

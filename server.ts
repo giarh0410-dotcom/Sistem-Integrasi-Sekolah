@@ -81,6 +81,9 @@ export async function disconnectFromMongoDB(): Promise<void> {
   }
 }
 
+let mongoCooldownUntil = 0;
+let lastMongoFailMessage = '';
+
 async function getMongoDb(): Promise<Db | null> {
   const uri = getNormalizedMongoUri();
   if (!uri || !/^mongodb(\+srv)?:\/\//i.test(uri)) {
@@ -92,9 +95,9 @@ async function getMongoDb(): Promise<Db | null> {
   if (!mongoConnectPromise) {
     mongoConnectPromise = (async () => {
       const client = new MongoClient(uri, {
-        serverSelectionTimeoutMS: 8000,
-        connectTimeoutMS: 8000,
-        socketTimeoutMS: 20000,
+        serverSelectionTimeoutMS: 3500,
+        connectTimeoutMS: 3500,
+        socketTimeoutMS: 15000,
       });
       await client.connect();
       try {
@@ -114,7 +117,32 @@ async function getMongoDb(): Promise<Db | null> {
   return mongoConnectPromise;
 }
 
-const VALID_COLLECTION_REGEX = /^(edu_[a-zA-Z0-9_]{1,64}|test)$/;
+async function tryGetMongoDb(): Promise<{ db: Db | null; warning?: string }> {
+  const uri = getNormalizedMongoUri();
+  if (!uri || !/^mongodb(\+srv)?:\/\//i.test(uri)) {
+    return { db: null };
+  }
+  if (hasMongoPlaceholder(uri)) {
+    return {
+      db: null,
+      warning: 'MONGODB_URI masih berisi placeholder <db_password>; server sementara memakai Built-in Storage.',
+    };
+  }
+  if (Date.now() < mongoCooldownUntil) {
+    return { db: null, warning: lastMongoFailMessage };
+  }
+  try {
+    const db = await getMongoDb();
+    return { db };
+  } catch (err: any) {
+    mongoCooldownUntil = Date.now() + 60_000;
+    lastMongoFailMessage = `MongoDB eksternal tidak dapat dijangkau dari server saat ini (${sanitizeRtdbError(err?.message || 'connection error')}); server otomatis memakai Built-in Storage.`;
+    console.warn('[Server DB Fallback]', lastMongoFailMessage);
+    return { db: null, warning: lastMongoFailMessage };
+  }
+}
+
+const VALID_COLLECTION_REGEX = /^(edu_[a-zA-Z0-9_]{1,64}|pos_[a-zA-Z0-9_]{1,64}|test)$/;
 
 function isValidCollectionName(name: string): boolean {
   return typeof name === 'string' && VALID_COLLECTION_REGEX.test(name);
@@ -253,74 +281,456 @@ function normalizeRtdbCollectionOut(raw: unknown): Array<Record<string, any>> {
   return [];
 }
 
+// Built-in Persistent Server Storage (used automatically when MONGODB_URI & FIREBASE_RTDB_URL are unset)
+interface ServerDiskStorageLocation {
+  baseDir: string;
+  filePath: string;
+  ephemeral: boolean;
+}
+
+function resolveConfinedStorePath(baseDir: string, fileName: string): string {
+  const normalizedBase = path.resolve(baseDir);
+  const resolved = path.resolve(normalizedBase, fileName);
+  if (!resolved.startsWith(normalizedBase + path.sep)) {
+    throw new Error('Invalid storage path outside base directory');
+  }
+  return resolved;
+}
+
+function initServerStorageLocation(): ServerDiskStorageLocation {
+  const candidates: Array<{ dir: string; ephemeral: boolean }> = [
+    { dir: path.resolve(process.cwd(), 'data'), ephemeral: false },
+    { dir: path.resolve('/tmp', 'edu-server-data'), ephemeral: true },
+  ];
+
+  for (const candidate of candidates) {
+    try {
+      fs.mkdirSync(candidate.dir, { recursive: true });
+      const probePath = resolveConfinedStorePath(candidate.dir, '.write-probe');
+      fs.writeFileSync(probePath, 'ok', 'utf-8');
+      fs.unlinkSync(probePath);
+      return {
+        baseDir: candidate.dir,
+        filePath: resolveConfinedStorePath(candidate.dir, 'school-server-db.json'),
+        ephemeral: candidate.ephemeral,
+      };
+    } catch {
+      // try next candidate
+    }
+  }
+
+  const fallbackDir = path.resolve('/tmp', 'edu-server-data');
+  return {
+    baseDir: fallbackDir,
+    filePath: resolveConfinedStorePath(fallbackDir, 'school-server-db.json'),
+    ephemeral: true,
+  };
+}
+
+const serverStorageLoc = initServerStorageLocation();
+const serverDiskStore = new Map<string, Map<string, Record<string, any>>>();
+let serverDiskUpdatedAt = '';
+let serverDiskWriteChain: Promise<void> = Promise.resolve();
+
+function loadServerDiskStore() {
+  try {
+    if (!fs.existsSync(serverStorageLoc.filePath)) return;
+    const raw = fs.readFileSync(serverStorageLoc.filePath, 'utf-8');
+    if (!raw.trim()) return;
+    const parsed = JSON.parse(raw) as {
+      updatedAt?: string;
+      collections?: Record<string, Array<Record<string, any>>>;
+    };
+    if (typeof parsed.updatedAt === 'string') {
+      serverDiskUpdatedAt = parsed.updatedAt;
+    }
+    const cols = parsed?.collections;
+    if (cols && typeof cols === 'object') {
+      for (const [colName, docs] of Object.entries(cols)) {
+        if (!isValidCollectionName(colName) || !Array.isArray(docs)) continue;
+        const colMap = new Map<string, Record<string, any>>();
+        for (const rawDoc of docs) {
+          if (!rawDoc || typeof rawDoc !== 'object' || Array.isArray(rawDoc)) continue;
+          const sanitized = sanitizeMongoPayload(rawDoc);
+          const docId = String(sanitized.id || '');
+          if (!isValidDocId(docId)) continue;
+          colMap.set(docId, { ...sanitized, id: docId });
+        }
+        serverDiskStore.set(colName, colMap);
+      }
+    }
+  } catch (err) {
+    console.warn('Gagal memuat snapshot server disk awal:', err);
+  }
+}
+
+loadServerDiskStore();
+
+function getOrCreateDiskCollection(colName: string): Map<string, Record<string, any>> {
+  let colMap = serverDiskStore.get(colName);
+  if (!colMap) {
+    colMap = new Map<string, Record<string, any>>();
+    serverDiskStore.set(colName, colMap);
+  }
+  return colMap;
+}
+
+function serializeServerDiskSnapshot() {
+  const collections: Record<string, Array<Record<string, any>>> = {};
+  for (const [colName, colMap] of serverDiskStore.entries()) {
+    collections[colName] = Array.from(colMap.values());
+  }
+  return {
+    version: 1,
+    updatedAt: serverDiskUpdatedAt || new Date().toISOString(),
+    collections,
+  };
+}
+
+function flushServerDiskStore(): Promise<void> {
+  serverDiskUpdatedAt = new Date().toISOString();
+  const payload = JSON.stringify(serializeServerDiskSnapshot());
+  serverDiskWriteChain = serverDiskWriteChain
+    .then(async () => {
+      await fs.promises.mkdir(serverStorageLoc.baseDir, { recursive: true });
+      const tmpPath = resolveConfinedStorePath(serverStorageLoc.baseDir, 'school-server-db.json.tmp');
+      await fs.promises.writeFile(tmpPath, payload, 'utf-8');
+      await fs.promises.rename(tmpPath, serverStorageLoc.filePath);
+    })
+    .catch((err) => {
+      console.warn('Gagal menyimpan file database server:', err);
+    });
+  return serverDiskWriteChain;
+}
+
+function getServerDiskSummary() {
+  let totalCollections = 0;
+  let totalRecords = 0;
+  const collectionCounts: Record<string, number> = {};
+  for (const [colName, colMap] of serverDiskStore.entries()) {
+    if (colMap.size > 0) {
+      totalCollections += 1;
+    }
+    totalRecords += colMap.size;
+    collectionCounts[colName] = colMap.size;
+  }
+  return {
+    totalCollections,
+    totalRecords,
+    updatedAt: serverDiskUpdatedAt || null,
+    collectionCounts,
+  };
+}
+
+function isSameOriginOrCustomClientRequest(req: express.Request): boolean {
+  const customHeader = String(req.headers['x-requested-with'] || '');
+  if (customHeader === 'SistemInformasiSekolah') return true;
+  const origin = String(req.headers.origin || '');
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+  if (origin && host) {
+    try {
+      const originHost = new URL(origin).host;
+      return originHost === host;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 app.get('/api/db/status', async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const uri = getNormalizedMongoUri();
-  const hasPlaceholder = Boolean(uri && hasMongoPlaceholder(uri));
-  if (uri && !hasPlaceholder) {
+  let fallbackWarning: string | undefined;
+
+  const { db, warning: mongoWarning } = await tryGetMongoDb();
+  if (mongoWarning) fallbackWarning = mongoWarning;
+  if (db) {
     try {
-      const db = await getMongoDb();
-      if (!db) {
-        return res.json({
-          enabled: false,
-          connected: false,
-          mode: 'firestore-native',
-        });
-      }
       await db.command({ ping: 1 });
+      const cols = await db.listCollections().toArray();
+      let totalRecords = 0;
+      let totalCollections = 0;
+      const collectionCounts: Record<string, number> = {};
+      for (const c of cols) {
+        if (!isValidCollectionName(c.name)) continue;
+        const count = await db.collection(c.name).estimatedDocumentCount();
+        collectionCounts[c.name] = count;
+        totalRecords += count;
+        if (count > 0) totalCollections += 1;
+      }
       return res.json({
         enabled: true,
         connected: true,
         mode: 'firestore-mongodb',
+        engineLabel: 'MongoDB Cloud Server',
+        persistent: true,
         database: db.databaseName,
+        totalCollections,
+        totalRecords,
+        collectionCounts,
+        updatedAt: new Date().toISOString(),
       });
     } catch (err: any) {
-      return res.status(503).json({
-        enabled: true,
-        connected: false,
-        mode: 'firestore-mongodb',
-        error: sanitizeRtdbError(err?.message || 'Connection failed'),
-      });
+      mongoCooldownUntil = Date.now() + 60_000;
+      fallbackWarning = `MongoDB ping gagal (${sanitizeRtdbError(err?.message || 'ping error')}); server otomatis memakai Built-in Storage.`;
     }
   }
 
   const rtdb = getNormalizedRtdbConfig();
   if (rtdb) {
     try {
-      await rtdbFetchJson(rtdb, 'edu_schoolSettings', { method: 'GET' }, 'shallow=true');
+      const rootShallow = await rtdbFetchJson<Record<string, any>>(rtdb, '', { method: 'GET' }, 'shallow=true');
+      const keys = rootShallow && typeof rootShallow === 'object'
+        ? Object.keys(rootShallow).filter((k) => isValidCollectionName(k))
+        : [];
       return res.json({
         enabled: true,
         connected: true,
         mode: 'firebase-rtdb',
+        engineLabel: 'Firebase Realtime DB Server',
+        persistent: true,
         database: rtdb.url,
+        totalCollections: keys.length,
+        totalRecords: keys.length,
+        updatedAt: new Date().toISOString(),
+        ...(fallbackWarning ? { warning: fallbackWarning } : {}),
       });
     } catch (err: any) {
-      return res.status(503).json({
-        enabled: true,
-        connected: false,
-        mode: 'firebase-rtdb',
-        error: sanitizeRtdbError(err?.message || 'Realtime Database connection failed'),
-      });
+      fallbackWarning = `RTDB tidak dapat dijangkau (${sanitizeRtdbError(err?.message || 'error')}); server otomatis memakai Built-in Storage.`;
     }
   }
 
+  const summary = getServerDiskSummary();
   return res.json({
-    enabled: false,
-    connected: false,
-    mode: 'firestore-native',
-    ...(hasPlaceholder
-      ? { warning: 'MONGODB_URI masih berisi placeholder <db_password>; gunakan password asli di Settings -> Secrets.' }
-      : {}),
+    enabled: true,
+    connected: true,
+    mode: 'server-disk',
+    engineLabel: 'Server Terpusat (Built-in Storage)',
+    persistent: !serverStorageLoc.ephemeral,
+    ephemeral: serverStorageLoc.ephemeral,
+    totalCollections: summary.totalCollections,
+    totalRecords: summary.totalRecords,
+    collectionCounts: summary.collectionCounts,
+    updatedAt: summary.updatedAt,
+    ...(fallbackWarning ? { warning: fallbackWarning } : {}),
   });
 });
 
+app.get('/api/db/snapshot', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const { db } = await tryGetMongoDb();
+    if (db) {
+      try {
+        const cols = await db.listCollections().toArray();
+        const collections: Record<string, Array<Record<string, any>>> = {};
+        let totalCollections = 0;
+        let totalRecords = 0;
+        for (const c of cols) {
+          if (!isValidCollectionName(c.name)) continue;
+          const docs = await db.collection<MongoStoredDoc>(c.name).find({}).toArray();
+          const normalized = docs.map(normalizeMongoDocOut);
+          collections[c.name] = normalized;
+          if (normalized.length > 0) totalCollections += 1;
+          totalRecords += normalized.length;
+        }
+        return res.json({
+          success: true,
+          mode: 'firestore-mongodb',
+          engineLabel: 'MongoDB Cloud Server',
+          persistent: true,
+          totalCollections,
+          totalRecords,
+          updatedAt: new Date().toISOString(),
+          collections,
+        });
+      } catch {
+        // fall through to RTDB / server-disk
+      }
+    }
+
+    const rtdb = getNormalizedRtdbConfig();
+    if (rtdb) {
+      try {
+        const rawAll = await rtdbFetchJson<Record<string, any>>(rtdb, '', { method: 'GET' });
+        const collections: Record<string, Array<Record<string, any>>> = {};
+        let totalCollections = 0;
+        let totalRecords = 0;
+        if (rawAll && typeof rawAll === 'object') {
+          for (const [k, v] of Object.entries(rawAll)) {
+            if (!isValidCollectionName(k)) continue;
+            const items = normalizeRtdbCollectionOut(v);
+            collections[k] = items;
+            if (items.length > 0) totalCollections += 1;
+            totalRecords += items.length;
+          }
+        }
+        return res.json({
+          success: true,
+          mode: 'firebase-rtdb',
+          engineLabel: 'Firebase Realtime DB Server',
+          persistent: true,
+          totalCollections,
+          totalRecords,
+          updatedAt: new Date().toISOString(),
+          collections,
+        });
+      } catch {
+        // fall through to server-disk
+      }
+    }
+
+    const snap = serializeServerDiskSnapshot();
+    const summary = getServerDiskSummary();
+    return res.json({
+      success: true,
+      mode: 'server-disk',
+      engineLabel: 'Server Terpusat (Built-in Storage)',
+      persistent: !serverStorageLoc.ephemeral,
+      totalCollections: summary.totalCollections,
+      totalRecords: summary.totalRecords,
+      updatedAt: snap.updatedAt,
+      collections: snap.collections,
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: sanitizeRtdbError(err?.message || 'Gagal membaca snapshot database server'),
+    });
+  }
+});
+
+app.post('/api/db/snapshot', express.json({ limit: '30mb' }), async (req, res) => {
+  if (!isSameOriginOrCustomClientRequest(req)) {
+    return res.status(403).json({ success: false, error: 'Permintaan tidak diizinkan.' });
+  }
+  const body = req.body || {};
+  const collectionsInput = body.collections;
+  const replace = Boolean(body.replace);
+  if (!collectionsInput || typeof collectionsInput !== 'object' || Array.isArray(collectionsInput)) {
+    return res.status(400).json({ success: false, error: 'Payload snapshot collections tidak valid.' });
+  }
+
+  try {
+    const cleanEntries: Array<[string, Array<Record<string, any>>]> = [];
+    for (const [colName, rawList] of Object.entries(collectionsInput as Record<string, unknown>)) {
+      if (!isValidCollectionName(colName) || !Array.isArray(rawList)) continue;
+      const sanitizedList: Array<Record<string, any>> = [];
+      for (const item of rawList) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        const sanitized = sanitizeMongoPayload(item);
+        const docId = isValidDocId(String(sanitized.id || ''))
+          ? String(sanitized.id)
+          : colName === 'edu_schoolSettings' || colName === 'pos_settings'
+          ? 'current'
+          : crypto.randomUUID();
+        sanitizedList.push({ ...sanitized, id: docId });
+      }
+      cleanEntries.push([colName, sanitizedList]);
+    }
+
+    const { db } = await tryGetMongoDb();
+    if (db) {
+      let totalCollections = 0;
+      let totalRecords = 0;
+      for (const [colName, docs] of cleanEntries) {
+        const col = db.collection<MongoStoredDoc>(colName);
+        if (replace) {
+          await col.deleteMany({});
+        }
+        if (docs.length > 0) {
+          await col.bulkWrite(
+            docs.map((docObj) => ({
+              replaceOne: {
+                filter: { _id: String(docObj.id) },
+                replacement: { ...docObj, _id: String(docObj.id), id: String(docObj.id) },
+                upsert: true,
+              },
+            })),
+            { ordered: false }
+          );
+          totalCollections += 1;
+          totalRecords += docs.length;
+        }
+      }
+      return res.json({
+        success: true,
+        mode: 'firestore-mongodb',
+        engineLabel: 'MongoDB Cloud Server',
+        totalCollections,
+        totalRecords,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    const rtdb = getNormalizedRtdbConfig();
+    if (rtdb) {
+      let totalCollections = 0;
+      let totalRecords = 0;
+      for (const [colName, docs] of cleanEntries) {
+        const docMap: Record<string, any> = {};
+        for (const docObj of docs) {
+          docMap[encodeRtdbKey(String(docObj.id))] = docObj;
+        }
+        await rtdbFetchJson(rtdb, encodeURIComponent(colName), {
+          method: replace ? 'PUT' : 'PATCH',
+          body: JSON.stringify(docMap),
+        });
+        if (docs.length > 0) {
+          totalCollections += 1;
+          totalRecords += docs.length;
+        }
+      }
+      return res.json({
+        success: true,
+        mode: 'firebase-rtdb',
+        engineLabel: 'Firebase Realtime DB Server',
+        totalCollections,
+        totalRecords,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    for (const [colName, docs] of cleanEntries) {
+      if (replace) {
+        const colMap = new Map<string, Record<string, any>>();
+        for (const docObj of docs) {
+          colMap.set(String(docObj.id), docObj);
+        }
+        serverDiskStore.set(colName, colMap);
+      } else {
+        const colMap = getOrCreateDiskCollection(colName);
+        for (const docObj of docs) {
+          colMap.set(String(docObj.id), docObj);
+        }
+      }
+    }
+    await flushServerDiskStore();
+    const summary = getServerDiskSummary();
+    return res.json({
+      success: true,
+      mode: 'server-disk',
+      engineLabel: 'Server Terpusat (Built-in Storage)',
+      totalCollections: summary.totalCollections,
+      totalRecords: summary.totalRecords,
+      updatedAt: summary.updatedAt,
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: sanitizeRtdbError(err?.message || 'Gagal menyimpan snapshot ke server'),
+    });
+  }
+});
+
 app.get('/api/db/:collection', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const colName = String(req.params.collection || '');
   if (!isValidCollectionName(colName)) {
     return res.status(400).json({ error: 'Invalid collection name' });
   }
   try {
-    const db = await getMongoDb();
+    const { db } = await tryGetMongoDb();
     if (db) {
       const col = db.collection<MongoStoredDoc>(colName);
       const docs = await col.find({}).toArray();
@@ -331,20 +741,22 @@ app.get('/api/db/:collection', async (req, res) => {
       const raw = await rtdbFetchJson(rtdb, encodeURIComponent(colName), { method: 'GET' });
       return res.json({ items: normalizeRtdbCollectionOut(raw) });
     }
-    return res.status(503).json({ error: 'No backend database configured' });
+    const colMap = serverDiskStore.get(colName);
+    return res.json({ items: colMap ? Array.from(colMap.values()) : [] });
   } catch (err: any) {
     return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database read error') });
   }
 });
 
 app.get('/api/db/:collection/:id', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const colName = String(req.params.collection || '');
   const docId = String(req.params.id || '');
   if (!isValidCollectionName(colName) || !isValidDocId(docId)) {
     return res.status(400).json({ error: 'Invalid collection or document ID' });
   }
   try {
-    const db = await getMongoDb();
+    const { db } = await tryGetMongoDb();
     if (db) {
       const col = db.collection<MongoStoredDoc>(colName);
       const doc = await col.findOne({ _id: docId });
@@ -365,7 +777,12 @@ app.get('/api/db/:collection/:id', async (req, res) => {
       }
       return res.json({ item: { ...item, id: String((item as any).id || docId) } });
     }
-    return res.status(503).json({ error: 'No backend database configured' });
+    const colMap = serverDiskStore.get(colName);
+    const found = colMap?.get(docId);
+    if (!found) {
+      return res.status(404).json({ error: 'Not found' });
+    }
+    return res.json({ item: found });
   } catch (err: any) {
     return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database read error') });
   }
@@ -384,7 +801,7 @@ app.post('/api/db/:collection', async (req, res) => {
     const docId = isValidDocId(String(sanitized.id || ''))
       ? String(sanitized.id)
       : crypto.randomUUID();
-    const db = await getMongoDb();
+    const { db } = await tryGetMongoDb();
     if (db) {
       const col = db.collection<MongoStoredDoc>(colName);
       await col.replaceOne(
@@ -403,7 +820,10 @@ app.post('/api/db/:collection', async (req, res) => {
       );
       return res.json({ success: true, id: docId });
     }
-    return res.status(503).json({ error: 'No backend database configured' });
+    const colMap = getOrCreateDiskCollection(colName);
+    colMap.set(docId, { ...sanitized, id: docId });
+    await flushServerDiskStore();
+    return res.json({ success: true, id: docId });
   } catch (err: any) {
     return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database write error') });
   }
@@ -421,7 +841,7 @@ app.put('/api/db/:collection/:id', async (req, res) => {
   try {
     const sanitized = sanitizeMongoPayload(req.body);
     const merge = String(req.query.merge || '') === 'true';
-    const db = await getMongoDb();
+    const { db } = await tryGetMongoDb();
     if (db) {
       const col = db.collection<MongoStoredDoc>(colName);
       let payloadToStore: Record<string, any> = { ...sanitized, _id: docId, id: docId };
@@ -446,7 +866,14 @@ app.put('/api/db/:collection/:id', async (req, res) => {
       );
       return res.json({ success: true, id: docId });
     }
-    return res.status(503).json({ error: 'No backend database configured' });
+    const colMap = getOrCreateDiskCollection(colName);
+    const existing = merge ? colMap.get(docId) : undefined;
+    const payloadToStore = existing
+      ? { ...existing, ...sanitized, id: docId }
+      : { ...sanitized, id: docId };
+    colMap.set(docId, payloadToStore);
+    await flushServerDiskStore();
+    return res.json({ success: true, id: docId });
   } catch (err: any) {
     return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database write error') });
   }
@@ -462,7 +889,7 @@ app.post('/api/db/:collection/batch', async (req, res) => {
     return res.status(400).json({ error: 'Invalid batch payload' });
   }
   try {
-    const db = await getMongoDb();
+    const { db } = await tryGetMongoDb();
     if (db) {
       const col = db.collection<MongoStoredDoc>(colName);
 
@@ -552,7 +979,30 @@ app.post('/api/db/:collection/batch', async (req, res) => {
       return res.json({ success: true });
     }
 
-    return res.status(503).json({ error: 'No backend database configured' });
+    const colMap = getOrCreateDiskCollection(colName);
+    for (const d of upserts) {
+      if (!d || typeof d !== 'object' || Array.isArray(d) || !isValidDocId(String(d.id || ''))) continue;
+      const docId = String(d.id);
+      const sanitized = sanitizeMongoPayload(d);
+      colMap.set(docId, { ...sanitized, id: docId });
+    }
+    for (const rawPatch of mergeUpserts) {
+      if (!rawPatch || typeof rawPatch !== 'object' || Array.isArray(rawPatch) || !isValidDocId(String(rawPatch.id || ''))) {
+        continue;
+      }
+      const docId = String(rawPatch.id);
+      const sanitized = sanitizeMongoPayload(rawPatch);
+      const existing = colMap.get(docId);
+      colMap.set(docId, existing ? { ...existing, ...sanitized, id: docId } : { ...sanitized, id: docId });
+    }
+    for (const id of deletes) {
+      const docId = String(id || '');
+      if (isValidDocId(docId)) {
+        colMap.delete(docId);
+      }
+    }
+    await flushServerDiskStore();
+    return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database batch error') });
   }
@@ -564,7 +1014,7 @@ app.delete('/api/db/:collection', async (req, res) => {
     return res.status(400).json({ error: 'Invalid collection name' });
   }
   try {
-    const db = await getMongoDb();
+    const { db } = await tryGetMongoDb();
     if (db) {
       const col = db.collection<MongoStoredDoc>(colName);
       await col.deleteMany({});
@@ -575,7 +1025,9 @@ app.delete('/api/db/:collection', async (req, res) => {
       await rtdbFetchJson(rtdb, encodeURIComponent(colName), { method: 'DELETE' });
       return res.json({ success: true });
     }
-    return res.status(503).json({ error: 'No backend database configured' });
+    serverDiskStore.delete(colName);
+    await flushServerDiskStore();
+    return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database delete error') });
   }
@@ -588,7 +1040,7 @@ app.delete('/api/db/:collection/:id', async (req, res) => {
     return res.status(400).json({ error: 'Invalid collection or document ID' });
   }
   try {
-    const db = await getMongoDb();
+    const { db } = await tryGetMongoDb();
     if (db) {
       const col = db.collection<MongoStoredDoc>(colName);
       await col.deleteOne({ _id: docId });
@@ -603,7 +1055,12 @@ app.delete('/api/db/:collection/:id', async (req, res) => {
       );
       return res.json({ success: true });
     }
-    return res.status(503).json({ error: 'No backend database configured' });
+    const colMap = serverDiskStore.get(colName);
+    if (colMap) {
+      colMap.delete(docId);
+      await flushServerDiskStore();
+    }
+    return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ error: sanitizeRtdbError(err?.message || 'Database delete error') });
   }

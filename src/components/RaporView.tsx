@@ -140,6 +140,7 @@ interface RaporViewProps {
   schoolSettings?: SchoolSettings;
   currentRole?: Role;
   userEmail?: string;
+  loginUsername?: string;
   subTab?: RaporSubTab;
   setSubTab?: (subTab: RaporSubTab) => void;
   raporList: RaporSiswa[];
@@ -164,6 +165,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
   schoolSettings,
   currentRole = 'admin',
   userEmail = '',
+  loginUsername = '',
   subTab: externalSubTab,
   setSubTab: externalSetSubTab,
   raporList,
@@ -4636,6 +4638,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
           schoolSettings={schoolSettings}
           currentRole={currentRole}
           userEmail={userEmail}
+          loginUsername={loginUsername}
           theme={theme}
         />
       )}

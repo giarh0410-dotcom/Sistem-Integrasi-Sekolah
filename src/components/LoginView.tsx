@@ -22,7 +22,7 @@ import { dbFetchCollection } from '../lib/firebaseSync';
 import { getAccessToken } from '../lib/firebase';
 
 interface LoginViewProps {
-  onLoginSuccess: (email: string, token: string, role: Role) => void;
+  onLoginSuccess: (email: string, token: string, role: Role, username?: string) => void;
   onOpenPublicSlip?: (slipId?: string) => void;
   schoolSettings: SchoolSettings;
   guruList?: Guru[];
@@ -156,7 +156,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           return { status: 'wrong_password', message: 'Kata sandi salah untuk akun Kepala Sekolah ini.' };
         }
 
-        onLoginSuccess('kepala.sekolah@sekolah.sch.id', getAccessToken() || '', 'kepsek');
+        onLoginSuccess('kepala.sekolah@sekolah.sch.id', getAccessToken() || '', 'kepsek', inputIdOrEmail);
         return { status: 'success' };
       }
 
@@ -181,7 +181,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           return { status: 'wrong_password', message: 'Kata sandi salah untuk akun Admin Sekolah ini.' };
         }
 
-        onLoginSuccess('giarh0410@gmail.com', getAccessToken() || '', 'admin');
+        onLoginSuccess('giarh0410@gmail.com', getAccessToken() || '', 'admin', inputIdOrEmail);
         return { status: 'success' };
       }
 
@@ -215,7 +215,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
           return password === expected || password === inputIdOrEmail;
         });
         if (validStaf) {
-          onLoginSuccess(validStaf.email || `${validStaf.username || 'staf'}@staf.sch.id`, getAccessToken() || '', 'staf');
+          onLoginSuccess(
+            validStaf.email || `${validStaf.username || 'staf'}@staf.sch.id`,
+            getAccessToken() || '',
+            'staf',
+            validStaf.username || inputIdOrEmail
+          );
           return { status: 'success' };
         }
         wrongPasswordMsg = 'Kata sandi salah untuk akun Staf TU / Keuangan ini.';
@@ -246,7 +251,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
           onLoginSuccess(
             validGuru.email || `${validGuru.username || 'guru'}@guru.sch.id`,
             getAccessToken() || '',
-            isBkGuru ? 'guru_bk' : isQuranGuru ? 'guru_quran' : 'guru'
+            isBkGuru ? 'guru_bk' : isQuranGuru ? 'guru_quran' : 'guru',
+            validGuru.username || inputIdOrEmail
           );
           return { status: 'success' };
         }
@@ -272,7 +278,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
           );
         });
         if (validSiswa) {
-          onLoginSuccess(validSiswa.email || `${validSiswa.nis || validSiswa.id}@siswa.sch.id`, getAccessToken() || '', 'siswa');
+          onLoginSuccess(
+            validSiswa.email || `${validSiswa.nis || validSiswa.id}@siswa.sch.id`,
+            getAccessToken() || '',
+            'siswa',
+            validSiswa.username || validSiswa.nis || inputIdOrEmail
+          );
           return { status: 'success' };
         }
         if (!wrongPasswordMsg) wrongPasswordMsg = 'Kata sandi salah untuk akun Siswa ini.';
@@ -284,11 +295,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
       // Hardcoded Fallbacks for demo accounts when database lists are empty
       if (inputIdOrEmail === 'budi') {
-        onLoginSuccess('budi@guru.sch.id', getAccessToken() || '', 'guru');
+        onLoginSuccess('budi@guru.sch.id', getAccessToken() || '', 'guru', 'budi.santoso');
         return { status: 'success' };
       }
       if (inputIdOrEmail === 'nurhidayati' || inputIdOrEmail === 'keuangan' || inputIdOrEmail === 'tatausaha') {
-        onLoginSuccess('keuangan@staf.sch.id', getAccessToken() || '', 'staf');
+        onLoginSuccess('keuangan@staf.sch.id', getAccessToken() || '', 'staf', inputIdOrEmail);
         return { status: 'success' };
       }
 
@@ -304,7 +315,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         inputIdOrEmail.startsWith('bayu') ||
         inputIdOrEmail.startsWith('bilal')
       ) {
-        onLoginSuccess('alia.syahira@siswa.sch.id', getAccessToken() || '', 'siswa');
+        onLoginSuccess('alia.syahira@siswa.sch.id', getAccessToken() || '', 'siswa', inputIdOrEmail);
         return { status: 'success' };
       }
 
@@ -328,7 +339,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           return { status: 'wrong_password', message: 'Kata sandi salah untuk akun Petugas Absensi ini.' };
         }
 
-        onLoginSuccess('petugas.absensi@sekolah.sch.id', getAccessToken() || '', 'petugas_absensi');
+        onLoginSuccess('petugas.absensi@sekolah.sch.id', getAccessToken() || '', 'petugas_absensi', inputIdOrEmail);
         return { status: 'success' };
       }
 
@@ -354,7 +365,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           return { status: 'wrong_password', message: 'Kata sandi salah untuk akun Guru Bimbingan Konseling ini.' };
         }
 
-        onLoginSuccess('bimbingan.konseling@sekolah.sch.id', getAccessToken() || '', 'guru_bk');
+        onLoginSuccess('bimbingan.konseling@sekolah.sch.id', getAccessToken() || '', 'guru_bk', inputIdOrEmail);
         return { status: 'success' };
       }
 
@@ -392,13 +403,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
         onLoginSuccess(
           dbQuranGuru?.email || 'guru.quran@guru.sch.id',
           getAccessToken() || '',
-          'guru_quran'
+          'guru_quran',
+          dbQuranGuru?.username || inputIdOrEmail
         );
         return { status: 'success' };
       }
 
       if (inputIdOrEmail.includes('@')) {
-        onLoginSuccess(emailInput.trim(), getAccessToken() || '', selectedRole);
+        onLoginSuccess(emailInput.trim(), getAccessToken() || '', selectedRole, inputIdOrEmail);
         return { status: 'success' };
       }
 
@@ -422,7 +434,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
           assignedRole = 'siswa';
           assignedEmail = `${inputIdOrEmail}@siswa.sch.id`;
         }
-        onLoginSuccess(assignedEmail, getAccessToken() || '', assignedRole);
+        onLoginSuccess(
+          assignedEmail,
+          getAccessToken() || '',
+          assignedRole,
+          matchedGuruByName?.username || inputIdOrEmail
+        );
         return { status: 'success' };
       }
 

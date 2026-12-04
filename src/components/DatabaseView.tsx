@@ -66,7 +66,13 @@ import { SiswaPhotoImportModal } from './SiswaPhotoImportModal';
 import { downloadSingleStudentPhoto } from '../utils/photoDownload';
 import { exportAllToGoogleSheets } from '../lib/googleDriveSync';
 import { getSheetsDbConfig, hasSheetsAppsScriptBridge, hasSheetsOAuthToken } from '../lib/sheetsDatabase';
-import { FIREBASE_AUTHORIZED_DOMAINS_URL, googleSignIn, isUnauthorizedDomainError } from '../lib/firebase';
+import {
+  FIREBASE_AUTHORIZED_DOMAINS_URL,
+  GOOGLE_OAUTH_AUDIENCE_URL,
+  googleSignIn,
+  isOAuthAccessBlockedError,
+  isUnauthorizedDomainError
+} from '../lib/firebase';
 import { WorkspaceConfirmModal, WorkspaceConfirmAction } from './WorkspaceConfirmModal';
 import { exportSiswaToExcel, exportSiswaToCsv, exportSiswaToPdf, exportSiswaCredentialsToExcel } from '../lib/exportSiswa';
 import { exportGuruToExcel, exportGuruToCsv, exportGuruToPdf, exportGuruCredentialsToExcel } from '../lib/exportGuru';
@@ -189,6 +195,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const [databaseSpreadsheetUrl, setDatabaseSpreadsheetUrl] = useState<string | null>(() => getSheetsDbConfig().spreadsheetUrl || null);
   const [workspaceConfirm, setWorkspaceConfirm] = useState<WorkspaceConfirmAction | null>(null);
   const [unauthorizedDomainHost, setUnauthorizedDomainHost] = useState<string | null>(null);
+  const [oauthBlockedHint, setOauthBlockedHint] = useState<boolean>(false);
 
   const runSheetsSync = async (overrideToken?: string) => {
     setSyncingToDrive(true);
@@ -254,17 +261,21 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             const authRes = await googleSignIn();
             const freshToken = authRes?.accessToken || '';
             if (!freshToken) {
-              showToast('Login Google dibatalkan atau izin Spreadsheet belum diberikan.', 'error');
+              setOauthBlockedHint(true);
+              showToast('Login Google dibatalkan atau diblokir mode Testing (Error 403). Lihat panduan di atas tabel atau gunakan Apps Script Bridge.', 'error');
               setSyncingToDrive(false);
               setWorkspaceConfirm(null);
               return;
             }
             setUnauthorizedDomainHost(null);
+            setOauthBlockedHint(false);
             await runSheetsSync(freshToken);
           } catch (err: any) {
             if (isUnauthorizedDomainError(err)) {
               const host = typeof window !== 'undefined' ? window.location.hostname : '';
               setUnauthorizedDomainHost(host || 'domain-ini');
+            } else if (isOAuthAccessBlockedError(err)) {
+              setOauthBlockedHint(true);
             }
             showToast(err?.message || 'Gagal menghubungkan akun Google.', 'error');
             setSyncingToDrive(false);
@@ -2303,6 +2314,37 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             <button
               type="button"
               onClick={() => setUnauthorizedDomainHost(null)}
+              className="px-2.5 py-2 text-slate-300 hover:text-white rounded-xl text-[11px] font-bold cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      )}
+
+      {oauthBlockedHint && !unauthorizedDomainHost && (
+        <div className="p-4 bg-amber-950/35 border border-amber-500/40 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
+          <div className="space-y-1">
+            <p className="font-extrabold text-amber-200 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+              Akses Login Google Dibatasi Mode Testing (Error 403: access_denied)?
+            </p>
+            <p className="text-[11px] text-amber-200/85 leading-relaxed">
+              Jika Google menampilkan <em>"has not completed the Google verification process"</em> saat memakai akun selain pengembang, tambahkan email tersebut ke daftar <strong>Test users</strong> (atau klik <strong>Publish App</strong>) di Google Cloud Console &gt; Audience. Anda juga dapat memakai <strong>Jembatan Apps Script</strong> atau <strong>Server Terpusat</strong> di Pengaturan tanpa login Google.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <a
+              href={GOOGLE_OAUTH_AUDIENCE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3.5 py-2 bg-amber-600 hover:bg-amber-500 text-slate-950 rounded-xl text-[11px] font-extrabold flex items-center gap-1.5"
+            >
+              <ExternalLink className="w-3.5 h-3.5" /> Tambah Test Users (Google Cloud)
+            </a>
+            <button
+              type="button"
+              onClick={() => setOauthBlockedHint(false)}
               className="px-2.5 py-2 text-slate-300 hover:text-white rounded-xl text-[11px] font-bold cursor-pointer"
             >
               Tutup

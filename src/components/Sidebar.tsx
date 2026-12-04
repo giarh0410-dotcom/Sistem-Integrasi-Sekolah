@@ -45,7 +45,8 @@ import {
   Globe,
   Target
 } from 'lucide-react';
-import { Role, SubTab, AbsensiSubTab, CbtSubTab, KeuanganSubTab, AdministrasiSubTab, PengaturanSubTab, RaporSubTab } from '../types/school';
+import { Role, SubTab, AbsensiSubTab, CbtSubTab, KeuanganSubTab, AdministrasiSubTab, PengaturanSubTab, RaporSubTab, Guru, Staf, Siswa, SchoolSettings } from '../types/school';
+import { resolveActiveAccountDisplay } from '../lib/guruMapelFilter';
 
 export type TabType = 'dashboard' | 'database' | 'absensi' | 'cbt' | 'administrasi' | 'rapor' | 'keuangan' | 'kasir' | 'supervisi' | 'bimbingan_konseling' | 'pengaturan';
 
@@ -77,6 +78,12 @@ interface SidebarProps {
   mapelCount: number;
   ekskulCount?: number;
   bankSoalCount?: number;
+  userEmail?: string;
+  loginUsername?: string;
+  guruList?: Guru[];
+  stafList?: Staf[];
+  siswaList?: Siswa[];
+  schoolSettings?: SchoolSettings;
   theme?: 'dark' | 'light';
 }
 
@@ -108,9 +115,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
   mapelCount,
   ekskulCount = 0,
   bankSoalCount,
+  userEmail = '',
+  loginUsername = '',
+  guruList = [],
+  stafList = [],
+  siswaList = [],
+  schoolSettings,
   theme = 'dark'
 }) => {
   const [perangkatOpen, setPerangkatOpen] = useState(currentRole === 'guru_quran');
+  const activeAccount = resolveActiveAccountDisplay({
+    currentRole,
+    userEmail,
+    loginUsername,
+    guruList,
+    stafList,
+    siswaList,
+    schoolSettings
+  });
 
   const allMenuItems: { id: TabType; label: string; icon: React.ReactNode; badge?: string; desc: string }[] = [
     {
@@ -238,20 +260,43 @@ export const Sidebar: React.FC<SidebarProps> = ({
           currentRole === 'staf' ? 'bg-amber-950/45 border-amber-400/35 text-amber-200' :
           'bg-emerald-950/45 border-emerald-400/35 text-emerald-200'
         }`}>
-          <div className="flex items-center gap-2">
-            {currentRole === 'kepsek' && <Building className="w-4 h-4 text-indigo-400" />}
-            {currentRole === 'guru_bk' && <HeartHandshake className="w-4 h-4 text-teal-400" />}
-            {currentRole === 'guru_quran' && <BookOpen className="w-4 h-4 text-emerald-400" />}
-            {currentRole === 'guru' && <GraduationCap className="w-4 h-4 text-purple-400" />}
-            {currentRole === 'petugas_absensi' && <CalendarCheck className="w-4 h-4 text-cyan-400" />}
-            {currentRole === 'admin' && <ShieldCheck className="w-4 h-4 text-blue-400" />}
-            {currentRole === 'staf' && <UserCheck className="w-4 h-4 text-amber-400" />}
-            {currentRole === 'siswa' && <Users className="w-4 h-4 text-emerald-400" />}
-            <div>
+          <div className="flex items-start gap-2.5 min-w-0 w-full">
+            <div className="mt-0.5 shrink-0">
+              {currentRole === 'kepsek' && <Building className="w-4 h-4 text-indigo-400" />}
+              {currentRole === 'guru_bk' && <HeartHandshake className="w-4 h-4 text-teal-400" />}
+              {currentRole === 'guru_quran' && <BookOpen className="w-4 h-4 text-emerald-400" />}
+              {currentRole === 'guru' && <GraduationCap className="w-4 h-4 text-purple-400" />}
+              {currentRole === 'petugas_absensi' && <CalendarCheck className="w-4 h-4 text-cyan-400" />}
+              {currentRole === 'admin' && <ShieldCheck className="w-4 h-4 text-blue-400" />}
+              {currentRole === 'staf' && <UserCheck className="w-4 h-4 text-amber-400" />}
+              {currentRole === 'siswa' && <Users className="w-4 h-4 text-emerald-400" />}
+            </div>
+            <div className="min-w-0 flex-1">
               <div className="text-[10px] uppercase font-bold text-slate-400 leading-tight">Akses Peran</div>
-              <div className="text-xs font-black uppercase tracking-wide">
+              <div className="text-xs font-black uppercase tracking-wide leading-snug">
                 {currentRole === 'kepsek' ? 'Kepala Sekolah' : currentRole === 'guru_bk' ? 'Guru Bimbingan Konseling' : currentRole === 'guru_quran' ? "Guru Al-Qur'an" : currentRole === 'guru' ? 'Guru / Pendidik' : currentRole === 'petugas_absensi' ? 'Petugas Absensi' : currentRole === 'staf' ? 'Staf / Tata Usaha' : currentRole === 'siswa' ? 'Siswa / Wali' : 'Administrator'}
               </div>
+              {activeAccount.displayName && (
+                <div className={`mt-1.5 pt-1.5 border-t ${theme === 'light' ? 'border-slate-200' : 'border-white/10'}`}>
+                  <div
+                    className={`text-xs font-bold leading-snug break-words ${
+                      theme === 'light' ? 'text-slate-800' : 'text-white'
+                    }`}
+                    title={activeAccount.displayName}
+                  >
+                    {activeAccount.displayName}
+                  </div>
+                  {activeAccount.username && (
+                    <div
+                      className={`text-[10px] font-mono truncate mt-0.5 ${
+                        theme === 'light' ? 'text-slate-500' : 'text-slate-300/80'
+                      }`}
+                    >
+                      @{activeAccount.username}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

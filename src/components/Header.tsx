@@ -11,8 +11,10 @@ import {
 import { Role, SchoolSettings } from '../types/school';
 import {
   FIREBASE_AUTHORIZED_DOMAINS_URL,
+  GOOGLE_OAUTH_AUDIENCE_URL,
   googleSignIn,
   googleSignOut,
+  isOAuthAccessBlockedError,
   isUnauthorizedDomainError
 } from '../lib/firebase';
 import {
@@ -49,7 +51,12 @@ export const Header: React.FC<HeaderProps> = ({
   firebaseSyncStatus = 'idle'
 }) => {
   const [loadingAuth, setLoadingAuth] = useState(false);
-  const [authBanner, setAuthBanner] = useState<{ type: 'success' | 'error'; text: string; unauthorizedDomain?: boolean } | null>(null);
+  const [authBanner, setAuthBanner] = useState<{
+    type: 'success' | 'error';
+    text: string;
+    unauthorizedDomain?: boolean;
+    oauthTestingBlocked?: boolean;
+  } | null>(null);
   const [dbMode, setDbMode] = useState<'server-disk' | 'mongodb' | 'rtdb' | 'firestore'>('server-disk');
   const [sheetsConfig, setSheetsConfig] = useState<SheetsDatabaseConfig>(() => getSheetsDbConfig());
   const [sheetsAuthNeeded, setSheetsAuthNeeded] = useState(false);
@@ -154,16 +161,19 @@ export const Header: React.FC<HeaderProps> = ({
         } else {
           setAuthBanner({
             type: 'error',
-            text: 'Login Google selesai, namun izin akses Google Sheets tidak diberikan. Silakan coba lagi.'
+            text: 'Login Google dibatalkan atau diblokir mode Testing (Error 403). Tambahkan email ke Test users di Google Cloud Console atau pakai Server Terpusat / Apps Script.',
+            oauthTestingBlocked: true,
           });
         }
       }
     } catch (err: any) {
       const unauthorized = isUnauthorizedDomainError(err);
+      const oauthBlocked = isOAuthAccessBlockedError(err);
       setAuthBanner({
         type: 'error',
         text: err?.message || 'Gagal menghubungkan akun Google. Pastikan pop-up browser tidak diblokir.',
         unauthorizedDomain: unauthorized,
+        oauthTestingBlocked: oauthBlocked,
       });
     } finally {
       setLoadingAuth(false);
@@ -364,6 +374,16 @@ export const Header: React.FC<HeaderProps> = ({
                 className="underline font-bold text-white hover:text-rose-100 ml-1"
               >
                 Buka Authorized Domains Firebase
+              </a>
+            )}
+            {authBanner.oauthTestingBlocked && (
+              <a
+                href={GOOGLE_OAUTH_AUDIENCE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline font-bold text-white hover:text-rose-100 ml-1"
+              >
+                Tambah Test Users di Google Cloud
               </a>
             )}
           </div>

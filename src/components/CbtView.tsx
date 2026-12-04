@@ -132,6 +132,7 @@ interface CbtViewProps {
   mapelList?: MataPelajaranItem[];
   currentRole?: Role;
   userEmail?: string;
+  loginUsername?: string;
   subTab?: CbtSubTab;
   setSubTab?: (subTab: CbtSubTab) => void;
   schoolSettings?: SchoolSettings;
@@ -239,6 +240,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
   mapelList = [],
   currentRole = 'admin',
   userEmail = '',
+  loginUsername = '',
   subTab: externalSubTab,
   setSubTab: externalSetSubTab,
   schoolSettings
@@ -909,7 +911,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
   // --- Active Guru & Filtered Bank Soal List ---
   const activeGuru = useMemo(() => {
     return (
-      findActiveGuruByEmail(guruList || [], userEmail) || {
+      findActiveGuruByEmail(guruList || [], userEmail, currentRole, loginUsername) || {
         id: 'g-1',
         nama: 'Siti Rahmawati, S.Si., M.Sc.',
         mataPelajaran: 'Matematika',
@@ -918,7 +920,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
         fotoUrl: ''
       }
     );
-  }, [guruList, userEmail]);
+  }, [guruList, userEmail, currentRole, loginUsername]);
 
   const displayedBankSoalList = useMemo(() => {
     if (currentRole === 'guru' && activeGuru?.mataPelajaran) {

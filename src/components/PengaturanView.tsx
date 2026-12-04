@@ -78,8 +78,10 @@ import {
 } from '../types/school';
 import {
   FIREBASE_AUTHORIZED_DOMAINS_URL,
+  GOOGLE_OAUTH_AUDIENCE_URL,
   googleSignIn,
   googleSignOut,
+  isOAuthAccessBlockedError,
   isUnauthorizedDomainError
 } from '../lib/firebase';
 import { getFonnteDeviceStatus, sendFonnteMessage, FonnteDeviceStatus } from '../lib/fonnte';
@@ -199,7 +201,12 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [showAppsScriptGuide, setShowAppsScriptGuide] = useState(false);
   const [sheetsBusy, setSheetsBusy] = useState(false);
   const [sheetsAuthBusy, setSheetsAuthBusy] = useState(false);
-  const [sheetsFeedback, setSheetsFeedback] = useState<{ type: 'success' | 'error'; text: string; unauthorizedHost?: string } | null>(null);
+  const [sheetsFeedback, setSheetsFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+    unauthorizedHost?: string;
+    oauthTestingBlocked?: boolean;
+  } | null>(null);
   const [workspaceConfirm, setWorkspaceConfirm] = useState<WorkspaceConfirmAction | null>(null);
 
   // Centralized Server Database State
@@ -1703,17 +1710,20 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             }
             setSheetsFeedback({
               type: 'error',
-              text: 'Login Google selesai, namun izin Google Sheets tidak diberikan. Pastikan Anda mencentang izin Google Sheets/Drive.',
+              text: 'Login Google dibatalkan atau diblokir mode Testing (Error 403). Tambahkan email ke daftar Test users di Google Cloud Console, atau gunakan Jembatan Apps Script Web App di bawah agar dapat akses tanpa login Google.',
+              oauthTestingBlocked: true,
             });
             return '';
           } catch (err: any) {
             const unauthorizedHost = isUnauthorizedDomainError(err) && typeof window !== 'undefined'
               ? window.location.hostname
               : undefined;
+            const oauthTestingBlocked = isOAuthAccessBlockedError(err);
             setSheetsFeedback({
               type: 'error',
               text: err?.message || 'Gagal menghubungkan akun Google.',
               unauthorizedHost,
+              oauthTestingBlocked,
             });
             return '';
           } finally {
@@ -2444,6 +2454,18 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                               className="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[11px] font-bold flex items-center gap-1"
                             >
                               <ExternalLink className="w-3 h-3" /> Buka Authorized Domains Firebase
+                            </a>
+                          </div>
+                        )}
+                        {sheetsFeedback.oauthTestingBlocked && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <a
+                              href={GOOGLE_OAUTH_AUDIENCE_URL}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg text-[11px] font-extrabold flex items-center gap-1"
+                            >
+                              <ExternalLink className="w-3 h-3" /> Tambah Test Users / Publish App (Google Cloud)
                             </a>
                           </div>
                         )}

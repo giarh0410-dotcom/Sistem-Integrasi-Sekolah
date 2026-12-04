@@ -27,6 +27,7 @@ import {
   KegiatanQuranGroup,
   getArabicPredikat
 } from '../types/school';
+import { findActiveGuruByEmail } from '../lib/guruMapelFilter';
 
 // Official Logo SMP Islam Modern Al Fakhir (Vector Octagram with Crescent & Calligraphy)
 const AlFakhirLogo = ({ className = 'w-16 h-auto' }: { className?: string }) => (
@@ -222,6 +223,7 @@ interface RaporTahfidzViewProps {
   schoolSettings?: SchoolSettings;
   currentRole?: Role;
   userEmail?: string;
+  loginUsername?: string;
   theme?: 'dark' | 'light';
 }
 
@@ -235,6 +237,7 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
   schoolSettings,
   currentRole = 'admin',
   userEmail = '',
+  loginUsername = '',
   theme = 'light'
 }) => {
   // Filters & Search
@@ -323,24 +326,14 @@ export const RaporTahfidzView: React.FC<RaporTahfidzViewProps> = ({
   // Helper to generate default Rapor Al-Qur'an template for a student
   const generateDefaultTahfidzForSiswa = (s: Siswa): RaporTahfidzSiswa => {
     const loggedInGuru =
-      (currentRole === 'guru' || currentRole === 'guru_quran') && userEmail
-        ? guruList.find(
-            g =>
-              (g.email && g.email.toLowerCase() === userEmail.toLowerCase()) ||
-              (g.username && g.username.toLowerCase() === userEmail.toLowerCase())
-          )
+      currentRole === 'guru' || currentRole === 'guru_quran'
+        ? findActiveGuruByEmail(guruList, userEmail, currentRole, loginUsername)
         : undefined;
 
-    const pembimbing =
-      loggedInGuru ||
-      guruList.find(g =>
-        /(qur|tahfidz|tahsin|tilawah|btq)/i.test(`${g.mataPelajaran || ''} ${g.jabatan || ''}`)
-      ) ||
-      guruList.find(g => /(agama|pai)/i.test(`${g.mataPelajaran || ''} ${g.jabatan || ''}`)) ||
-      guruList[0] || {
-        nama: 'Ust. Dedi Setiadi',
-        nip: '-'
-      };
+    const pembimbing = loggedInGuru || {
+      nama: 'Ust. Dedi Setiadi',
+      nip: '-'
+    };
 
     const pembelajaranQuran = createDefaultPembelajaranQuran();
     const kegiatanQuran = createDefaultKegiatanQuran();

@@ -221,6 +221,9 @@ export default function App() {
     }
     return email;
   });
+  const [loginUsername, setLoginUsername] = useState<string>(() => {
+    return safeGetNormalizedString('edu_loginUsername') || '';
+  });
   const [isDbLoaded, setIsDbLoaded] = useState<boolean>(false);
   const [firebaseSyncStatus, setFirebaseSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'local' | 'error'>('idle');
   const [needsSheetsAuth, setNeedsSheetsAuth] = useState<boolean>(false);
@@ -1496,7 +1499,8 @@ export default function App() {
     safeSetStorageItem('edu_isLoggedIn', isLoggedIn ? 'true' : 'false');
     safeSetStorageItem('edu_currentRole', currentRole);
     safeSetStorageItem('edu_userEmail', userEmail || '');
-  }, [isLoggedIn, currentRole, userEmail]);
+    safeSetStorageItem('edu_loginUsername', loginUsername || '');
+  }, [isLoggedIn, currentRole, userEmail, loginUsername]);
 
   // Auto initialize Google OAuth listener
   useEffect(() => {
@@ -1623,8 +1627,9 @@ export default function App() {
     }
   };
 
-  const handleLoginSuccess = (email: string, token: string, role: Role) => {
+  const handleLoginSuccess = (email: string, token: string, role: Role, username: string = '') => {
     setUserEmail(email);
+    setLoginUsername(username);
     setUserGoogleToken(token);
     setCurrentRole(role);
     setIsLoggedIn(true);
@@ -1730,12 +1735,14 @@ export default function App() {
       console.error('Logout error:', e);
     }
     setUserEmail('');
+    setLoginUsername('');
     setUserGoogleToken('');
     setIsLoggedIn(false);
     setCurrentRole('admin');
     localStorage.removeItem('edu_isLoggedIn');
     localStorage.removeItem('edu_currentRole');
     localStorage.removeItem('edu_userEmail');
+    localStorage.removeItem('edu_loginUsername');
   };
 
   // If public slip link is accessed, render PublicSlipGajiView directly
@@ -1858,10 +1865,16 @@ export default function App() {
                 currentRole === 'guru'
                   ? filterBankSoalForGuru(
                       bankSoalList,
-                      findActiveGuruByEmail(guruList, userEmail)
+                      findActiveGuruByEmail(guruList, userEmail, currentRole, loginUsername)
                     ).length
                   : bankSoalList.length
               }
+              userEmail={userEmail}
+              loginUsername={loginUsername}
+              guruList={guruList}
+              stafList={stafList}
+              siswaList={siswaList}
+              schoolSettings={schoolSettings}
               theme={effectiveTheme}
             />
           </Suspense>
@@ -1988,6 +2001,7 @@ export default function App() {
               siswaList={siswaList}
               currentRole={currentRole}
               userEmail={userEmail}
+              loginUsername={loginUsername}
               subTab={cbtSubTab}
               setSubTab={setCbtSubTab}
               schoolSettings={schoolSettings}
@@ -2004,6 +2018,7 @@ export default function App() {
               setAdministrasiList={setAdministrasiList}
               currentRole={currentRole}
               userEmail={userEmail}
+              loginUsername={loginUsername}
               guruList={guruList}
               mapelList={mapelList}
               rombelList={rombelList}
@@ -2039,6 +2054,7 @@ export default function App() {
               schoolSettings={schoolSettings}
               currentRole={currentRole}
               userEmail={userEmail}
+              loginUsername={loginUsername}
               subTab={raporSubTab}
               setSubTab={setRaporSubTab}
               theme={theme}

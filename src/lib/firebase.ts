@@ -74,11 +74,24 @@ export const initAuth = (
 };
 
 export const FIREBASE_AUTHORIZED_DOMAINS_URL = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`;
+export const GOOGLE_OAUTH_AUDIENCE_URL = `https://console.cloud.google.com/auth/audience?project=${firebaseConfig.projectId}`;
 
 export function isUnauthorizedDomainError(error: unknown): boolean {
   const code = String((error as any)?.code || '').toLowerCase();
   const msg = String((error as any)?.message || error || '').toLowerCase();
   return code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain');
+}
+
+export function isOAuthAccessBlockedError(error: unknown): boolean {
+  const code = String((error as any)?.code || '').toLowerCase();
+  const msg = String((error as any)?.message || error || '').toLowerCase();
+  return (
+    code === 'auth/access-denied' ||
+    msg.includes('access_denied') ||
+    msg.includes('verification process') ||
+    msg.includes('test users') ||
+    msg.includes('error 403')
+  );
 }
 
 export const googleSignIn = async (): Promise<{ user: User; accessToken: string } | null> => {
@@ -104,6 +117,7 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
       return { user: result.user, accessToken };
     } catch (error: any) {
       const code = String(error?.code || '');
+      const rawMsg = String(error?.message || '').toLowerCase();
       if (code === 'auth/cancelled-popup-request' || code === 'auth/popup-closed-by-user') {
         console.warn(`Google Sign-In dibatalkan (${code}).`);
         return null;
@@ -120,6 +134,14 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
         );
         enrichedErr.code = 'auth/unauthorized-domain';
         enrichedErr.hostname = host;
+        throw enrichedErr;
+      }
+      if (code === 'auth/access-denied' || rawMsg.includes('access_denied') || rawMsg.includes('verification')) {
+        console.warn('Google OAuth diblokir (Error 403 access_denied / mode Testing).');
+        const enrichedErr: any = new Error(
+          'Akses Google diblokir (Error 403: Aplikasi masih mode Testing). Tambahkan email akun Google Anda ke daftar "Test users" di Google Cloud Console > Audience, atau gunakan Jembatan Apps Script / Server Terpusat tanpa login Google.'
+        );
+        enrichedErr.code = 'auth/access-denied';
         throw enrichedErr;
       }
       console.warn('Google Sign-In gagal:', error?.message || error);

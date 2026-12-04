@@ -92,12 +92,14 @@ import { KktpEditor } from './administrasi/KktpEditor';
 import { ProtaEditor } from './administrasi/ProtaEditor';
 import { ProsemEditor } from './administrasi/ProsemEditor';
 import { AtpEditor } from './administrasi/AtpEditor';
+import { findActiveGuruByEmail } from '../lib/guruMapelFilter';
 
 interface AdministrasiGuruViewProps {
   administrasiList: AdministrasiGuru[];
   setAdministrasiList: React.Dispatch<React.SetStateAction<AdministrasiGuru[]>>;
   currentRole?: Role;
   userEmail?: string;
+  loginUsername?: string;
   guruList?: Guru[];
   mapelList?: MataPelajaranItem[];
   rombelList?: RombelKelas[];
@@ -322,6 +324,7 @@ export const AdministrasiGuruView: React.FC<AdministrasiGuruViewProps> = ({
   setAdministrasiList,
   currentRole = 'admin',
   userEmail = '',
+  loginUsername = '',
   guruList = [],
   mapelList = [],
   rombelList = [],
@@ -360,21 +363,11 @@ export const AdministrasiGuruView: React.FC<AdministrasiGuruViewProps> = ({
     return Array.from(set).sort();
   }, [mapelList, currentRole]);
 
-  // Find active teacher based on email or username (with Al-Qur'an fallback for guru_quran)
-  const normalizedEmail = userEmail.toLowerCase().trim();
+  // Find active teacher based on username, email, or role
   const activeTeacher =
-    guruList.find(
-      g =>
-        (g.email && g.email.toLowerCase().trim() === normalizedEmail) ||
-        (g.username && g.username.toLowerCase().trim() === normalizedEmail)
-    ) ||
-    (currentRole === 'guru_quran'
-      ? guruList.find(g =>
-          /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
-            `${g.mataPelajaran || ''} ${g.jabatan || ''}`
-          )
-        )
-      : undefined);
+    currentRole === 'guru' || currentRole === 'guru_quran' || currentRole === 'guru_bk'
+      ? findActiveGuruByEmail(guruList, userEmail, currentRole, loginUsername)
+      : undefined;
   const fallbackMapel =
     currentRole === 'guru_quran'
       ? availableMapelList.find(m => /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(m)) || "Al Qur'an"

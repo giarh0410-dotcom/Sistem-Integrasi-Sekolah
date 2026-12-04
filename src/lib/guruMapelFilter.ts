@@ -1,4 +1,4 @@
-import { BankSoal, Guru } from '../types/school';
+import { BankSoal, Guru, Role, SchoolSettings, Siswa, Staf } from '../types/school';
 
 const normalizeMapelText = (raw?: string): string => {
   return (raw || '')
@@ -131,26 +131,212 @@ export const matchesGuruMapel = (targetMapel?: string, guruMapel?: string): bool
   return false;
 };
 
+export const isQuranGuruRecord = (g?: Partial<Guru> | null): boolean =>
+  Boolean(
+    g &&
+      /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
+        `${g.mataPelajaran || ''} ${g.jabatan || ''}`
+      )
+  );
+
+export const isBkGuruRecord = (g?: Partial<Guru> | null): boolean =>
+  Boolean(
+    g &&
+      /(^|\W)(bk|bimbingan|konseling)(\W|$)/i.test(
+        `${g.mataPelajaran || ''} ${g.jabatan || ''}`
+      )
+  );
+
 export const findActiveGuruByEmail = (
   guruList: Guru[] = [],
-  userEmail?: string
+  userEmail?: string,
+  currentRole?: Role,
+  loginUsername?: string
 ): Guru | undefined => {
+  const usernameLower = (loginUsername || '').toLowerCase().trim();
+  const usernamePrefix = usernameLower.includes('@')
+    ? usernameLower.split('@')[0]
+    : usernameLower;
   const emailLower = (userEmail || '').toLowerCase().trim();
   const emailPrefix = emailLower.split('@')[0];
 
-  const found = guruList.find(g => {
+  const matchByKey = (key: string): Guru | undefined => {
+    if (!key) return undefined;
+    return guruList.find(g => {
+      const gEmail = g.email?.toLowerCase().trim() || '';
+      const gEmailPrefix = gEmail.includes('@') ? gEmail.split('@')[0] : gEmail;
+      const gUsername = g.username?.toLowerCase().trim() || '';
+      const gNip = g.nip?.toLowerCase().trim() || '';
+      const gNik = g.nik?.toLowerCase().trim() || '';
+      return (
+        (gUsername && gUsername === key) ||
+        (gEmail && gEmail === key) ||
+        (gEmailPrefix && gEmailPrefix === key) ||
+        (gNip && gNip === key) ||
+        (gNik && gNik === key)
+      );
+    });
+  };
+
+  // 1. Exact username from login session (highest precision)
+  const byLoginUsername = matchByKey(usernameLower) || matchByKey(usernamePrefix);
+  if (byLoginUsername) return byLoginUsername;
+
+  // 2. Exact userEmail or emailPrefix
+  const byEmail = matchByKey(emailLower) || matchByKey(emailPrefix);
+  if (byEmail) return byEmail;
+
+  // 3. Partial substring match (minimum 3 chars to avoid false positives)
+  const byPartial = guruList.find(g => {
     const gEmail = g.email?.toLowerCase().trim() || '';
     const gUsername = g.username?.toLowerCase().trim() || '';
     return (
-      (gEmail && gEmail === emailLower) ||
-      (gUsername && gUsername === emailLower) ||
-      (emailPrefix && ((gEmail && gEmail === emailPrefix) || (gUsername && gUsername === emailPrefix))) ||
-      (emailLower.length > 0 &&
-        ((gUsername && emailLower.includes(gUsername)) || (gEmail && emailLower.includes(gEmail))))
+      (emailLower.length >= 3 &&
+        ((gUsername.length >= 3 && emailLower.includes(gUsername)) ||
+          (gEmail.length >= 3 && emailLower.includes(gEmail)))) ||
+      (usernameLower.length >= 3 &&
+        gUsername.length >= 3 &&
+        usernameLower.includes(gUsername))
     );
   });
+  if (byPartial) return byPartial;
 
-  return found || guruList[0];
+  // 4. Role-aware fallback
+  if (currentRole === 'guru_quran') {
+    return guruList.find(isQuranGuruRecord) || guruList[0];
+  }
+  if (currentRole === 'guru_bk') {
+    return guruList.find(isBkGuruRecord) || guruList[0];
+  }
+
+  return guruList[0];
+};
+
+export interface ActiveAccountDisplay {
+  displayName: string;
+  username: string;
+}
+
+const formatHandleLabel = (raw?: string): string => {
+  const clean = (raw || '').trim();
+  if (!clean) return '';
+  return clean.includes('@') ? clean.split('@')[0] : clean;
+};
+
+export const resolveActiveAccountDisplay = (params: {
+  currentRole: Role;
+  userEmail?: string;
+  loginUsername?: string;
+  guruList?: Guru[];
+  stafList?: Staf[];
+  siswaList?: Siswa[];
+  schoolSettings?: SchoolSettings;
+}): ActiveAccountDisplay => {
+  const {
+    currentRole,
+    userEmail = '',
+    loginUsername = '',
+    guruList = [],
+    stafList = [],
+    siswaList = [],
+    schoolSettings
+  } = params;
+
+  const emailLower = userEmail.toLowerCase().trim();
+  const emailPrefix = emailLower.split('@')[0] || '';
+  const usernameLower = loginUsername.toLowerCase().trim();
+  const fallbackHandle = formatHandleLabel(loginUsername || userEmail);
+
+  if (currentRole === 'guru' || currentRole === 'guru_quran' || currentRole === 'guru_bk') {
+    const matchedGuru = findActiveGuruByEmail(guruList, userEmail, currentRole, loginUsername);
+    if (matchedGuru?.nama) {
+      return {
+        displayName: matchedGuru.nama,
+        username: matchedGuru.username?.trim() || fallbackHandle
+      };
+    }
+    const readableFromHandle = fallbackHandle
+      ? fallbackHandle
+          .split(/[._-]+/)
+          .filter(Boolean)
+          .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ')
+      : currentRole === 'guru_quran'
+      ? "Guru Al-Qur'an"
+      : currentRole === 'guru_bk'
+      ? 'Guru BK'
+      : 'Guru Pengampu';
+    return {
+      displayName: readableFromHandle,
+      username: fallbackHandle
+    };
+  }
+
+  if (currentRole === 'staf' || currentRole === 'petugas_absensi') {
+    const matchedStaf = stafList.find(st => {
+      const u = st.username?.toLowerCase().trim() || '';
+      const e = st.email?.toLowerCase().trim() || '';
+      const ep = e.includes('@') ? e.split('@')[0] : e;
+      return (
+        (usernameLower && (u === usernameLower || e === usernameLower || ep === usernameLower)) ||
+        (emailLower && (e === emailLower || u === emailLower)) ||
+        (emailPrefix && (u === emailPrefix || ep === emailPrefix))
+      );
+    });
+    if (matchedStaf?.nama) {
+      return {
+        displayName: matchedStaf.nama,
+        username: matchedStaf.username?.trim() || fallbackHandle
+      };
+    }
+    return {
+      displayName: currentRole === 'petugas_absensi' ? 'Petugas Absensi' : 'Staf Tata Usaha',
+      username: fallbackHandle || (currentRole === 'petugas_absensi' ? 'petugas' : 'staf')
+    };
+  }
+
+  if (currentRole === 'siswa') {
+    const matchedSiswa = siswaList.find(s => {
+      const u = s.username?.toLowerCase().trim() || '';
+      const e = s.email?.toLowerCase().trim() || '';
+      const ep = e.includes('@') ? e.split('@')[0] : e;
+      const nis = s.nis?.toLowerCase().trim() || '';
+      const nisn = s.nisn?.toLowerCase().trim() || '';
+      return (
+        (usernameLower &&
+          (u === usernameLower ||
+            e === usernameLower ||
+            ep === usernameLower ||
+            nis === usernameLower ||
+            nisn === usernameLower)) ||
+        (emailLower && (e === emailLower || u === emailLower)) ||
+        (emailPrefix &&
+          (u === emailPrefix || ep === emailPrefix || nis === emailPrefix || nisn === emailPrefix))
+      );
+    });
+    if (matchedSiswa?.nama) {
+      return {
+        displayName: matchedSiswa.nama,
+        username: matchedSiswa.username?.trim() || matchedSiswa.nis || fallbackHandle
+      };
+    }
+    return {
+      displayName: 'Siswa / Wali Murid',
+      username: fallbackHandle
+    };
+  }
+
+  if (currentRole === 'kepsek') {
+    return {
+      displayName: schoolSettings?.kepalaSekolah || 'Kepala Sekolah',
+      username: fallbackHandle || 'kepsek'
+    };
+  }
+
+  return {
+    displayName: 'Administrator Sekolah',
+    username: fallbackHandle || 'admin'
+  };
 };
 
 export const filterBankSoalForGuru = (

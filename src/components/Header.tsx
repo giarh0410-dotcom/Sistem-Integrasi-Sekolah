@@ -9,7 +9,12 @@ import {
   FileSpreadsheet
 } from 'lucide-react';
 import { Role, SchoolSettings } from '../types/school';
-import { googleSignIn, googleSignOut } from '../lib/firebase';
+import {
+  FIREBASE_AUTHORIZED_DOMAINS_URL,
+  googleSignIn,
+  googleSignOut,
+  isUnauthorizedDomainError
+} from '../lib/firebase';
 import {
   getSheetsDbConfig,
   hasSheetsAppsScriptBridge,
@@ -44,7 +49,7 @@ export const Header: React.FC<HeaderProps> = ({
   firebaseSyncStatus = 'idle'
 }) => {
   const [loadingAuth, setLoadingAuth] = useState(false);
-  const [authBanner, setAuthBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [authBanner, setAuthBanner] = useState<{ type: 'success' | 'error'; text: string; unauthorizedDomain?: boolean } | null>(null);
   const [dbMode, setDbMode] = useState<'server-disk' | 'mongodb' | 'rtdb' | 'firestore'>('server-disk');
   const [sheetsConfig, setSheetsConfig] = useState<SheetsDatabaseConfig>(() => getSheetsDbConfig());
   const [sheetsAuthNeeded, setSheetsAuthNeeded] = useState(false);
@@ -154,13 +159,15 @@ export const Header: React.FC<HeaderProps> = ({
         }
       }
     } catch (err: any) {
+      const unauthorized = isUnauthorizedDomainError(err);
       setAuthBanner({
         type: 'error',
-        text: err?.message || 'Gagal menghubungkan akun Google. Pastikan pop-up browser tidak diblokir.'
+        text: err?.message || 'Gagal menghubungkan akun Google. Pastikan pop-up browser tidak diblokir.',
+        unauthorizedDomain: unauthorized,
       });
     } finally {
       setLoadingAuth(false);
-      setTimeout(() => setAuthBanner(null), 6000);
+      setTimeout(() => setAuthBanner(null), 10000);
     }
   };
 
@@ -342,13 +349,23 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Auth Status Notification Banner */}
       {authBanner && (
         <div className={`${authBanner.type === 'error' ? 'bg-rose-950/90 text-rose-200 border-rose-800' : 'bg-emerald-950/90 text-emerald-200 border-emerald-800'} text-xs px-4 py-2 border-t flex items-center justify-between max-w-[1400px] mx-auto`}>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {authBanner.type === 'error' ? (
               <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
             ) : (
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             )}
             <span>{authBanner.text}</span>
+            {authBanner.unauthorizedDomain && (
+              <a
+                href={FIREBASE_AUTHORIZED_DOMAINS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline font-bold text-white hover:text-rose-100 ml-1"
+              >
+                Buka Authorized Domains Firebase
+              </a>
+            )}
           </div>
           <button onClick={() => setAuthBanner(null)} className="text-slate-400 hover:text-white">✕</button>
         </div>

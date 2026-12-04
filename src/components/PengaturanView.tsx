@@ -76,7 +76,12 @@ import {
   TujuanPembelajaranRapor,
   KokurikulerItem
 } from '../types/school';
-import { googleSignIn, googleSignOut } from '../lib/firebase';
+import {
+  FIREBASE_AUTHORIZED_DOMAINS_URL,
+  googleSignIn,
+  googleSignOut,
+  isUnauthorizedDomainError
+} from '../lib/firebase';
 import { getFonnteDeviceStatus, sendFonnteMessage, FonnteDeviceStatus } from '../lib/fonnte';
 import { safeRestoreStorageValue, safeSetStorageItem, unwrapStoredString } from '../utils/safeStorage';
 import {
@@ -194,7 +199,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [showAppsScriptGuide, setShowAppsScriptGuide] = useState(false);
   const [sheetsBusy, setSheetsBusy] = useState(false);
   const [sheetsAuthBusy, setSheetsAuthBusy] = useState(false);
-  const [sheetsFeedback, setSheetsFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [sheetsFeedback, setSheetsFeedback] = useState<{ type: 'success' | 'error'; text: string; unauthorizedHost?: string } | null>(null);
   const [workspaceConfirm, setWorkspaceConfirm] = useState<WorkspaceConfirmAction | null>(null);
 
   // Centralized Server Database State
@@ -1702,9 +1707,13 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             });
             return '';
           } catch (err: any) {
+            const unauthorizedHost = isUnauthorizedDomainError(err) && typeof window !== 'undefined'
+              ? window.location.hostname
+              : undefined;
             setSheetsFeedback({
               type: 'error',
               text: err?.message || 'Gagal menghubungkan akun Google.',
+              unauthorizedHost,
             });
             return '';
           } finally {
@@ -2404,20 +2413,43 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
 
               <div className="p-6 space-y-6">
                 {sheetsFeedback && (
-                  <div className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+                  <div className={`p-3.5 rounded-xl border text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                     sheetsFeedback.type === 'success'
                       ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
                       : 'bg-rose-950/50 border-rose-500/40 text-rose-200'
                   }`}>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-start gap-2">
                       {sheetsFeedback.type === 'success' ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                       ) : (
-                        <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                        <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                       )}
-                      <span>{sheetsFeedback.text}</span>
+                      <div className="space-y-2">
+                        <span>{sheetsFeedback.text}</span>
+                        {sheetsFeedback.unauthorizedHost && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(sheetsFeedback.unauthorizedHost!);
+                              }}
+                              className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                            >
+                              <Copy className="w-3 h-3" /> Salin {sheetsFeedback.unauthorizedHost}
+                            </button>
+                            <a
+                              href={FIREBASE_AUTHORIZED_DOMAINS_URL}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[11px] font-bold flex items-center gap-1"
+                            >
+                              <ExternalLink className="w-3 h-3" /> Buka Authorized Domains Firebase
+                            </a>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <button type="button" onClick={() => setSheetsFeedback(null)} className="text-slate-400 hover:text-white">✕</button>
+                    <button type="button" onClick={() => setSheetsFeedback(null)} className="text-slate-400 hover:text-white self-end sm:self-center">✕</button>
                   </div>
                 )}
 

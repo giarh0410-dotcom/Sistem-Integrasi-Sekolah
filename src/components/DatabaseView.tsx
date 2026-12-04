@@ -51,7 +51,9 @@ import {
   FileDown,
   Loader2,
   CopyCheck,
-  KeyRound
+  KeyRound,
+  Copy,
+  ExternalLink
 } from 'lucide-react';
 import { Siswa, Guru, Staf, RombelKelas, MataPelajaranItem, ScheduleSlot, SubTab, EkstrakurikulerItem } from '../types/school';
 import { INITIAL_ROMBEL, INITIAL_MAPEL, INITIAL_EKSKUL } from '../data/mockData';
@@ -64,7 +66,7 @@ import { SiswaPhotoImportModal } from './SiswaPhotoImportModal';
 import { downloadSingleStudentPhoto } from '../utils/photoDownload';
 import { exportAllToGoogleSheets } from '../lib/googleDriveSync';
 import { getSheetsDbConfig, hasSheetsAppsScriptBridge, hasSheetsOAuthToken } from '../lib/sheetsDatabase';
-import { googleSignIn } from '../lib/firebase';
+import { FIREBASE_AUTHORIZED_DOMAINS_URL, googleSignIn, isUnauthorizedDomainError } from '../lib/firebase';
 import { WorkspaceConfirmModal, WorkspaceConfirmAction } from './WorkspaceConfirmModal';
 import { exportSiswaToExcel, exportSiswaToCsv, exportSiswaToPdf, exportSiswaCredentialsToExcel } from '../lib/exportSiswa';
 import { exportGuruToExcel, exportGuruToCsv, exportGuruToPdf, exportGuruCredentialsToExcel } from '../lib/exportGuru';
@@ -186,6 +188,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const [syncingToDrive, setSyncingToDrive] = useState(false);
   const [databaseSpreadsheetUrl, setDatabaseSpreadsheetUrl] = useState<string | null>(() => getSheetsDbConfig().spreadsheetUrl || null);
   const [workspaceConfirm, setWorkspaceConfirm] = useState<WorkspaceConfirmAction | null>(null);
+  const [unauthorizedDomainHost, setUnauthorizedDomainHost] = useState<string | null>(null);
 
   const runSheetsSync = async (overrideToken?: string) => {
     setSyncingToDrive(true);
@@ -256,8 +259,13 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               setWorkspaceConfirm(null);
               return;
             }
+            setUnauthorizedDomainHost(null);
             await runSheetsSync(freshToken);
           } catch (err: any) {
+            if (isUnauthorizedDomainError(err)) {
+              const host = typeof window !== 'undefined' ? window.location.hostname : '';
+              setUnauthorizedDomainHost(host || 'domain-ini');
+            }
             showToast(err?.message || 'Gagal menghubungkan akun Google.', 'error');
             setSyncingToDrive(false);
             setWorkspaceConfirm(null);
@@ -309,9 +317,10 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
 
   const showToast = (text: string, type: 'success' | 'warning' | 'error' = 'success') => {
     setToastMsg({ text, type });
+    const duration = type === 'error' ? 10_000 : 4_000;
     setTimeout(() => {
       setToastMsg(prev => (prev?.text === text ? null : prev));
-    }, 3800);
+    }, duration);
   };
 
   // --- Helper: Robust Student <-> Kelas / Rombel Matching ---
@@ -2153,10 +2162,10 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
 
   return (
     <div className="space-y-6 min-w-0 max-w-full">
-      {/* Floating Toast Notification */}
+      {/* Floating Toast Notification (positioned below sticky Header) */}
       {toastMsg && (
         <div
-          className={`fixed top-5 right-5 z-[100] max-w-md px-4 py-3 rounded-xl border shadow-2xl backdrop-blur-md flex items-center gap-2.5 text-xs font-bold animate-in fade-in slide-in-from-top-3 duration-200 ${
+          className={`fixed top-20 right-5 z-[100] max-w-lg px-4 py-3 rounded-xl border shadow-2xl backdrop-blur-md flex items-start gap-2.5 text-xs font-bold leading-relaxed animate-in fade-in slide-in-from-top-3 duration-200 ${
             toastMsg.type === 'success'
               ? 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200'
               : toastMsg.type === 'warning'
@@ -2165,15 +2174,15 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
           }`}
         >
           {toastMsg.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
           ) : (
-            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           )}
           <span className="flex-1">{toastMsg.text}</span>
           <button
             type="button"
             onClick={() => setToastMsg(null)}
-            className="text-slate-400 hover:text-white p-0.5 rounded"
+            className="text-slate-400 hover:text-white p-0.5 rounded shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -2260,6 +2269,47 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
           </button>
         </div>
       </div>
+
+      {unauthorizedDomainHost && (
+        <div className="p-4 bg-rose-950/40 border border-rose-500/40 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
+          <div className="space-y-1">
+            <p className="font-extrabold text-rose-200 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              Domain <code className="px-1.5 py-0.5 rounded bg-rose-900/60 text-white">{unauthorizedDomainHost}</code> Belum Diizinkan di Firebase Auth
+            </p>
+            <p className="text-[11px] text-rose-200/80 leading-relaxed">
+              Tambahkan domain di atas pada menu <strong>Firebase Console &gt; Authentication &gt; Settings &gt; Authorized domains</strong> agar Login Google berfungsi di alamat ini (atau gunakan Jembatan Apps Script / Server Terpusat di menu Pengaturan tanpa login Google).
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(unauthorizedDomainHost);
+                showToast(`Domain "${unauthorizedDomainHost}" disalin!`, 'success');
+              }}
+              className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" /> Salin Domain
+            </button>
+            <a
+              href={FIREBASE_AUTHORIZED_DOMAINS_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-[11px] font-bold flex items-center gap-1.5"
+            >
+              <ExternalLink className="w-3.5 h-3.5" /> Buka Authorized Domains
+            </a>
+            <button
+              type="button"
+              onClick={() => setUnauthorizedDomainHost(null)}
+              className="px-2.5 py-2 text-slate-300 hover:text-white rounded-xl text-[11px] font-bold cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Quick Sub-Tab Navigation */}
       <div className="flex flex-wrap items-center gap-2 bg-[#121212] p-2 rounded-xl border border-slate-800 shadow-sm">

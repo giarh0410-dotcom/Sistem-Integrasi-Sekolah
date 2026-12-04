@@ -83,6 +83,18 @@ export async function disconnectFromMongoDB(): Promise<void> {
 
 let mongoCooldownUntil = 0;
 let lastMongoFailMessage = '';
+let mongoFallbackLogged = false;
+
+function formatFriendlyMongoWarning(err: any): string {
+  const raw = String(err?.message || '').toLowerCase();
+  if (raw.includes('ssl') || raw.includes('tlsv1') || raw.includes('alert')) {
+    return 'Koneksi MongoDB eksternal ditolak saat handshake SSL/TLS (pastikan Network Access / IP Whitelist MongoDB Atlas mengizinkan akses server); server otomatis memakai Built-in Storage.';
+  }
+  if (raw.includes('timed out') || raw.includes('timeout') || raw.includes('enotfound') || raw.includes('econnrefused')) {
+    return 'Server MongoDB eksternal tidak merespons (timeout/unreachable); server otomatis memakai Built-in Storage.';
+  }
+  return 'Koneksi MongoDB eksternal tidak tersedia saat ini; server otomatis memakai Built-in Storage.';
+}
 
 async function getMongoDb(): Promise<Db | null> {
   const uri = getNormalizedMongoUri();
@@ -98,6 +110,7 @@ async function getMongoDb(): Promise<Db | null> {
         serverSelectionTimeoutMS: 3500,
         connectTimeoutMS: 3500,
         socketTimeoutMS: 15000,
+        autoSelectFamily: false,
       });
       await client.connect();
       try {
@@ -133,11 +146,15 @@ async function tryGetMongoDb(): Promise<{ db: Db | null; warning?: string }> {
   }
   try {
     const db = await getMongoDb();
+    mongoFallbackLogged = false;
     return { db };
   } catch (err: any) {
-    mongoCooldownUntil = Date.now() + 60_000;
-    lastMongoFailMessage = `MongoDB eksternal tidak dapat dijangkau dari server saat ini (${sanitizeRtdbError(err?.message || 'connection error')}); server otomatis memakai Built-in Storage.`;
-    console.warn('[Server DB Fallback]', lastMongoFailMessage);
+    mongoCooldownUntil = Date.now() + 5 * 60_000;
+    lastMongoFailMessage = formatFriendlyMongoWarning(err);
+    if (!mongoFallbackLogged) {
+      mongoFallbackLogged = true;
+      console.info('[Server DB] Menggunakan Built-in Storage (MongoDB eksternal tidak dapat dijangkau).');
+    }
     return { db: null, warning: lastMongoFailMessage };
   }
 }
@@ -471,8 +488,9 @@ app.get('/api/db/status', async (_req, res) => {
         updatedAt: new Date().toISOString(),
       });
     } catch (err: any) {
-      mongoCooldownUntil = Date.now() + 60_000;
-      fallbackWarning = `MongoDB ping gagal (${sanitizeRtdbError(err?.message || 'ping error')}); server otomatis memakai Built-in Storage.`;
+      mongoCooldownUntil = Date.now() + 5 * 60_000;
+      lastMongoFailMessage = formatFriendlyMongoWarning(err);
+      fallbackWarning = lastMongoFailMessage;
     }
   }
 

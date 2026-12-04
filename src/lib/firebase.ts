@@ -73,6 +73,14 @@ export const initAuth = (
   });
 };
 
+export const FIREBASE_AUTHORIZED_DOMAINS_URL = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`;
+
+export function isUnauthorizedDomainError(error: unknown): boolean {
+  const code = String((error as any)?.code || '').toLowerCase();
+  const msg = String((error as any)?.message || error || '').toLowerCase();
+  return code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain');
+}
+
 export const googleSignIn = async (): Promise<{ user: User; accessToken: string } | null> => {
   if (inFlightSignIn) {
     return inFlightSignIn;
@@ -103,6 +111,16 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
       if (code === 'auth/popup-blocked') {
         console.warn('Google Sign-In popup diblokir oleh browser.');
         throw new Error('Pop-up login Google diblokir browser. Izinkan pop-up untuk situs ini lalu coba lagi.');
+      }
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        console.warn(`Google Sign-In domain belum terdaftar di Firebase Auth: ${host}`);
+        const enrichedErr: any = new Error(
+          `Domain "${host}" belum diizinkan di Firebase Authentication (auth/unauthorized-domain). Tambahkan "${host}" di Firebase Console > Authentication > Settings > Authorized domains, atau gunakan Jembatan Apps Script / Server Terpusat.`
+        );
+        enrichedErr.code = 'auth/unauthorized-domain';
+        enrichedErr.hostname = host;
+        throw enrichedErr;
       }
       console.warn('Google Sign-In gagal:', error?.message || error);
       throw error;

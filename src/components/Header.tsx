@@ -23,6 +23,11 @@ import {
   hasSheetsOAuthToken,
   SheetsDatabaseConfig
 } from '../lib/sheetsDatabase';
+import {
+  fetchServerDbStatus,
+  getServerDbOverride,
+  SERVER_OWNER_EMAIL
+} from '../lib/serverDatabase';
 import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface HeaderProps {
@@ -87,25 +92,22 @@ export const Header: React.FC<HeaderProps> = ({
   useEffect(() => {
     let active = true;
     const checkDbMode = async () => {
-      try {
-        if (
-          typeof window !== 'undefined' &&
-          localStorage.getItem('edu_db_engine_override') === 'firestore'
-        ) {
-          if (active) setDbMode('firestore');
-          return;
-        }
-      } catch {
-        // ignore storage errors
+      const override = getServerDbOverride();
+      if (override === 'firestore') {
+        if (active) setDbMode('firestore');
+        return;
       }
       try {
-        const res = await fetch('/api/db/status', { cache: 'no-store' });
-        if (!res.ok) {
-          if (active) setDbMode('firestore');
+        const data = await fetchServerDbStatus();
+        if (!active) return;
+        const isEmptyEphemeralDisk =
+          data.mode === 'server-disk' &&
+          data.ephemeral === true &&
+          (data.totalRecords ?? 0) === 0;
+        if (override === 'auto' && isEmptyEphemeralDisk) {
+          setDbMode('firestore');
           return;
         }
-        const data = (await res.json().catch(() => ({}))) as { connected?: boolean; mode?: string };
-        if (!active) return;
         if (data.connected && data.mode === 'firestore-mongodb') {
           setDbMode('mongodb');
         } else if (data.connected && data.mode === 'firebase-rtdb') {
@@ -124,13 +126,15 @@ export const Header: React.FC<HeaderProps> = ({
       void checkDbMode();
     };
     window.addEventListener('edu-server-engine-changed', handleEngineChanged);
-    const interval = setInterval(checkDbMode, 8000);
+    window.addEventListener('edu-server-url-changed', handleEngineChanged);
+    const interval = setInterval(checkDbMode, 15000);
     return () => {
       active = false;
       clearInterval(interval);
       window.removeEventListener('edu-server-engine-changed', handleEngineChanged);
+      window.removeEventListener('edu-server-url-changed', handleEngineChanged);
     };
-  }, [firebaseSyncStatus, schoolSettings?.databaseMode]);
+  }, [firebaseSyncStatus, schoolSettings?.databaseMode, schoolSettings?.serverApiUrl]);
 
   const isSheetsEnabled = sheetsConfig.enabled || schoolSettings?.databaseMode === 'google_sheets';
   const hasOAuthToken = hasSheetsOAuthToken(userGoogleToken);
@@ -266,11 +270,11 @@ export const Header: React.FC<HeaderProps> = ({
                 : firebaseSyncStatus === 'local'
                 ? 'Kuota tulis harian Firestore sedang penuh. Data disimpan di penyimpanan lokal.'
                 : dbMode === 'mongodb'
-                ? 'Database Server Terpusat (MongoDB) aktif — semua perangkat dapat mengakses data dimanapun berada'
+                ? `Database Server Terpusat (${SERVER_OWNER_EMAIL} / MongoDB) aktif — semua perangkat dapat mengakses data dimanapun berada`
                 : dbMode === 'rtdb'
-                ? 'Database Server Terpusat (Firebase Realtime DB) aktif — sinkronisasi lintas perangkat'
+                ? `Database Server Terpusat (${SERVER_OWNER_EMAIL} / Realtime DB) aktif — sinkronisasi lintas perangkat`
                 : dbMode === 'server-disk'
-                ? 'Database Server Terpusat Aktif — semua data tersimpan di server & dapat diakses lintas perangkat'
+                ? `Database Server Terpusat (${SERVER_OWNER_EMAIL}) aktif — semua data tersimpan di server & dapat diakses lintas perangkat`
                 : 'Sistem Sinkronisasi Otomatis Cloud Firebase'
             }
           >

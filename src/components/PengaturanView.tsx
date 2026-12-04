@@ -102,15 +102,23 @@ import {
   saveSheetsDbConfig,
   SheetsDatabaseConfig
 } from '../lib/sheetsDatabase';
-import { invalidateBackendStatusCache } from '../lib/firebaseSync';
+import { invalidateBackendStatusCache, pullAllCollectionsFromFirestoreDirect } from '../lib/firebaseSync';
 import {
   ALL_SERVER_SYNC_COLLECTIONS,
+  buildShareableVercelServerLink,
+  DEFAULT_REMOTE_SERVER_URL,
   fetchServerDbStatus,
   fetchServerFullSnapshot,
+  FIRESTORE_DATABASE_ID,
+  getConfiguredServerApiUrl,
   getServerDbOverride,
+  normalizeServerApiUrl,
   pushServerFullSnapshot,
+  SERVER_OWNER_EMAIL,
   ServerDbStatusResponse,
-  setServerDbOverride
+  setConfiguredServerApiUrl,
+  setServerDbOverride,
+  VERCEL_APP_URL
 } from '../lib/serverDatabase';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { WorkspaceConfirmModal, WorkspaceConfirmAction } from './WorkspaceConfirmModal';
@@ -214,6 +222,9 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [serverLoading, setServerLoading] = useState(false);
   const [serverBusy, setServerBusy] = useState(false);
   const [serverFeedback, setServerFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [serverUrlInput, setServerUrlInput] = useState<string>(
+    () => getConfiguredServerApiUrl() || schoolSettings.serverApiUrl || DEFAULT_REMOTE_SERVER_URL
+  );
 
   const refreshServerStatus = async () => {
     setServerLoading(true);
@@ -244,8 +255,18 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
       if (latest.spreadsheetId) setSheetIdInput(latest.spreadsheetId);
       if (latest.appsScriptUrl !== undefined) setAppsScriptInput(latest.appsScriptUrl);
     };
+    const syncServerUrlListener = () => {
+      const activeRemote = getConfiguredServerApiUrl();
+      if (activeRemote) {
+        setServerUrlInput(activeRemote);
+      }
+    };
     window.addEventListener('edu-sheets-config-updated', syncListener);
-    return () => window.removeEventListener('edu-sheets-config-updated', syncListener);
+    window.addEventListener('edu-server-url-changed', syncServerUrlListener);
+    return () => {
+      window.removeEventListener('edu-sheets-config-updated', syncListener);
+      window.removeEventListener('edu-server-url-changed', syncServerUrlListener);
+    };
   }, []);
 
   // Fonnte Token local testing & editing state
@@ -1639,6 +1660,10 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
         const effectiveSheetId = extractSpreadsheetId(sheetIdInput || sheetsConfig.spreadsheetId || schoolSettings.googleSyncSpreadsheetId || '');
         const shareableUrl = effectiveSheetId ? buildShareableSheetsLink(effectiveSheetId, sheetsConfig.appsScriptUrl) : '';
         const serverAccessUrl = typeof window !== 'undefined' ? window.location.origin : '';
+        const activeConfiguredServer = getConfiguredServerApiUrl();
+        const resolvedEndpointLabel =
+          serverStatus?.resolvedServerUrl || activeConfiguredServer || serverAccessUrl || DEFAULT_REMOTE_SERVER_URL;
+        const shareableVercelUrl = buildShareableVercelServerLink(serverUrlInput || activeConfiguredServer);
 
         const readLocalCollection = (colName: string): any[] => {
           try {
@@ -1878,6 +1903,95 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
           } finally {
             setServerBusy(false);
           }
+        };
+
+        const handleSaveRemoteServerUrl = async (rawTargetUrl: string) => {
+          const trimmed = rawTargetUrl.trim();
+          const normalized = trimmed ? normalizeServerApiUrl(trimmed) : '';
+          if (trimmed && !normalized) {
+            setServerFeedback({
+              type: 'error',
+              text: 'Masukkan URL server https://... yang valid (contoh: https://ais-pre-...run.app).',
+            });
+            return;
+          }
+
+          setServerBusy(true);
+          setServerFeedback(null);
+          try {
+            const saved = setConfiguredServerApiUrl(normalized);
+            setServerUrlInput(saved || '');
+            setServerDbOverride('server');
+            invalidateBackendStatusCache();
+
+            const status = await fetchServerDbStatus(saved || undefined);
+            setServerStatus(status);
+            setSchoolSettings((prev) => ({
+              ...prev,
+              serverApiUrl: saved || '',
+              databaseMode: 'server',
+            }));
+
+            const targetDisplay = status.resolvedServerUrl || saved || serverAccessUrl;
+            setServerFeedback({
+              type: status.connected ? 'success' : 'error',
+              text: status.connected
+                ? `Terhubung ke server ${SERVER_OWNER_EMAIL} (${targetDisplay}) — tersedia ${status.totalRecords ?? 0} data (${status.totalCollections ?? 0} koleksi).`
+                : `URL disimpan, namun server ${targetDisplay} belum merespons (${status.error || 'Offline'}).`,
+            });
+          } catch (err: any) {
+            setServerFeedback({
+              type: 'error',
+              text: err?.message || 'Gagal menghubungkan ke server tujuan.',
+            });
+          } finally {
+            setServerBusy(false);
+          }
+        };
+
+        const handleRequestMigrateFirestoreToServer = () => {
+          const targetEndpoint = normalizeServerApiUrl(serverUrlInput) || activeConfiguredServer || serverAccessUrl;
+          setWorkspaceConfirm({
+            title: `Salin Data Firestore ke Server (${SERVER_OWNER_EMAIL})`,
+            description: `Sistem akan mengambil koleksi terbaru dari Firestore (${FIRESTORE_DATABASE_ID}) serta melengkapi dengan data aktif di perangkat ini, lalu menyimpannya ke Server Terpusat agar ${VERCEL_APP_URL} dan semua perangkat langsung sinkron.`,
+            targetLabel: `${SERVER_OWNER_EMAIL} — ${targetEndpoint}`,
+            affectedItems: [
+              `Sumber Firestore DB: ${FIRESTORE_DATABASE_ID}`,
+              `Target Server: ${targetEndpoint}`,
+              `${ALL_SERVER_SYNC_COLLECTIONS.length} koleksi sekolah, CBT, rapor, administrasi & Kasir POS`,
+            ],
+            confirmLabel: 'Ya, Salin Firestore → Server',
+            variant: 'primary',
+            onConfirm: async () => {
+              setServerBusy(true);
+              setServerFeedback(null);
+              try {
+                const directRes = await pullAllCollectionsFromFirestoreDirect(ALL_SERVER_SYNC_COLLECTIONS);
+                const mergedSnapshot: Record<string, any[]> = { ...buildFullSnapshot(true) };
+                for (const [colName, colItems] of Object.entries(directRes.collections)) {
+                  if (Array.isArray(colItems) && colItems.length > 0) {
+                    mergedSnapshot[colName] = colItems;
+                  }
+                }
+                const pushRes = await pushServerFullSnapshot(mergedSnapshot, false);
+                await refreshServerStatus();
+                setServerFeedback({
+                  type: 'success',
+                  text: directRes.quotaLimited
+                    ? `Berhasil menyalin ${pushRes.totalCollections} koleksi (${pushRes.totalRecords} data) dari cache/aplikasi ke ${pushRes.engineLabel} (sebagian baca Firestore dibatasi kuota).`
+                    : `Berhasil menyalin ${pushRes.totalCollections} koleksi (${pushRes.totalRecords} data) dari Firestore ke ${pushRes.engineLabel} (${SERVER_OWNER_EMAIL}).`,
+                });
+              } catch (err: any) {
+                setServerFeedback({
+                  type: 'error',
+                  text: err?.message || 'Gagal menyalin data dari Firestore ke Server.',
+                });
+              } finally {
+                setServerBusy(false);
+                setWorkspaceConfirm(null);
+              }
+            },
+          });
         };
 
         const handleSaveSheetLink = () => {
@@ -2256,6 +2370,98 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                   </div>
                 )}
 
+                {/* KONEKSI DOMAIN VERCEL <-> SERVER GIARH0410@GMAIL.COM */}
+                <div className="p-4 bg-[#161922] border border-sky-500/35 rounded-xl space-y-3.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <h4 className="text-xs font-extrabold text-sky-300 flex items-center gap-2">
+                        <Globe className="w-4 h-4 text-sky-400 shrink-0" />
+                        Koneksi Domain Vercel ↔ Server {SERVER_OWNER_EMAIL}
+                      </h4>
+                      <p className="text-[11px] text-slate-400">
+                        Hubungkan <span className="text-slate-200 font-semibold">{VERCEL_APP_URL}</span> langsung ke server pusat <span className="text-sky-300 font-semibold">{SERVER_OWNER_EMAIL}</span>.
+                      </p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-200 shrink-0">
+                      Firestore ID: {FIRESTORE_DATABASE_ID.slice(0, 22)}…
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
+                    <div className="p-2.5 bg-[#12141b] border border-slate-800 rounded-lg">
+                      <span className="text-slate-400 block">Akun Pemilik Server</span>
+                      <span className="font-bold text-white font-mono">{SERVER_OWNER_EMAIL}</span>
+                    </div>
+                    <div className="p-2.5 bg-[#12141b] border border-slate-800 rounded-lg min-w-0">
+                      <span className="text-slate-400 block">Endpoint Server Aktif Saat Ini</span>
+                      <span className="font-bold text-emerald-300 font-mono truncate block" title={resolvedEndpointLabel}>
+                        {resolvedEndpointLabel}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-[11px] font-bold text-slate-300 block">
+                      URL Server Pusat ({SERVER_OWNER_EMAIL})
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="url"
+                        value={serverUrlInput}
+                        onChange={(e) => setServerUrlInput(e.target.value)}
+                        placeholder={DEFAULT_REMOTE_SERVER_URL}
+                        className="flex-1 bg-[#101218] border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={serverBusy}
+                        onClick={() => void handleSaveRemoteServerUrl(serverUrlInput)}
+                        className="px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
+                      >
+                        {serverBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
+                        Simpan & Hubungkan
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={serverBusy}
+                        onClick={() => {
+                          setServerUrlInput(DEFAULT_REMOTE_SERVER_URL);
+                          void handleSaveRemoteServerUrl(DEFAULT_REMOTE_SERVER_URL);
+                        }}
+                        className="px-3 py-1.5 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/35 rounded-lg text-[11px] font-bold cursor-pointer"
+                      >
+                        Pakai Server {SERVER_OWNER_EMAIL}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={serverBusy}
+                        onClick={() => {
+                          setServerUrlInput('');
+                          void handleSaveRemoteServerUrl('');
+                        }}
+                        className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-[11px] font-bold cursor-pointer"
+                      >
+                        Pakai Server Domain Ini
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(shareableVercelUrl);
+                          setServerFeedback({
+                            type: 'success',
+                            text: `Tautan Vercel otomatis terhubung ke server disalin: ${shareableVercelUrl}`,
+                          });
+                        }}
+                        className="px-3 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border border-emerald-500/35 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Share2 className="w-3.5 h-3.5" /> Salin Link vercel.app/?serverUrl=...
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 {/* Multi-device Server Access URL */}
                 <div className="p-4 bg-[#181818] border border-slate-800 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1 min-w-0">
@@ -2264,28 +2470,29 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                       Alamat Akses Perangkat Lain (HP / Laptop / Tablet)
                     </h4>
                     <p className="text-[11px] text-slate-400 truncate font-mono">
-                      {serverAccessUrl || 'https://...'}
+                      {shareableVercelUrl || serverAccessUrl || 'https://...'}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => {
-                      if (serverAccessUrl) {
-                        navigator.clipboard.writeText(serverAccessUrl);
+                      const linkToCopy = shareableVercelUrl || serverAccessUrl;
+                      if (linkToCopy) {
+                        navigator.clipboard.writeText(linkToCopy);
                         setServerFeedback({
                           type: 'success',
-                          text: 'Alamat aplikasi server berhasil disalin! Buka alamat tersebut di perangkat lain untuk langsung mengakses data server.',
+                          text: 'Tautan akses server berhasil disalin! Buka alamat tersebut di perangkat lain untuk langsung mengakses data server.',
                         });
                       }
                     }}
                     className="px-3.5 py-2 bg-sky-600/20 hover:bg-sky-600/30 text-sky-200 border border-sky-500/40 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
-                    <Copy className="w-3.5 h-3.5" /> Salin Alamat Server
+                    <Copy className="w-3.5 h-3.5" /> Salin Tautan Akses
                   </button>
                 </div>
 
-                {/* Server Actions: Push All, Pull All, Download Snapshot */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {/* Server Actions: Push All, Pull All, Migrate Firestore, Download Snapshot */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <button
                     type="button"
                     disabled={serverBusy}
@@ -2293,7 +2500,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                     className="py-3 px-4 bg-sky-600 hover:bg-sky-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-sky-600/20 cursor-pointer disabled:opacity-60"
                   >
                     {serverBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
-                    Kirim & Simpan Semua ke Server
+                    Kirim & Simpan ke Server
                   </button>
                   <button
                     type="button"
@@ -2302,7 +2509,16 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                     className="py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-600/20 cursor-pointer disabled:opacity-60"
                   >
                     {serverBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                    Muat Data Terbaru dari Server
+                    Muat Data dari Server
+                  </button>
+                  <button
+                    type="button"
+                    disabled={serverBusy}
+                    onClick={handleRequestMigrateFirestoreToServer}
+                    className="py-3 px-4 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-indigo-600/20 cursor-pointer disabled:opacity-60"
+                  >
+                    {serverBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Database className="w-4 h-4" />}
+                    Salin Firestore → Server
                   </button>
                   <button
                     type="button"
@@ -2311,7 +2527,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                     className="py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl text-xs border border-slate-700 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
                   >
                     <FileText className="w-4 h-4 text-sky-400" />
-                    Unduh Backup Server (.json)
+                    Unduh Backup (.json)
                   </button>
                 </div>
 

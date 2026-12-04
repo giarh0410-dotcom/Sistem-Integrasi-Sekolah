@@ -733,6 +733,7 @@ export interface SchoolSettings {
   googleSyncLastTime?: string;
   googleSyncStatus?: 'idle' | 'syncing' | 'success' | 'failed';
   databaseMode?: 'server' | 'google_sheets' | 'firestore';
+  serverApiUrl?: string;
   sheetsAppsScriptUrl?: string;
   sheetsAutoSyncConfirmed?: boolean;
   bankVaName?: string;

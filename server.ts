@@ -24,6 +24,43 @@ dotenv.config();
 const app = express();
 const PORT = 3000;
 
+const SERVER_OWNER_EMAIL = 'giarh0410@gmail.com';
+const FIRESTORE_DATABASE_ID = 'ai-studio-sisteminformasis-8f662e94-f7ce-4b77-9d88-7410502cfa37';
+
+const ALLOWED_CORS_ORIGIN_PATTERNS = [
+  /^https:\/\/sistem-integrasi-sekolah\.vercel\.app$/i,
+  /^https:\/\/[a-z0-9-]+\.vercel\.app$/i,
+  /^https:\/\/[a-z0-9-]+\.asia-southeast1\.run\.app$/i,
+  /^https:\/\/[a-z0-9-]+\.run\.app$/i,
+  /^http:\/\/localhost(:\d+)?$/i,
+  /^http:\/\/127\.0\.0\.1(:\d+)?$/i,
+];
+
+function isAllowedCorsOrigin(origin: string): boolean {
+  if (!origin) return false;
+  const appUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (appUrl && origin.toLowerCase() === appUrl.toLowerCase()) return true;
+  return ALLOWED_CORS_ORIGIN_PATTERNS.some((re) => re.test(origin));
+}
+
+app.use((req, res, next) => {
+  const origin = String(req.headers.origin || '').trim();
+  if (origin && isAllowedCorsOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-Requested-With, X-Server-Sync-Account'
+    );
+    res.setHeader('Access-Control-Max-Age', '86400');
+  }
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+  next();
+});
+
 app.use(express.json({ limit: '10mb' }));
 
 // Prevent accidental HTTP exposure of any .env files in static/Vite directories
@@ -35,7 +72,11 @@ app.use((req, res, next) => {
 });
 
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok' });
+  res.json({
+    status: 'ok',
+    serverOwner: SERVER_OWNER_EMAIL,
+    firestoreDatabaseId: FIRESTORE_DATABASE_ID,
+  });
 });
 
 // Server-side MongoDB-compatible Firestore connection (reads MONGODB_URI exclusively from process.env)
@@ -443,6 +484,7 @@ function isSameOriginOrCustomClientRequest(req: express.Request): boolean {
   const customHeader = String(req.headers['x-requested-with'] || '');
   if (customHeader === 'SistemInformasiSekolah') return true;
   const origin = String(req.headers.origin || '');
+  if (origin && isAllowedCorsOrigin(origin)) return true;
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
   if (origin && host) {
     try {
@@ -480,6 +522,9 @@ app.get('/api/db/status', async (_req, res) => {
         connected: true,
         mode: 'firestore-mongodb',
         engineLabel: 'MongoDB Cloud Server',
+        serverOwner: SERVER_OWNER_EMAIL,
+        firestoreDatabaseId: FIRESTORE_DATABASE_ID,
+        isVercel: Boolean(process.env.VERCEL),
         persistent: true,
         database: db.databaseName,
         totalCollections,
@@ -506,6 +551,9 @@ app.get('/api/db/status', async (_req, res) => {
         connected: true,
         mode: 'firebase-rtdb',
         engineLabel: 'Firebase Realtime DB Server',
+        serverOwner: SERVER_OWNER_EMAIL,
+        firestoreDatabaseId: FIRESTORE_DATABASE_ID,
+        isVercel: Boolean(process.env.VERCEL),
         persistent: true,
         database: rtdb.url,
         totalCollections: keys.length,
@@ -524,6 +572,9 @@ app.get('/api/db/status', async (_req, res) => {
     connected: true,
     mode: 'server-disk',
     engineLabel: 'Server Terpusat (Built-in Storage)',
+    serverOwner: SERVER_OWNER_EMAIL,
+    firestoreDatabaseId: FIRESTORE_DATABASE_ID,
+    isVercel: Boolean(process.env.VERCEL),
     persistent: !serverStorageLoc.ephemeral,
     ephemeral: serverStorageLoc.ephemeral,
     totalCollections: summary.totalCollections,
@@ -3512,7 +3563,11 @@ if (typeof customElements !== 'undefined' && !customElements.get('vite-error-ove
   process.once('SIGINT', shutdown);
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+export default app;
+
+if (!process.env.VERCEL && !process.env.VERCEL_ENV) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

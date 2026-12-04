@@ -26,6 +26,14 @@ import {
   sheetsClearCollection,
 } from './sheetsDatabase';
 
+import {
+  buildServerApiUrl,
+  getServerDbOverride,
+  invalidateServerBaseUrlCache,
+  resolveActiveServerBaseUrl,
+  SERVER_OWNER_EMAIL,
+} from './serverDatabase';
+
 // Server database backend state (MongoDB, Firebase RTDB, or Built-in Server Storage)
 let mongoBackendCache: { checkedAt: number; active: boolean; enabled: boolean; transientFailure?: boolean } | null = null;
 let mongoStatusInFlight: Promise<boolean> | null = null;
@@ -33,18 +41,16 @@ let mongoStatusInFlight: Promise<boolean> | null = null;
 export function invalidateBackendStatusCache(): void {
   mongoBackendCache = null;
   mongoStatusInFlight = null;
+  serverRelayUnavailable = false;
+  invalidateServerBaseUrlCache();
 }
 
 export async function isMongoBackendActive(forceRefresh = false): Promise<boolean> {
-  if (typeof window !== 'undefined') {
-    try {
-      if (localStorage.getItem('edu_db_engine_override') === 'firestore') {
-        return false;
-      }
-    } catch {
-      // ignore storage errors
-    }
+  const override = getServerDbOverride();
+  if (override === 'firestore') {
+    return false;
   }
+
   const now = Date.now();
   if (!forceRefresh && mongoBackendCache) {
     const ttl = mongoBackendCache.active
@@ -64,28 +70,22 @@ export async function isMongoBackendActive(forceRefresh = false): Promise<boolea
 
   mongoStatusInFlight = (async () => {
     try {
-      const res = await fetchWithTimeout(
-        '/api/db/status',
-        { method: 'GET', cache: 'no-store' },
-        8_000,
-        'mongoDbStatus'
-      );
-      if (res.status === 404 || res.status === 405 || !res.ok) {
-        mongoBackendCache = { checkedAt: Date.now(), active: false, enabled: false };
-        return false;
-      }
-      const contentType = res.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) {
+      const { status } = await resolveActiveServerBaseUrl(forceRefresh);
+      if (!status) {
         mongoBackendCache = { checkedAt: Date.now(), active: false, enabled: false, transientFailure: true };
         return false;
       }
-      const data = (await res.json().catch(() => ({}))) as {
-        enabled?: boolean;
-        connected?: boolean;
-      };
-      const enabled = Boolean(data?.enabled);
-      const active = enabled && Boolean(data?.connected);
-      const transientFailure = !res.ok || (enabled && !active);
+      const enabled = Boolean(status.enabled);
+      const connected = Boolean(status.connected);
+      const isEmptyEphemeralDisk =
+        status.mode === 'server-disk' &&
+        status.ephemeral === true &&
+        (status.totalRecords ?? 0) === 0;
+      const active =
+        enabled &&
+        connected &&
+        (override === 'server' || !isEmptyEphemeralDisk);
+      const transientFailure = enabled && !connected;
       mongoBackendCache = { checkedAt: Date.now(), active, enabled, transientFailure };
       return active;
     } catch {
@@ -99,13 +99,26 @@ export async function isMongoBackendActive(forceRefresh = false): Promise<boolea
   return mongoStatusInFlight;
 }
 
+async function getResolvedServerApiEndpoint(apiPath: string): Promise<string> {
+  await resolveActiveServerBaseUrl();
+  return buildServerApiUrl(apiPath);
+}
+
 async function mongoRequest<T = any>(
   path: string,
   init: RequestInit,
   timeoutMs: number,
   label: string
 ): Promise<T> {
-  const res = await fetchWithTimeout(`/api/db${path}`, init, timeoutMs, label);
+  const endpoint = await getResolvedServerApiEndpoint(`/api/db${path}`);
+  const mergedHeaders = new Headers(init.headers || {});
+  if (!mergedHeaders.has('X-Requested-With')) {
+    mergedHeaders.set('X-Requested-With', 'SistemInformasiSekolah');
+  }
+  if (!mergedHeaders.has('X-Server-Sync-Account')) {
+    mergedHeaders.set('X-Server-Sync-Account', SERVER_OWNER_EMAIL);
+  }
+  const res = await fetchWithTimeout(endpoint, { ...init, headers: mergedHeaders }, timeoutMs, label);
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     throw new Error(`HTTP ${res.status} ${text}`);
@@ -163,11 +176,15 @@ const FIRESTORE_OP_TIMEOUT_MS = 6_000;
 const FIRESTORE_REST_TIMEOUT_MS = 20_000;
 const SDK_DEGRADED_COOLDOWN_MS = 60_000;
 const WRITE_QUOTA_COOLDOWN_MS = 5 * 60_000;
+const READ_QUOTA_COOLDOWN_MS = 5 * 60_000;
+const FIRESTORE_FALLBACK_POLL_MS = 120_000;
 
 const inFlightCollectionFetches = new Map<string, Promise<Array<{ id: string } & Record<string, any>>>>();
+const lastCollectionFetchAt = new Map<string, number>();
 
 let sdkTransportDegradedUntil = 0;
 let writeQuotaExhaustedUntil = 0;
+let readQuotaExhaustedUntil = 0;
 
 function isSdkDegraded(): boolean {
   return Date.now() < sdkTransportDegradedUntil;
@@ -181,12 +198,21 @@ export function isWriteQuotaExhausted(): boolean {
   return Date.now() < writeQuotaExhaustedUntil;
 }
 
+export function isReadQuotaExhausted(): boolean {
+  return Date.now() < readQuotaExhaustedUntil;
+}
+
 export function resetWriteQuotaCooldown() {
   writeQuotaExhaustedUntil = 0;
+  readQuotaExhaustedUntil = 0;
 }
 
 function markWriteQuotaExhausted() {
   writeQuotaExhaustedUntil = Date.now() + WRITE_QUOTA_COOLDOWN_MS;
+}
+
+function markReadQuotaExhausted() {
+  readQuotaExhaustedUntil = Date.now() + READ_QUOTA_COOLDOWN_MS;
 }
 
 function isTransportOrTimeoutError(err: unknown): boolean {
@@ -1220,6 +1246,7 @@ export async function dbFetchItem<T>(
   options?: { rethrowOnQuota?: boolean; rethrowOnTransient?: boolean }
 ): Promise<T | null> {
   const path = `${collectionName}/${docId}`;
+  let useMongo = false;
   try {
     if (isSheetsDatabaseConfigured()) {
       if (isSheetsDatabaseActive()) {
@@ -1231,10 +1258,21 @@ export async function dbFetchItem<T>(
       const localMatch = localItems.find((el) => el && String(el.id) === String(docId));
       return (localMatch as unknown as T) || null;
     }
-    if (await isMongoBackendActive()) {
+    useMongo = await isMongoBackendActive();
+    if (useMongo) {
+      const endpoint = await getResolvedServerApiEndpoint(
+        `/api/db/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}`
+      );
       const res = await fetchWithTimeout(
-        `/api/db/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}`,
-        { method: 'GET', cache: 'no-store' },
+        endpoint,
+        {
+          method: 'GET',
+          cache: 'no-store',
+          headers: {
+            'X-Requested-With': 'SistemInformasiSekolah',
+            'X-Server-Sync-Account': SERVER_OWNER_EMAIL,
+          },
+        },
         FIRESTORE_REST_TIMEOUT_MS,
         `mongoGet(${path})`
       );
@@ -1249,6 +1287,12 @@ export async function dbFetchItem<T>(
       }
       const payload = (await res.json().catch(() => ({}))) as { item?: T | null };
       return (payload?.item ?? null) as T | null;
+    }
+
+    if (isReadQuotaExhausted()) {
+      const localItems = getLocalCollection<{ id?: string } & Record<string, any>>(collectionName);
+      const localMatch = localItems.find((el) => el && String(el.id) === String(docId));
+      return (localMatch as unknown as T) || null;
     }
 
     const docRef = doc(db, collectionName, docId);
@@ -1284,6 +1328,14 @@ export async function dbFetchItem<T>(
 
     return rawDoc as T | null;
   } catch (error) {
+    if (!useMongo && isFirestoreQuotaError(error)) {
+      markReadQuotaExhausted();
+    }
+    const localItems = getLocalCollection<{ id?: string } & Record<string, any>>(collectionName);
+    const localMatch = localItems.find((el) => el && String(el.id) === String(docId));
+    if (localMatch) {
+      return localMatch as unknown as T;
+    }
     handleFirestoreError(error, OperationType.GET, path, {
       rethrowOnQuota: options?.rethrowOnQuota,
       rethrowOnTransient: options?.rethrowOnTransient
@@ -1366,6 +1418,7 @@ export async function dbFetchCollection<T>(
   fromServer = false,
   options?: { rethrowOnQuota?: boolean; rethrowOnTransient?: boolean }
 ): Promise<T[]> {
+  let useMongo = false;
   try {
     if (isSheetsDatabaseConfigured()) {
       if (isSheetsDatabaseActive()) {
@@ -1382,6 +1435,11 @@ export async function dbFetchCollection<T>(
       return getLocalCollection<T>(collectionName);
     }
 
+    useMongo = await isMongoBackendActive();
+    if (!useMongo && isReadQuotaExhausted()) {
+      return getLocalCollection<T>(collectionName);
+    }
+
     const cacheKey = `${collectionName}:${fromServer ? 'server' : 'default'}`;
     let pending = inFlightCollectionFetches.get(cacheKey);
     if (!pending) {
@@ -1392,6 +1450,7 @@ export async function dbFetchCollection<T>(
     }
 
     const rawDocs = await pending;
+    lastCollectionFetchAt.set(collectionName, Date.now());
     const cacheMap = new Map<string, string>();
     for (const docItem of rawDocs) {
       cacheMap.set(docItem.id, canonicalStringify(docItem));
@@ -1403,6 +1462,9 @@ export async function dbFetchCollection<T>(
     }
     return assembled;
   } catch (error) {
+    if (!useMongo && isFirestoreQuotaError(error)) {
+      markReadQuotaExhausted();
+    }
     const local = getLocalCollection<T>(collectionName);
     if (local.length > 0) {
       return local;
@@ -1413,6 +1475,75 @@ export async function dbFetchCollection<T>(
     });
     return [];
   }
+}
+
+/**
+ * Directly reads collections from Firestore Cloud (bypassing Central Server override) for migration/backup.
+ */
+export async function pullAllCollectionsFromFirestoreDirect(
+  collections: readonly string[]
+): Promise<{
+  collections: Record<string, any[]>;
+  totalCollections: number;
+  totalRecords: number;
+  quotaLimited: boolean;
+}> {
+  const out: Record<string, any[]> = {};
+  let totalCollections = 0;
+  let totalRecords = 0;
+  let quotaLimited = false;
+
+  const CONCURRENCY = 5;
+  for (let i = 0; i < collections.length; i += CONCURRENCY) {
+    const chunk = collections.slice(i, i + CONCURRENCY);
+    await Promise.all(
+      chunk.map(async (colName) => {
+        let rawDocs: Array<{ id: string } & Record<string, any>> | null = null;
+        if (!isReadQuotaExhausted()) {
+          try {
+            if (isSdkDegraded()) {
+              rawDocs = await firestoreRestQueryCollection(colName);
+            } else {
+              try {
+                const snap = await withTimeout(
+                  getDocs(collection(db, colName)),
+                  FIRESTORE_OP_TIMEOUT_MS,
+                  `directFirestore(${colName})`
+                );
+                rawDocs = [];
+                snap.forEach((d) => {
+                  rawDocs!.push({ ...d.data(), id: d.id } as { id: string } & Record<string, any>);
+                });
+              } catch (err) {
+                if (isTransportOrTimeoutError(err)) markSdkDegraded();
+                rawDocs = await firestoreRestQueryCollection(colName);
+              }
+            }
+            if (rawDocs) {
+              lastCollectionFetchAt.set(colName, Date.now());
+            }
+          } catch (err) {
+            if (isFirestoreQuotaError(err)) {
+              markReadQuotaExhausted();
+              quotaLimited = true;
+            }
+            rawDocs = null;
+          }
+        } else {
+          quotaLimited = true;
+        }
+
+        const assembled = rawDocs ? reassembleDocsFromFirestore<any>(rawDocs) : getLocalCollection<any>(colName);
+        if (assembled.length > 0) {
+          out[colName] = assembled;
+          totalCollections += 1;
+          totalRecords += assembled.length;
+        }
+      })
+    );
+  }
+
+  return { collections: out, totalCollections, totalRecords, quotaLimited };
 }
 
 /**
@@ -1428,12 +1559,15 @@ export function dbSubscribeCollection<T>(
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let lastHash = '';
 
-  const startFallbackPolling = (intervalMs: number) => {
+  const startFallbackPolling = (intervalMs: number, isFirestoreMode = false) => {
     if (disposed || pollTimer) return;
     const pollOnce = async () => {
       if (disposed) return;
+      if (isFirestoreMode && isReadQuotaExhausted()) return;
       try {
-        const items = await dbFetchCollection<T>(collectionName, true, { rethrowOnTransient: true });
+        const items = await dbFetchCollection<T>(collectionName, !isFirestoreMode, {
+          rethrowOnTransient: true
+        });
         if (disposed) return;
         const nextHash = canonicalStringify(items);
         if (nextHash !== lastHash) {
@@ -1441,11 +1575,17 @@ export function dbSubscribeCollection<T>(
           onData(items);
         }
       } catch (error) {
+        if (isFirestoreMode && isFirestoreQuotaError(error)) {
+          markReadQuotaExhausted();
+        }
         if (onError) onError(error);
       }
     };
 
-    void pollOnce();
+    const recentlyFetched = Date.now() - (lastCollectionFetchAt.get(collectionName) || 0) < 30_000;
+    if (!(isFirestoreMode && recentlyFetched)) {
+      void pollOnce();
+    }
     if (!disposed) {
       pollTimer = setInterval(() => {
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -1468,8 +1608,8 @@ export function dbSubscribeCollection<T>(
       return;
     }
 
-    if (isSdkDegraded()) {
-      startFallbackPolling(12_000);
+    if (isSdkDegraded() || isReadQuotaExhausted()) {
+      startFallbackPolling(FIRESTORE_FALLBACK_POLL_MS, true);
       return;
     }
 
@@ -1478,6 +1618,7 @@ export function dbSubscribeCollection<T>(
       colRef,
       (snapshot) => {
         if (snapshot.metadata.hasPendingWrites) return;
+        lastCollectionFetchAt.set(collectionName, Date.now());
         const rawDocs: Array<{ id: string } & Record<string, any>> = [];
         const cacheMap = new Map<string, string>();
         snapshot.forEach((d) => {
@@ -1492,7 +1633,10 @@ export function dbSubscribeCollection<T>(
         onData(assembled);
       },
       (error) => {
-        startFallbackPolling(12_000);
+        if (isFirestoreQuotaError(error)) {
+          markReadQuotaExhausted();
+        }
+        startFallbackPolling(FIRESTORE_FALLBACK_POLL_MS, true);
         if (onError) {
           onError(error);
           return;
@@ -1808,11 +1952,16 @@ let serverRelayUnavailable = false;
 export async function saveLiveSesiServerRelay<T extends { id: string }>(sesi: T): Promise<boolean> {
   if (serverRelayUnavailable) return false;
   try {
+    const endpoint = await getResolvedServerApiEndpoint('/api/cbt/live-sessions');
     const res = await fetchWithTimeout(
-      '/api/cbt/live-sessions',
+      endpoint,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'SistemInformasiSekolah',
+          'X-Server-Sync-Account': SERVER_OWNER_EMAIL,
+        },
         body: JSON.stringify(sesi)
       },
       3000,
@@ -1831,11 +1980,16 @@ export async function saveLiveSesiServerRelay<T extends { id: string }>(sesi: T)
 export async function fetchLiveSesiServerRelay<T>(): Promise<{ ok: boolean; items: T[] }> {
   if (serverRelayUnavailable) return { ok: false, items: [] };
   try {
+    const endpoint = await getResolvedServerApiEndpoint('/api/cbt/live-sessions');
     const res = await fetchWithTimeout(
-      '/api/cbt/live-sessions',
+      endpoint,
       {
         method: 'GET',
-        cache: 'no-store'
+        cache: 'no-store',
+        headers: {
+          'X-Requested-With': 'SistemInformasiSekolah',
+          'X-Server-Sync-Account': SERVER_OWNER_EMAIL,
+        },
       },
       3000,
       'fetchLiveSesiServerRelay'
@@ -1855,10 +2009,15 @@ export async function fetchLiveSesiServerRelay<T>(): Promise<{ ok: boolean; item
 export async function deleteLiveSesiServerRelay(sesiId: string): Promise<boolean> {
   if (serverRelayUnavailable) return false;
   try {
+    const endpoint = await getResolvedServerApiEndpoint(`/api/cbt/live-sessions/${encodeURIComponent(sesiId)}`);
     const res = await fetchWithTimeout(
-      `/api/cbt/live-sessions/${encodeURIComponent(sesiId)}`,
+      endpoint,
       {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: {
+          'X-Requested-With': 'SistemInformasiSekolah',
+          'X-Server-Sync-Account': SERVER_OWNER_EMAIL,
+        },
       },
       3000,
       'deleteLiveSesiServerRelay'

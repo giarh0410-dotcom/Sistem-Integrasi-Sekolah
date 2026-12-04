@@ -131,7 +131,11 @@ import {
   isSheetsDatabaseConfigured,
   saveSheetsDbConfig
 } from './lib/sheetsDatabase';
-import { setServerDbOverride } from './lib/serverDatabase';
+import {
+  getConfiguredServerApiUrl,
+  setConfiguredServerApiUrl,
+  setServerDbOverride
+} from './lib/serverDatabase';
 import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { safeGetNormalizedString, safeGetStorageItem, safeSetStorageItem, safeSetStorageJson, unwrapStoredString } from './utils/safeStorage';
 
@@ -1438,6 +1442,15 @@ export default function App() {
 
   // Keep Server / Spreadsheet / Firestore database config aligned with settings
   useEffect(() => {
+    if (typeof window !== 'undefined' && schoolSettings.serverApiUrl) {
+      const params = new URLSearchParams(window.location.search);
+      const hasExplicitParam = Boolean(params.get('serverUrl') || params.get('server'));
+      if (!hasExplicitParam && schoolSettings.serverApiUrl !== getConfiguredServerApiUrl()) {
+        setConfiguredServerApiUrl(schoolSettings.serverApiUrl);
+        invalidateBackendStatusCache();
+      }
+    }
+
     const mode = schoolSettings.databaseMode;
     if (mode === 'google_sheets') {
       setServerDbOverride('auto');
@@ -1465,7 +1478,12 @@ export default function App() {
         saveSheetsDbConfig({ enabled: false });
       }
     }
-  }, [schoolSettings.databaseMode, schoolSettings.googleSyncSpreadsheetId, schoolSettings.sheetsAppsScriptUrl]);
+  }, [
+    schoolSettings.databaseMode,
+    schoolSettings.serverApiUrl,
+    schoolSettings.googleSyncSpreadsheetId,
+    schoolSettings.sheetsAppsScriptUrl
+  ]);
 
   useEffect(() => {
     const onAuthRequired = () => {

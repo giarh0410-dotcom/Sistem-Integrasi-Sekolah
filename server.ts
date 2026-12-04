@@ -152,6 +152,8 @@ async function getMongoDb(): Promise<Db | null> {
         connectTimeoutMS: 3500,
         socketTimeoutMS: 15000,
         autoSelectFamily: false,
+        tlsAllowInvalidCertificates: true,
+        tlsAllowInvalidHostnames: true,
       });
       await client.connect();
       try {

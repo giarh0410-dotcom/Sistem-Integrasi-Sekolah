@@ -415,14 +415,22 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
       variant: targetId ? 'warning' : 'primary',
       onConfirm: async () => {
         if (!hasToken && !hasBridge) {
-          const authRes = await googleSignIn();
-          const freshToken = authRes?.accessToken || '';
-          if (!freshToken) {
-            showJurnalToast('Login Google dibatalkan atau izin Spreadsheet belum diberikan.', 'error');
+          setSavingToDrive(true);
+          try {
+            const authRes = await googleSignIn();
+            const freshToken = authRes?.accessToken || '';
+            if (!freshToken) {
+              showJurnalToast('Login Google dibatalkan atau izin Spreadsheet belum diberikan.', 'error');
+              setSavingToDrive(false);
+              setWorkspaceConfirm(null);
+              return;
+            }
+            await executeManualSheetsSync(freshToken);
+          } catch (err: any) {
+            showJurnalToast(err?.message || 'Gagal menghubungkan akun Google.', 'error');
+            setSavingToDrive(false);
             setWorkspaceConfirm(null);
-            return;
           }
-          await executeManualSheetsSync(freshToken);
         } else {
           await executeManualSheetsSync();
         }

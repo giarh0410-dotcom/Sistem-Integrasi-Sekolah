@@ -1351,11 +1351,18 @@ export default function App() {
       setNeedsSheetsAuth(true);
     };
     const onAuthUpdated = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ accessToken?: string }>).detail;
+      const detail = (ev as CustomEvent<{ accessToken?: string; hasToken?: boolean; email?: string }>).detail;
       const nextToken = detail?.accessToken || '';
-      setUserGoogleToken(nextToken);
+      if (detail?.hasToken === false) {
+        setUserGoogleToken('');
+        return;
+      }
       if (nextToken) {
+        setUserGoogleToken(nextToken);
         setNeedsSheetsAuth(false);
+        if (detail?.email) {
+          setUserEmail(detail.email);
+        }
       }
     };
     window.addEventListener('edu-sheets-auth-required', onAuthRequired);
@@ -1464,6 +1471,8 @@ export default function App() {
         setIsDbLoaded(false);
         setTimeout(() => setIsDbLoaded(true), 50);
       }
+    } catch (err) {
+      console.warn('Gagal menyambungkan ulang Google Sheets:', err);
     } finally {
       setReconnectingSheets(false);
     }

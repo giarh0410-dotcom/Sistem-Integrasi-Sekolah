@@ -51,6 +51,7 @@ const provider = new GoogleAuthProvider();
 GOOGLE_WORKSPACE_SCOPES.forEach((scope) => provider.addScope(scope));
 
 let isSigningIn = false;
+let inFlightSignIn: Promise<{ user: User; accessToken: string } | null> | null = null;
 let cachedAccessToken: string | null = null;
 
 export const initAuth = (
@@ -73,27 +74,45 @@ export const initAuth = (
 };
 
 export const googleSignIn = async (): Promise<{ user: User; accessToken: string } | null> => {
-  try {
-    isSigningIn = true;
-    const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    const accessToken = credential?.accessToken || null;
-
-    if (!accessToken) {
-      throw new Error('Gagal mendapatkan token akses Google Workspace. Silakan coba masuk kembali.');
-    }
-
-    cachedAccessToken = accessToken;
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('edu-sheets-auth-updated', { detail: { email: result.user.email || '', hasToken: true } }));
-    }
-    return { user: result.user, accessToken };
-  } catch (error: any) {
-    console.error('Google Sign-In error:', error);
-    throw error;
-  } finally {
-    isSigningIn = false;
+  if (inFlightSignIn) {
+    return inFlightSignIn;
   }
+
+  inFlightSignIn = (async () => {
+    try {
+      isSigningIn = true;
+      const result = await signInWithPopup(auth, provider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      const accessToken = credential?.accessToken || null;
+
+      if (!accessToken) {
+        throw new Error('Gagal mendapatkan token akses Google Workspace. Silakan coba masuk kembali.');
+      }
+
+      cachedAccessToken = accessToken;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('edu-sheets-auth-updated', { detail: { email: result.user.email || '', hasToken: true, accessToken } }));
+      }
+      return { user: result.user, accessToken };
+    } catch (error: any) {
+      const code = String(error?.code || '');
+      if (code === 'auth/cancelled-popup-request' || code === 'auth/popup-closed-by-user') {
+        console.warn(`Google Sign-In dibatalkan (${code}).`);
+        return null;
+      }
+      if (code === 'auth/popup-blocked') {
+        console.warn('Google Sign-In popup diblokir oleh browser.');
+        throw new Error('Pop-up login Google diblokir browser. Izinkan pop-up untuk situs ini lalu coba lagi.');
+      }
+      console.warn('Google Sign-In gagal:', error?.message || error);
+      throw error;
+    } finally {
+      isSigningIn = false;
+      inFlightSignIn = null;
+    }
+  })();
+
+  return inFlightSignIn;
 };
 
 export const googleSignOut = async () => {
@@ -157,6 +176,8 @@ export function isFirestoreTransientError(error: unknown): boolean {
   return (
     errStr.includes('firestore_timeout') ||
     errStr.includes('firestore_transient') ||
+    errStr.includes('sheets_auth_required') ||
+    errStr.includes('token_expired') ||
     errStr.includes('signal is aborted') ||
     errStr.includes('aborterror') ||
     errStr.includes('the client is offline') ||

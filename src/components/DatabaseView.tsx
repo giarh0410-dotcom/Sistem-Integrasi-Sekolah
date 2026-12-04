@@ -246,14 +246,22 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       variant: cfg.spreadsheetId ? 'warning' : 'primary',
       onConfirm: async () => {
         if (!hasToken && !hasBridge) {
-          const authRes = await googleSignIn();
-          const freshToken = authRes?.accessToken || '';
-          if (!freshToken) {
-            showToast('Login Google dibatalkan atau izin Spreadsheet belum diberikan.', 'error');
+          setSyncingToDrive(true);
+          try {
+            const authRes = await googleSignIn();
+            const freshToken = authRes?.accessToken || '';
+            if (!freshToken) {
+              showToast('Login Google dibatalkan atau izin Spreadsheet belum diberikan.', 'error');
+              setSyncingToDrive(false);
+              setWorkspaceConfirm(null);
+              return;
+            }
+            await runSheetsSync(freshToken);
+          } catch (err: any) {
+            showToast(err?.message || 'Gagal menghubungkan akun Google.', 'error');
+            setSyncingToDrive(false);
             setWorkspaceConfirm(null);
-            return;
           }
-          await runSheetsSync(freshToken);
         } else {
           await runSheetsSync();
         }

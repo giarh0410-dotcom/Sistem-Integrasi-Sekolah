@@ -22,7 +22,29 @@ export const WorkspaceConfirmModal: React.FC<WorkspaceConfirmModalProps> = ({
   busy = false,
   onClose,
 }) => {
+  const [submitting, setSubmitting] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!action) {
+      setSubmitting(false);
+    }
+  }, [action]);
+
   if (!action) return null;
+
+  const isBusy = busy || submitting;
+
+  const handleConfirmClick = async () => {
+    if (isBusy) return;
+    setSubmitting(true);
+    try {
+      await action.onConfirm();
+    } catch (err) {
+      console.warn('Workspace confirm action aborted:', err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const variant = action.variant || 'primary';
   const accentBtn =
@@ -57,8 +79,8 @@ export const WorkspaceConfirmModal: React.FC<WorkspaceConfirmModalProps> = ({
           </div>
           <button
             type="button"
-            disabled={busy}
-            onClick={onClose}
+            disabled={isBusy}
+            onClick={() => !isBusy && onClose()}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
             aria-label="Tutup"
           >
@@ -99,19 +121,19 @@ export const WorkspaceConfirmModal: React.FC<WorkspaceConfirmModalProps> = ({
           <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
             <button
               type="button"
-              disabled={busy}
-              onClick={onClose}
+              disabled={isBusy}
+              onClick={() => !isBusy && onClose()}
               className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl text-xs transition-all cursor-pointer disabled:opacity-50"
             >
               Batal
             </button>
             <button
               type="button"
-              disabled={busy}
-              onClick={() => void action.onConfirm()}
+              disabled={isBusy}
+              onClick={() => void handleConfirmClick()}
               className={`px-5 py-2 text-white font-extrabold rounded-xl text-xs transition-all shadow-lg flex items-center gap-2 cursor-pointer disabled:opacity-60 ${accentBtn}`}
             >
-              {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {isBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {action.confirmLabel}
             </button>
           </div>

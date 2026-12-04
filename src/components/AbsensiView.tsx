@@ -49,7 +49,6 @@ import {
   SchoolSettings,
   JadwalPresensi
 } from '../types/school';
-import { exportAllToGoogleSheets } from '../lib/googleDriveSync';
 import { sendFonnteMessage, getFonnteDeviceStatus, FonnteDeviceStatus } from '../lib/fonnte';
 
 const LocationWithMapLink = ({ text }: { text: string }) => {
@@ -148,7 +147,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
   absensiGuruList,
   setAbsensiGuruList,
   currentRole = 'admin',
-  userGoogleToken = 'demo_workspace_token_active',
+  userGoogleToken = '',
   rombelList = [],
   mapelList = [],
   stafList = [],

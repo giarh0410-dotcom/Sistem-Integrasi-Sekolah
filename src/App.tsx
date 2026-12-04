@@ -109,7 +109,7 @@ import {
   INITIAL_KOKURIKULER
 } from './data/mockData';
 
-import { initAuth, googleSignOut, isFirestoreQuotaError } from './lib/firebase';
+import { initAuth, googleSignIn, googleSignOut, isFirestoreQuotaError } from './lib/firebase';
 import { exportAllToGoogleSheets } from './lib/googleDriveSync';
 import { 
   validateFirestoreConnection, 
@@ -122,6 +122,14 @@ import {
   canonicalStringify,
   isWriteQuotaExhausted
 } from './lib/firebaseSync';
+import {
+  getSheetsDbConfig,
+  hasSheetsOAuthToken,
+  isSheetsDatabaseActive,
+  isSheetsDatabaseConfigured,
+  saveSheetsDbConfig
+} from './lib/sheetsDatabase';
+import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { safeGetNormalizedString, safeGetStorageItem, safeSetStorageItem, safeSetStorageJson, unwrapStoredString } from './utils/safeStorage';
 
 const VALID_ROLES: Role[] = ['admin', 'guru', 'siswa', 'staf', 'kepsek', 'petugas_absensi', 'guru_bk', 'guru_quran'];
@@ -212,6 +220,8 @@ export default function App() {
   });
   const [isDbLoaded, setIsDbLoaded] = useState<boolean>(false);
   const [firebaseSyncStatus, setFirebaseSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'local' | 'error'>('idle');
+  const [needsSheetsAuth, setNeedsSheetsAuth] = useState<boolean>(false);
+  const [reconnectingSheets, setReconnectingSheets] = useState<boolean>(false);
   const syncStatusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const scheduleSyncStatusReset = (delayMs = 2500) => {
@@ -910,13 +920,14 @@ export default function App() {
     }
   }, [isLoggedIn, currentRole]);
 
-  // Status-reporting wrappers for Firebase saves
+  // Status-reporting wrappers for Firebase / Sheets saves
   const saveCollectionWithStatus = async (collectionName: string, items: any[]) => {
     const nextHash = computeCollectionHash(items);
     if (remoteCollectionHashRef.current.get(collectionName) === nextHash) {
       return;
     }
-    if (isWriteQuotaExhausted()) {
+    const sheetsActive = isSheetsDatabaseActive();
+    if (!sheetsActive && isWriteQuotaExhausted()) {
       remoteCollectionHashRef.current.set(collectionName, nextHash);
       setFirebaseSyncStatus('local');
       scheduleSyncStatusReset(3500);
@@ -926,7 +937,7 @@ export default function App() {
     try {
       await dbSaveCollection(collectionName, items);
       remoteCollectionHashRef.current.set(collectionName, nextHash);
-      if (isWriteQuotaExhausted()) {
+      if (!sheetsActive && isWriteQuotaExhausted()) {
         setFirebaseSyncStatus('local');
         scheduleSyncStatusReset(3500);
       } else {
@@ -934,7 +945,12 @@ export default function App() {
         scheduleSyncStatusReset(2000);
       }
     } catch (e) {
-      if (isFirestoreQuotaError(e)) {
+      const errMsg = String((e as any)?.message || e || '');
+      if (errMsg.includes('SHEETS_AUTH_REQUIRED')) {
+        setNeedsSheetsAuth(true);
+        setFirebaseSyncStatus('error');
+        scheduleSyncStatusReset(5000);
+      } else if (isFirestoreQuotaError(e)) {
         setFirebaseSyncStatus('local');
         scheduleSyncStatusReset(3500);
       } else {
@@ -950,7 +966,8 @@ export default function App() {
     if (collectionName === 'edu_schoolSettings' && remoteSettingsHashRef.current === nextHash) {
       return;
     }
-    if (isWriteQuotaExhausted()) {
+    const sheetsActive = isSheetsDatabaseActive();
+    if (!sheetsActive && isWriteQuotaExhausted()) {
       if (collectionName === 'edu_schoolSettings') {
         remoteSettingsHashRef.current = nextHash;
       }
@@ -964,7 +981,7 @@ export default function App() {
       if (collectionName === 'edu_schoolSettings') {
         remoteSettingsHashRef.current = nextHash;
       }
-      if (isWriteQuotaExhausted()) {
+      if (!sheetsActive && isWriteQuotaExhausted()) {
         setFirebaseSyncStatus('local');
         scheduleSyncStatusReset(3500);
       } else {
@@ -972,7 +989,12 @@ export default function App() {
         scheduleSyncStatusReset(2000);
       }
     } catch (e) {
-      if (isFirestoreQuotaError(e)) {
+      const errMsg = String((e as any)?.message || e || '');
+      if (errMsg.includes('SHEETS_AUTH_REQUIRED')) {
+        setNeedsSheetsAuth(true);
+        setFirebaseSyncStatus('error');
+        scheduleSyncStatusReset(5000);
+      } else if (isFirestoreQuotaError(e)) {
         setFirebaseSyncStatus('local');
         scheduleSyncStatusReset(3500);
       } else {
@@ -1248,14 +1270,17 @@ export default function App() {
     };
   }, [isLoggedIn, isDbLoaded, currentRole]);
 
-  // Auto-sync effect to Google Drive when master data changes and auto-sync is enabled
+  // Auto-sync effect to Google Drive when master data changes and user explicitly opted in
   useEffect(() => {
-    if (!schoolSettings.googleSyncEnabled || !userGoogleToken) {
+    if (
+      !schoolSettings.googleSyncEnabled ||
+      !schoolSettings.sheetsAutoSyncConfirmed ||
+      !hasSheetsOAuthToken(userGoogleToken)
+    ) {
       return;
     }
 
     const timer = setTimeout(async () => {
-      // console.log('Triggering auto-sync to Google Drive Spreadsheet...');
       setSchoolSettings(prev => ({ ...prev, googleSyncStatus: 'syncing' }));
 
       try {
@@ -1287,11 +1312,10 @@ export default function App() {
         } else {
           setSchoolSettings(prev => ({ ...prev, googleSyncStatus: 'failed' }));
         }
-      } catch (err) {
-        // console.error('Auto-sync error:', err);
+      } catch {
         setSchoolSettings(prev => ({ ...prev, googleSyncStatus: 'failed' }));
       }
-    }, 5000); // Debounce sync by 5 seconds
+    }, 5000);
 
     return () => clearTimeout(timer);
   }, [
@@ -1303,9 +1327,44 @@ export default function App() {
     absensiHarian,
     absensiKelasList,
     schoolSettings.googleSyncEnabled,
+    schoolSettings.sheetsAutoSyncConfirmed,
     userGoogleToken,
     schoolSettings.googleSyncSpreadsheetId
   ]);
+
+  // Keep Spreadsheet database config aligned with settings & handle Sheets auth events
+  useEffect(() => {
+    if (schoolSettings.databaseMode === 'google_sheets') {
+      const currentCfg = getSheetsDbConfig();
+      if (!currentCfg.enabled || (!currentCfg.spreadsheetId && schoolSettings.googleSyncSpreadsheetId)) {
+        saveSheetsDbConfig({
+          enabled: true,
+          spreadsheetId: currentCfg.spreadsheetId || schoolSettings.googleSyncSpreadsheetId || '',
+          appsScriptUrl: currentCfg.appsScriptUrl || schoolSettings.sheetsAppsScriptUrl || ''
+        });
+      }
+    }
+  }, [schoolSettings.databaseMode, schoolSettings.googleSyncSpreadsheetId, schoolSettings.sheetsAppsScriptUrl]);
+
+  useEffect(() => {
+    const onAuthRequired = () => {
+      setNeedsSheetsAuth(true);
+    };
+    const onAuthUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ accessToken?: string }>).detail;
+      const nextToken = detail?.accessToken || '';
+      setUserGoogleToken(nextToken);
+      if (nextToken) {
+        setNeedsSheetsAuth(false);
+      }
+    };
+    window.addEventListener('edu-sheets-auth-required', onAuthRequired);
+    window.addEventListener('edu-sheets-auth-updated', onAuthUpdated);
+    return () => {
+      window.removeEventListener('edu-sheets-auth-required', onAuthRequired);
+      window.removeEventListener('edu-sheets-auth-updated', onAuthUpdated);
+    };
+  }, []);
 
   // Save auth details to localStorage for persistence
   useEffect(() => {
@@ -1320,20 +1379,95 @@ export default function App() {
       (user, token) => {
         const savedRole = normalizeStoredRole(localStorage.getItem('edu_currentRole'));
         const savedLoggedIn = unwrapStoredString(localStorage.getItem('edu_isLoggedIn')) === 'true';
-        // Only override if not logged in with a manual account of a different role
+        if (token) {
+          setUserGoogleToken(token);
+          setNeedsSheetsAuth(false);
+        }
         if (savedLoggedIn && savedRole !== 'admin') {
           return;
         }
-        setUserGoogleToken(token || '');
-        setUserEmail(user.email || 'giarh0410@gmail.com');
-        setIsLoggedIn(true);
-        setCurrentRole('admin');
+        if (user.email) {
+          setUserEmail(user.email);
+        }
+        if (!savedLoggedIn) {
+          setIsLoggedIn(true);
+          setCurrentRole('admin');
+        }
       },
       () => {
-        // Unauthenticated
+        setUserGoogleToken('');
       }
     );
   }, []);
+
+  const handleHydrateFromSpreadsheet = (collections: Record<string, any[]>) => {
+    const applyCol = <T extends { id?: string }>(
+      colName: string,
+      setter: React.Dispatch<React.SetStateAction<T[]>>
+    ) => {
+      if (Array.isArray(collections[colName])) {
+        const items = collections[colName] as T[];
+        remoteCollectionHashRef.current.set(colName, computeCollectionHash(items));
+        safeSetStorageJson(colName, items);
+        setter(items);
+      }
+    };
+
+    applyCol('edu_rombelList', setRombelList);
+    applyCol('edu_siswaList', setSiswaList);
+    applyCol('edu_guruList', setGuruList);
+    applyCol('edu_stafList', setStafList);
+    applyCol('edu_mapelList', setMapelList);
+    applyCol('edu_ekskulList', setEkskulList);
+    applyCol('edu_absensiHarian', setAbsensiHarian);
+    applyCol('edu_absensiKelasList', setAbsensiKelasList);
+    applyCol('edu_absensiGuruList', setAbsensiGuruList);
+    applyCol('edu_bankSoalList', setBankSoalList);
+    applyCol('edu_ujianList', setUjianList);
+    applyCol('edu_hasilUjianList', setHasilUjianList);
+    applyCol('edu_administrasiList', setAdministrasiList);
+    applyCol('edu_tagihanList', setTagihanList);
+    applyCol('edu_transaksiList', setTransaksiList);
+    applyCol('edu_tarifBiayaList', setTarifBiayaList);
+    applyCol('edu_gajiList', setGajiList);
+    applyCol('edu_raporList', setRaporList);
+    applyCol('edu_raporTahfidzList', setRaporTahfidzList);
+    applyCol('edu_tujuanPembelajaranList', setTujuanPembelajaranList);
+    applyCol('edu_kokurikulerList', setKokurikulerList);
+
+    if (Array.isArray(collections['edu_jadwalUjianList'])) {
+      safeSetStorageJson('edu_jadwalUjianList', collections['edu_jadwalUjianList']);
+    }
+    if (Array.isArray(collections['edu_cbtSettings'])) {
+      safeSetStorageJson('edu_cbtSettings', collections['edu_cbtSettings']);
+    }
+    if (Array.isArray(collections['edu_cbtSesiAktifList'])) {
+      safeSetStorageJson('edu_cbtSesiAktifList', collections['edu_cbtSesiAktifList']);
+    }
+    if (Array.isArray(collections['edu_schoolSettings']) && collections['edu_schoolSettings'].length > 0) {
+      const loadedSetting = collections['edu_schoolSettings'][0] as SchoolSettings;
+      if (loadedSetting) {
+        remoteSettingsHashRef.current = canonicalStringify({ id: 'current', ...loadedSetting });
+        setSchoolSettings(prev => ({ ...prev, ...loadedSetting }));
+      }
+    }
+  };
+
+  const handleReconnectSheetsAuth = async () => {
+    setReconnectingSheets(true);
+    try {
+      const res = await googleSignIn();
+      if (res?.accessToken) {
+        setUserGoogleToken(res.accessToken);
+        if (res.user?.email) setUserEmail(res.user.email);
+        setNeedsSheetsAuth(false);
+        setIsDbLoaded(false);
+        setTimeout(() => setIsDbLoaded(true), 50);
+      }
+    } finally {
+      setReconnectingSheets(false);
+    }
+  };
 
   const handleLoginSuccess = (email: string, token: string, role: Role) => {
     setUserEmail(email);
@@ -1593,6 +1727,38 @@ export default function App() {
               />
             </>
           )}
+          {(needsSheetsAuth || (isSheetsDatabaseConfigured() && !isSheetsDatabaseActive())) && (
+            <div className="mb-4 p-4 rounded-xl border border-amber-500/40 bg-amber-950/40 text-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-xs font-extrabold text-amber-200">
+                  Sesi Akses Google Spreadsheet Perlu Dihubungkan
+                </p>
+                <p className="text-[11px] text-amber-200/80">
+                  Database Spreadsheet sedang aktif. Klik tombol masuk Google di samping untuk memuat dan menyimpan perubahan terbaru langsung ke Google Sheets Anda.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <GoogleSignInButton
+                  onClick={handleReconnectSheetsAuth}
+                  loading={reconnectingSheets}
+                  label="Sign in with Google"
+                />
+                {currentRole === 'admin' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('pengaturan');
+                      setPengaturanSubTab('database_sheets');
+                    }}
+                    className="px-3 py-2 bg-slate-900/70 hover:bg-slate-800 text-amber-200 border border-amber-500/30 rounded-lg text-xs font-bold cursor-pointer"
+                  >
+                    Pengaturan Sheets
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Memuat modul...</div>}>
           {activeTab === 'dashboard' && (
             <DashboardView
@@ -1896,6 +2062,21 @@ export default function App() {
               mapelList={mapelList}
               absensiHarian={absensiHarian}
               absensiKelasList={absensiKelasList}
+              ekskulList={ekskulList}
+              absensiGuruList={absensiGuruList}
+              bankSoalList={bankSoalList}
+              ujianList={ujianList}
+              hasilUjianList={hasilUjianList}
+              administrasiList={administrasiList}
+              tagihanList={tagihanList}
+              transaksiList={transaksiList}
+              tarifBiayaList={tarifBiayaList}
+              gajiList={gajiList}
+              raporList={raporList}
+              raporTahfidzList={raporTahfidzList}
+              tujuanPembelajaranList={tujuanPembelajaranList}
+              kokurikulerList={kokurikulerList}
+              onHydrateFromSpreadsheet={handleHydrateFromSpreadsheet}
               activeSubTab={pengaturanSubTab}
               setActiveSubTab={setPengaturanSubTab}
               theme={theme}

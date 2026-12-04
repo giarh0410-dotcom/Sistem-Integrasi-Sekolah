@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Role, SchoolSettings, Guru, Staf, Siswa } from '../types/school';
 import { dbFetchCollection } from '../lib/firebaseSync';
+import { getAccessToken } from '../lib/firebase';
 
 interface LoginViewProps {
   onLoginSuccess: (email: string, token: string, role: Role) => void;
@@ -155,7 +156,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           return { status: 'wrong_password', message: 'Kata sandi salah untuk akun Kepala Sekolah ini.' };
         }
 
-        onLoginSuccess('kepala.sekolah@sekolah.sch.id', 'gmail_oauth_token_active', 'kepsek');
+        onLoginSuccess('kepala.sekolah@sekolah.sch.id', getAccessToken() || '', 'kepsek');
         return { status: 'success' };
       }
 
@@ -180,7 +181,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           return { status: 'wrong_password', message: 'Kata sandi salah untuk akun Admin Sekolah ini.' };
         }
 
-        onLoginSuccess('giarh0410@gmail.com', 'gmail_oauth_token_active', 'admin');
+        onLoginSuccess('giarh0410@gmail.com', getAccessToken() || '', 'admin');
         return { status: 'success' };
       }
 
@@ -214,7 +215,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           return password === expected || password === inputIdOrEmail;
         });
         if (validStaf) {
-          onLoginSuccess(validStaf.email || `${validStaf.username || 'staf'}@staf.sch.id`, 'gmail_oauth_token_active', 'staf');
+          onLoginSuccess(validStaf.email || `${validStaf.username || 'staf'}@staf.sch.id`, getAccessToken() || '', 'staf');
           return { status: 'success' };
         }
         wrongPasswordMsg = 'Kata sandi salah untuk akun Staf TU / Keuangan ini.';
@@ -244,7 +245,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             );
           onLoginSuccess(
             validGuru.email || `${validGuru.username || 'guru'}@guru.sch.id`,
-            'gmail_oauth_token_active',
+            getAccessToken() || '',
             isBkGuru ? 'guru_bk' : isQuranGuru ? 'guru_quran' : 'guru'
           );
           return { status: 'success' };
@@ -271,7 +272,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           );
         });
         if (validSiswa) {
-          onLoginSuccess(validSiswa.email || `${validSiswa.nis || validSiswa.id}@siswa.sch.id`, 'gmail_oauth_token_active', 'siswa');
+          onLoginSuccess(validSiswa.email || `${validSiswa.nis || validSiswa.id}@siswa.sch.id`, getAccessToken() || '', 'siswa');
           return { status: 'success' };
         }
         if (!wrongPasswordMsg) wrongPasswordMsg = 'Kata sandi salah untuk akun Siswa ini.';
@@ -283,11 +284,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
       // Hardcoded Fallbacks for demo accounts when database lists are empty
       if (inputIdOrEmail === 'budi') {
-        onLoginSuccess('budi@guru.sch.id', 'gmail_oauth_token_active', 'guru');
+        onLoginSuccess('budi@guru.sch.id', getAccessToken() || '', 'guru');
         return { status: 'success' };
       }
       if (inputIdOrEmail === 'nurhidayati' || inputIdOrEmail === 'keuangan' || inputIdOrEmail === 'tatausaha') {
-        onLoginSuccess('keuangan@staf.sch.id', 'gmail_oauth_token_active', 'staf');
+        onLoginSuccess('keuangan@staf.sch.id', getAccessToken() || '', 'staf');
         return { status: 'success' };
       }
 
@@ -303,7 +304,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         inputIdOrEmail.startsWith('bayu') ||
         inputIdOrEmail.startsWith('bilal')
       ) {
-        onLoginSuccess('alia.syahira@siswa.sch.id', 'gmail_oauth_token_active', 'siswa');
+        onLoginSuccess('alia.syahira@siswa.sch.id', getAccessToken() || '', 'siswa');
         return { status: 'success' };
       }
 
@@ -327,7 +328,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           return { status: 'wrong_password', message: 'Kata sandi salah untuk akun Petugas Absensi ini.' };
         }
 
-        onLoginSuccess('petugas.absensi@sekolah.sch.id', 'gmail_oauth_token_active', 'petugas_absensi');
+        onLoginSuccess('petugas.absensi@sekolah.sch.id', getAccessToken() || '', 'petugas_absensi');
         return { status: 'success' };
       }
 
@@ -353,7 +354,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           return { status: 'wrong_password', message: 'Kata sandi salah untuk akun Guru Bimbingan Konseling ini.' };
         }
 
-        onLoginSuccess('bimbingan.konseling@sekolah.sch.id', 'gmail_oauth_token_active', 'guru_bk');
+        onLoginSuccess('bimbingan.konseling@sekolah.sch.id', getAccessToken() || '', 'guru_bk');
         return { status: 'success' };
       }
 
@@ -390,14 +391,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
         );
         onLoginSuccess(
           dbQuranGuru?.email || 'guru.quran@guru.sch.id',
-          'gmail_oauth_token_active',
+          getAccessToken() || '',
           'guru_quran'
         );
         return { status: 'success' };
       }
 
       if (inputIdOrEmail.includes('@')) {
-        onLoginSuccess(emailInput.trim(), 'gmail_oauth_token_active', selectedRole);
+        onLoginSuccess(emailInput.trim(), getAccessToken() || '', selectedRole);
         return { status: 'success' };
       }
 
@@ -421,7 +422,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           assignedRole = 'siswa';
           assignedEmail = `${inputIdOrEmail}@siswa.sch.id`;
         }
-        onLoginSuccess(assignedEmail, 'gmail_oauth_token_active', assignedRole);
+        onLoginSuccess(assignedEmail, getAccessToken() || '', assignedRole);
         return { status: 'success' };
       }
 

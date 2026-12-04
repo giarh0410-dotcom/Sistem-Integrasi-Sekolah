@@ -3466,8 +3466,8 @@ export const KeuanganView: React.FC<KeuanganViewProps> = ({
 
   // Google Sheets Export
   const handleExportGoogleSheets = async () => {
-    setExportingSheets(true);
-    setExportResult(null);
+    const cleanToken = (userGoogleToken || '').trim();
+    const isRealToken = Boolean(cleanToken && !cleanToken.includes('demo_') && cleanToken !== 'gmail_oauth_token_active');
 
     const columns = [
       'No. Invoice', 'Nama Siswa', 'Kelas', 'Tipe Keuangan', 'Nama Tagihan', 
@@ -3485,12 +3485,26 @@ export const KeuanganView: React.FC<KeuanganViewProps> = ({
       ];
     });
 
+    if (!isRealToken) {
+      downloadCSV(columns, rows, `Laporan_Keuangan_Sekolah_${new Date().toISOString().slice(0, 10)}.csv`);
+      setExportResult({
+        success: true,
+        message: 'Akun Google belum terhubung — laporan diunduh sebagai file CSV / Excel secara langsung.'
+      });
+      return;
+    }
+
+    setExportingSheets(true);
+    setExportResult(null);
+
     try {
       const res = await fetch('/api/export-sheets', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cleanToken}`
+        },
         body: JSON.stringify({
-          accessToken: userGoogleToken,
           title: `Laporan Keuangan Sekolah - ${new Date().toLocaleDateString('id-ID')}`,
           sheetName: 'Rekap Keuangan SPP UKT',
           columns,
@@ -3504,14 +3518,13 @@ export const KeuanganView: React.FC<KeuanganViewProps> = ({
       if (isRealUrl) {
         setExportResult({ success: true, url: data.spreadsheetUrl, message: 'Berhasil membuat Google Spreadsheet di Drive Anda!' });
       } else {
-        // Fallback: download CSV directly so user gets a valid file immediately
         downloadCSV(columns, rows, `Laporan_Keuangan_Sekolah_${new Date().toISOString().slice(0, 10)}.csv`);
         setExportResult({
           success: true,
           message: 'Laporan Keuangan berhasil diunduh secara langsung sebagai file CSV / Excel!'
         });
       }
-    } catch (err) {
+    } catch {
       downloadCSV(columns, rows, `Laporan_Keuangan_Sekolah_${new Date().toISOString().slice(0, 10)}.csv`);
       setExportResult({ success: true, message: 'Laporan Keuangan berhasil diunduh secara langsung sebagai file CSV / Excel.' });
     } finally {

@@ -727,12 +727,15 @@ async function generateContentWithFallback(options: { model: string; contents: a
 // 1. Google Workspace Export to Google Sheets & Google Drive
 app.post('/api/export-sheets', async (req, res) => {
   try {
-    const { accessToken, title, sheetName, columns, rows } = req.body;
+    const authHeader = req.headers.authorization;
+    const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const { accessToken: bodyToken, title, sheetName, columns, rows } = req.body || {};
+    const accessToken = bearerToken || bodyToken;
 
     if (!accessToken) {
       return res.status(400).json({
         success: false,
-        message: 'Token Akses Google (OAuth) diperlukan. Silakan klik tombol "Sign in with Google" di sudut kanan atas terlebih dahulu.'
+        message: 'Token Akses Google (OAuth) diperlukan. Silakan klik tombol "Sign in with Google" terlebih dahulu.'
       });
     }
 
@@ -803,6 +806,64 @@ app.post('/api/export-sheets', async (req, res) => {
       spreadsheetUrl: null,
       spreadsheetId: null,
       message: "Mode Ekspor Offline: Silakan unduh file rekapitulasi dalam format CSV / Excel secara langsung."
+    });
+  }
+});
+
+// 1b. Optional Google Apps Script Web App bridge (strictly restricted to script.google.com/macros/s/*)
+app.post('/api/sheets-bridge', async (req, res) => {
+  try {
+    const { scriptUrl, payload } = req.body || {};
+    if (typeof scriptUrl !== 'string' || !scriptUrl.trim()) {
+      return res.status(400).json({ success: false, error: 'URL Apps Script tidak valid.' });
+    }
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(scriptUrl.trim());
+    } catch {
+      return res.status(400).json({ success: false, error: 'Format URL Apps Script tidak valid.' });
+    }
+    if (
+      parsedUrl.protocol !== 'https:' ||
+      parsedUrl.hostname !== 'script.google.com' ||
+      !parsedUrl.pathname.startsWith('/macros/s/')
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: 'Hanya URL deployment resmi https://script.google.com/macros/s/... yang diizinkan.',
+      });
+    }
+
+    const bridgeRes = await fetch(parsedUrl.toString(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload || {}),
+      redirect: 'follow',
+    });
+
+    const text = await bridgeRes.text();
+    let parsedJson: any = null;
+    try {
+      parsedJson = JSON.parse(text);
+    } catch {
+      return res.status(502).json({
+        success: false,
+        error: 'Apps Script mengembalikan respons non-JSON. Pastikan deployment diatur "Execute as: Me" dan "Who has access: Anyone".',
+      });
+    }
+
+    if (!bridgeRes.ok || parsedJson?.success === false) {
+      return res.status(502).json({
+        success: false,
+        error: parsedJson?.error || `Apps Script error (${bridgeRes.status})`,
+      });
+    }
+
+    return res.json({ success: true, data: parsedJson });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'Gagal menghubungi Apps Script Web App.',
     });
   }
 });

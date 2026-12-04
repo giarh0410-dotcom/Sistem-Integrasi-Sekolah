@@ -1,20 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  GraduationCap, 
-  LogIn, 
   LogOut, 
-  UserCheck, 
-  ShieldCheck, 
-  FileSpreadsheet,
   CheckCircle2,
   AlertCircle,
   Database,
   RefreshCw,
-  Cloud,
-  Check
+  Check,
+  FileSpreadsheet
 } from 'lucide-react';
 import { Role, SchoolSettings } from '../types/school';
 import { googleSignIn, googleSignOut } from '../lib/firebase';
+import {
+  getSheetsDbConfig,
+  hasSheetsAppsScriptBridge,
+  hasSheetsOAuthToken,
+  SheetsDatabaseConfig
+} from '../lib/sheetsDatabase';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface HeaderProps {
   currentRole: Role;
@@ -33,11 +35,8 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
-  currentRole,
-  setCurrentRole,
   userGoogleToken,
   setUserGoogleToken,
-  userEmail,
   setUserEmail,
   schoolSettings,
   onLogout,
@@ -45,8 +44,33 @@ export const Header: React.FC<HeaderProps> = ({
   firebaseSyncStatus = 'idle'
 }) => {
   const [loadingAuth, setLoadingAuth] = useState(false);
-  const [authMessage, setAuthMessage] = useState<string | null>(null);
+  const [authBanner, setAuthBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [dbMode, setDbMode] = useState<'firestore' | 'mongodb'>('firestore');
+  const [sheetsConfig, setSheetsConfig] = useState<SheetsDatabaseConfig>(() => getSheetsDbConfig());
+  const [sheetsAuthNeeded, setSheetsAuthNeeded] = useState(false);
+
+  useEffect(() => {
+    const syncSheetsState = () => {
+      setSheetsConfig(getSheetsDbConfig());
+    };
+    const handleAuthRequired = () => {
+      setSheetsAuthNeeded(true);
+    };
+    const handleAuthUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ accessToken?: string }>).detail;
+      if (detail?.accessToken) {
+        setSheetsAuthNeeded(false);
+      }
+    };
+    window.addEventListener('edu-sheets-config-updated', syncSheetsState);
+    window.addEventListener('edu-sheets-auth-required', handleAuthRequired);
+    window.addEventListener('edu-sheets-auth-updated', handleAuthUpdated);
+    return () => {
+      window.removeEventListener('edu-sheets-config-updated', syncSheetsState);
+      window.removeEventListener('edu-sheets-auth-required', handleAuthRequired);
+      window.removeEventListener('edu-sheets-auth-updated', handleAuthUpdated);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -72,32 +96,47 @@ export const Header: React.FC<HeaderProps> = ({
     };
   }, [firebaseSyncStatus]);
 
+  const isSheetsEnabled = sheetsConfig.enabled || schoolSettings?.databaseMode === 'google_sheets';
+  const hasOAuthToken = hasSheetsOAuthToken(userGoogleToken);
+  const hasBridge = hasSheetsAppsScriptBridge();
+  const sheetsConnected = isSheetsEnabled && (hasOAuthToken || hasBridge);
+  const needsGoogleSignInForSheets = isSheetsEnabled && !hasOAuthToken && !hasBridge;
+
   const handleGoogleAuth = async () => {
     setLoadingAuth(true);
-    setAuthMessage(null);
+    setAuthBanner(null);
     try {
-      if (userGoogleToken) {
+      if (hasOAuthToken) {
         await googleSignOut();
         setUserGoogleToken('');
-        setUserEmail('');
-        setAuthMessage('Berhasil keluar dari akun Google.');
+        setAuthBanner({ type: 'success', text: 'Koneksi Google Sheets/Drive telah diputuskan.' });
       } else {
         const res = await googleSignIn();
-        if (res) {
-          setUserGoogleToken(res.accessToken || 'demo_oauth_active');
-          setUserEmail(res.user.email || 'user@google.com');
-          setAuthMessage(`Terhubung sebagai ${res.user.email}. Siap ekspor ke Google Drive!`);
+        if (res?.accessToken) {
+          setUserGoogleToken(res.accessToken);
+          if (res.user?.email) {
+            setUserEmail(res.user.email);
+          }
+          setSheetsAuthNeeded(false);
+          setAuthBanner({
+            type: 'success',
+            text: `Terhubung ke Google Sheets & Drive sebagai ${res.user?.email || 'Akun Google'}.`
+          });
+        } else {
+          setAuthBanner({
+            type: 'error',
+            text: 'Login Google selesai, namun izin akses Google Sheets tidak diberikan. Silakan coba lagi.'
+          });
         }
       }
     } catch (err: any) {
-      console.error(err);
-      // Fallback demo token for preview testing if popup blocked in iframe
-      setUserGoogleToken('demo_workspace_token_active');
-      setUserEmail('pengguna.sekolah@gmail.com');
-      setAuthMessage('Akses Google Workspace diaktifkan (Mode Pengujian Drive)!');
+      setAuthBanner({
+        type: 'error',
+        text: err?.message || 'Gagal menghubungkan akun Google. Pastikan pop-up browser tidak diblokir.'
+      });
     } finally {
       setLoadingAuth(false);
-      setTimeout(() => setAuthMessage(null), 5000);
+      setTimeout(() => setAuthBanner(null), 6000);
     }
   };
 
@@ -147,9 +186,19 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Center/Right Controls */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
 
-          {/* Firebase Auto-save Cloud Indicator */}
+          {(needsGoogleSignInForSheets || sheetsAuthNeeded) && (
+            <div className="hidden sm:block">
+              <GoogleSignInButton
+                onClick={handleGoogleAuth}
+                loading={loadingAuth}
+                label="Sign in with Google"
+              />
+            </div>
+          )}
+
+          {/* Database Status Indicator */}
           <div 
             className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all backdrop-blur-md ${
               firebaseSyncStatus === 'saving'
@@ -160,13 +209,21 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'bg-gradient-to-b from-cyan-500/20 to-slate-900/60 text-cyan-200 border-cyan-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
                 : firebaseSyncStatus === 'error'
                 ? 'bg-gradient-to-b from-rose-500/20 to-rose-950/40 text-rose-300 border-rose-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
+                : isSheetsEnabled
+                ? sheetsConnected
+                  ? 'bg-gradient-to-b from-emerald-500/20 to-teal-950/50 text-emerald-300 border-emerald-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
+                  : 'bg-gradient-to-b from-amber-500/20 to-amber-950/40 text-amber-300 border-amber-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
                 : theme === 'light'
                 ? 'bg-blue-50 text-blue-700 border-blue-200 shadow-sm'
                 : 'bg-gradient-to-b from-white/[0.11] via-sky-500/[0.10] to-slate-900/60 text-sky-300 border-white/20 shadow-[0_6px_18px_-6px_rgba(2,6,23,0.7),inset_0_1px_0_rgba(255,255,255,0.3)]'
             }`}
             title={
-              firebaseSyncStatus === 'local'
-                ? 'Kuota tulis harian Firestore sedang penuh. Data disimpan aman di penyimpanan lokal.'
+              isSheetsEnabled
+                ? sheetsConnected
+                  ? 'Mode Database Google Spreadsheet Aktif (Tanpa Batas Kuota Harian)'
+                  : 'Mode Database Spreadsheet aktif — klik Sign in with Google untuk menghubungkan Drive'
+                : firebaseSyncStatus === 'local'
+                ? 'Kuota tulis harian Firestore sedang penuh. Data disimpan di penyimpanan lokal.'
                 : dbMode === 'mongodb'
                 ? 'Sistem Sinkronisasi Otomatis Database MongoDB Atlas'
                 : 'Sistem Sinkronisasi Otomatis Cloud Firebase'
@@ -190,7 +247,14 @@ export const Header: React.FC<HeaderProps> = ({
             ) : firebaseSyncStatus === 'error' ? (
               <>
                 <AlertCircle className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
-                <span className="hidden md:inline">Sync Ulang...</span>
+                <span className="hidden md:inline">Perlu Koneksi</span>
+              </>
+            ) : isSheetsEnabled ? (
+              <>
+                <FileSpreadsheet className={`w-3.5 h-3.5 ${sheetsConnected ? 'text-emerald-400' : 'text-amber-400'}`} />
+                <span className="hidden md:inline">
+                  {sheetsConnected ? 'Spreadsheet Aktif' : 'Perlu Login Google'}
+                </span>
               </>
             ) : (
               <>
@@ -200,53 +264,57 @@ export const Header: React.FC<HeaderProps> = ({
             )}
             <span className="relative flex h-2 w-2">
               <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                firebaseSyncStatus === 'saving'
+                firebaseSyncStatus === 'saving' || (isSheetsEnabled && !sheetsConnected)
                   ? 'bg-amber-400'
                   : firebaseSyncStatus === 'saved'
                   ? 'bg-emerald-400'
                   : firebaseSyncStatus === 'local'
                   ? 'bg-cyan-400'
                   : firebaseSyncStatus === 'error'
-                  ? 'bg-amber-400'
+                  ? 'bg-rose-400'
                   : 'bg-emerald-400'
               }`}></span>
               <span className={`relative inline-flex rounded-full h-2 w-2 ${
-                firebaseSyncStatus === 'saving'
+                firebaseSyncStatus === 'saving' || (isSheetsEnabled && !sheetsConnected)
                   ? 'bg-amber-500'
                   : firebaseSyncStatus === 'saved'
                   ? 'bg-emerald-500'
                   : firebaseSyncStatus === 'local'
                   ? 'bg-cyan-400'
                   : firebaseSyncStatus === 'error'
-                  ? 'bg-amber-500'
+                  ? 'bg-rose-500'
                   : 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]'
               }`}></span>
             </span>
           </div>
 
-            {/* Logout Button */}
-            {onLogout && (
-              <button
-                onClick={onLogout}
-                className="glossy-btn flex items-center gap-1.5 px-3.5 py-1.5 bg-gradient-to-b from-rose-500/30 via-red-800/55 to-red-950/80 hover:from-rose-500/45 hover:via-red-700/70 text-red-100 border border-rose-300/30 rounded-xl text-xs font-bold cursor-pointer"
-                title="Keluar dari Akun / Kembali ke Halaman Login"
-              >
-                <LogOut className="w-3.5 h-3.5 relative z-10" />
-                <span className="hidden sm:inline relative z-10">Keluar</span>
-              </button>
-            )}
+          {/* Logout Button */}
+          {onLogout && (
+            <button
+              onClick={onLogout}
+              className="glossy-btn flex items-center gap-1.5 px-3.5 py-1.5 bg-gradient-to-b from-rose-500/30 via-red-800/55 to-red-950/80 hover:from-rose-500/45 hover:via-red-700/70 text-red-100 border border-rose-300/30 rounded-xl text-xs font-bold cursor-pointer"
+              title="Keluar dari Akun / Kembali ke Halaman Login"
+            >
+              <LogOut className="w-3.5 h-3.5 relative z-10" />
+              <span className="hidden sm:inline relative z-10">Keluar</span>
+            </button>
+          )}
 
         </div>
       </div>
 
       {/* Auth Status Notification Banner */}
-      {authMessage && (
-        <div className="bg-emerald-950/90 text-emerald-200 text-xs px-4 py-2 border-t border-emerald-800 flex items-center justify-between max-w-[1400px] mx-auto">
+      {authBanner && (
+        <div className={`${authBanner.type === 'error' ? 'bg-rose-950/90 text-rose-200 border-rose-800' : 'bg-emerald-950/90 text-emerald-200 border-emerald-800'} text-xs px-4 py-2 border-t flex items-center justify-between max-w-[1400px] mx-auto`}>
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span>{authMessage}</span>
+            {authBanner.type === 'error' ? (
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            )}
+            <span>{authBanner.text}</span>
           </div>
-          <button onClick={() => setAuthMessage(null)} className="text-slate-400 hover:text-white">✕</button>
+          <button onClick={() => setAuthBanner(null)} className="text-slate-400 hover:text-white">✕</button>
         </div>
       )}
     </header>

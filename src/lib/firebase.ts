@@ -8,15 +8,15 @@ import firebaseConfig from '../../firebase-applet-config.json';
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 export const auth = getAuth(app);
 
+const firestoreDatabaseId = (firebaseConfig as Record<string, any>).firestoreDatabaseId as string | undefined;
+
 let firestoreDb;
 try {
-  firestoreDb = initializeFirestore(
-    app,
-    { experimentalForceLongPolling: true },
-    firebaseConfig.firestoreDatabaseId
-  );
+  firestoreDb = firestoreDatabaseId
+    ? initializeFirestore(app, { experimentalForceLongPolling: true }, firestoreDatabaseId)
+    : initializeFirestore(app, { experimentalForceLongPolling: true });
 } catch {
-  firestoreDb = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  firestoreDb = firestoreDatabaseId ? getFirestore(app, firestoreDatabaseId) : getFirestore(app);
 }
 export const db = firestoreDb;
 
@@ -42,9 +42,13 @@ if (typeof window !== 'undefined' && (firebaseConfig as Record<string, any>).mea
     .catch(() => {});
 }
 
+export const GOOGLE_WORKSPACE_SCOPES = [
+  'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/drive.file',
+];
+
 const provider = new GoogleAuthProvider();
-provider.addScope('https://www.googleapis.com/auth/spreadsheets');
-provider.addScope('https://www.googleapis.com/auth/drive.file');
+GOOGLE_WORKSPACE_SCOPES.forEach((scope) => provider.addScope(scope));
 
 let isSigningIn = false;
 let cachedAccessToken: string | null = null;
@@ -58,8 +62,8 @@ export const initAuth = (
       if (cachedAccessToken) {
         if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
       } else if (!isSigningIn) {
-        // user exists but token cleared
-        if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken || '');
+        cachedAccessToken = null;
+        if (onAuthFailure) onAuthFailure();
       }
     } else {
       cachedAccessToken = null;
@@ -75,29 +79,17 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
     const credential = GoogleAuthProvider.credentialFromResult(result);
     const accessToken = credential?.accessToken || null;
 
-    if (accessToken) {
-      cachedAccessToken = accessToken;
+    if (!accessToken) {
+      throw new Error('Gagal mendapatkan token akses Google Workspace. Silakan coba masuk kembali.');
     }
 
-    return { user: result.user, accessToken: accessToken || '' };
-  } catch (error: any) {
-    if (
-      error?.code === 'auth/api-key-not-valid' || 
-      error?.code === 'auth/unauthorized-domain' ||
-      error?.message?.includes('api-key-not-valid') ||
-      error?.message?.includes('unauthorized-domain') ||
-      error?.message?.includes('API key')
-    ) {
-      console.warn('Firebase domain or API key restricted. Fallback to Google Workspace preview mode.');
-      const mockUser = {
-        uid: 'demo_user_123',
-        email: 'giarh0410@gmail.com',
-        displayName: 'Administrator Sekolah',
-        photoURL: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
-      } as unknown as User;
-      cachedAccessToken = 'demo_workspace_token_active';
-      return { user: mockUser, accessToken: 'demo_workspace_token_active' };
+    cachedAccessToken = accessToken;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('edu-sheets-auth-updated', { detail: { email: result.user.email || '', hasToken: true } }));
     }
+    return { user: result.user, accessToken };
+  } catch (error: any) {
+    console.error('Google Sign-In error:', error);
     throw error;
   } finally {
     isSigningIn = false;
@@ -107,10 +99,19 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
 export const googleSignOut = async () => {
   cachedAccessToken = null;
   await signOut(auth);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('edu-sheets-auth-updated', { detail: { email: '', hasToken: false } }));
+  }
 };
 
-export const getAccessToken = () => cachedAccessToken;
-export const setAccessToken = (token: string) => { cachedAccessToken = token; };
+export const getAccessToken = (): string | null => cachedAccessToken;
+export const setAccessToken = (token: string | null) => { cachedAccessToken = token || null; };
+export const clearAccessToken = () => {
+  cachedAccessToken = null;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('edu-sheets-auth-required'));
+  }
+};
 
 // 3. Create error handlers
 export enum OperationType {

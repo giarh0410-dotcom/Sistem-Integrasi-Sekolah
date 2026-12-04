@@ -13,6 +13,18 @@ import {
 } from 'firebase/firestore';
 import { auth, db, OperationType, handleFirestoreError, isFirestoreQuotaError } from './firebase';
 import firebaseConfig from '../../firebase-applet-config.json';
+import {
+  isSheetsDatabaseActive,
+  isSheetsDatabaseConfigured,
+  sheetsFetchCollection,
+  sheetsFetchItem,
+  sheetsSaveCollection,
+  sheetsSaveItem,
+  sheetsMergeItem,
+  sheetsBatchMergeItems,
+  sheetsDeleteItem,
+  sheetsClearCollection,
+} from './sheetsDatabase';
 
 // Optional MongoDB-compatible Firestore backend state (when MONGODB_URI is configured on server)
 let mongoBackendCache: { checkedAt: number; active: boolean; enabled: boolean; transientFailure?: boolean } | null = null;
@@ -100,8 +112,21 @@ function getLocalCollection<T>(collectionName: string): T[] {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed as T[];
     }
+    const direct = localStorage.getItem(collectionName);
+    if (direct) {
+      const parsedDirect = JSON.parse(direct);
+      if (Array.isArray(parsedDirect)) return parsedDirect as T[];
+      if (parsedDirect && typeof parsedDirect === 'object' && collectionName === 'edu_schoolSettings') {
+        return [{ id: 'current', ...parsedDirect } as unknown as T];
+      }
+    }
   } catch {}
   return [];
+}
+
+function notifySheetsAuthNeededOnce() {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('edu-sheets-auth-required'));
 }
 
 function saveLocalCollection<T>(collectionName: string, items: T[]) {
@@ -313,8 +338,10 @@ async function getOptionalAuthHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
+const firestoreDatabaseId = (firebaseConfig as Record<string, any>).firestoreDatabaseId || '(default)';
+
 function getFirestoreRestBase(): string {
-  return `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents`;
+  return `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firestoreDatabaseId}/documents`;
 }
 
 async function firestoreRestUpsert(
@@ -365,7 +392,7 @@ async function firestoreRestDelete(collectionName: string, docId: string): Promi
 }
 
 function getFirestoreRestDocName(collectionName: string, docId: string): string {
-  return `projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}`;
+  return `projects/${firebaseConfig.projectId}/databases/${firestoreDatabaseId}/documents/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}`;
 }
 
 async function firestoreRestCommit(
@@ -555,6 +582,9 @@ async function firestoreRestGetDoc(
  * Validates connection to Firestore at app startup (Critical constraint)
  */
 export async function validateFirestoreConnection() {
+  if (isSheetsDatabaseConfigured()) {
+    return;
+  }
   try {
     if (await isMongoBackendActive(true)) {
       return;
@@ -814,6 +844,14 @@ export async function dbSaveItem<T extends { id: string }>(
   options?: { rethrowOnQuota?: boolean }
 ) {
   const path = `${collectionName}/${item.id}`;
+  if (isSheetsDatabaseConfigured()) {
+    if (isSheetsDatabaseActive()) {
+      await sheetsSaveItem(collectionName, item);
+      return;
+    }
+    notifySheetsAuthNeededOnce();
+    return;
+  }
   const useMongo = await isMongoBackendActive();
   if (!useMongo && isWriteQuotaExhausted()) {
     if (options?.rethrowOnQuota) {
@@ -944,6 +982,14 @@ export async function dbSaveItemMerge(
 ): Promise<void> {
   const path = `${collectionName}/${docId}`;
   const cleanedPatch = cleanObject(patch) as Record<string, any>;
+  if (isSheetsDatabaseConfigured()) {
+    if (isSheetsDatabaseActive()) {
+      await sheetsMergeItem(collectionName, docId, cleanedPatch);
+    } else {
+      notifySheetsAuthNeededOnce();
+    }
+    return;
+  }
   const useMongo = await isMongoBackendActive();
   try {
     if (useMongo) {
@@ -977,6 +1023,15 @@ export async function dbAddItem(
   data: Record<string, any>
 ): Promise<{ id: string }> {
   const cleaned = cleanObject(data) as Record<string, any>;
+  if (isSheetsDatabaseConfigured()) {
+    const newId = cleaned.id ? String(cleaned.id) : `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    if (isSheetsDatabaseActive()) {
+      await sheetsSaveItem(collectionName, { ...cleaned, id: newId });
+    } else {
+      notifySheetsAuthNeededOnce();
+    }
+    return { id: newId };
+  }
   const useMongo = await isMongoBackendActive();
   try {
     if (useMongo) {
@@ -1013,6 +1068,14 @@ export async function dbBatchMergeItems(
 ): Promise<void> {
   if (updates.length === 0) return;
   const cleanedUpdates = updates.map((u) => cleanObject(u) as { id: string } & Record<string, any>);
+  if (isSheetsDatabaseConfigured()) {
+    if (isSheetsDatabaseActive()) {
+      await sheetsBatchMergeItems(collectionName, cleanedUpdates);
+    } else {
+      notifySheetsAuthNeededOnce();
+    }
+    return;
+  }
   const useMongo = await isMongoBackendActive();
   try {
     if (useMongo) {
@@ -1048,6 +1111,14 @@ export async function dbDeleteItem(
   options?: { rethrowOnQuota?: boolean }
 ) {
   const path = `${collectionName}/${id}`;
+  if (isSheetsDatabaseConfigured()) {
+    if (isSheetsDatabaseActive()) {
+      await sheetsDeleteItem(collectionName, id);
+    } else {
+      notifySheetsAuthNeededOnce();
+    }
+    return;
+  }
   const useMongo = await isMongoBackendActive();
   if (!useMongo && isWriteQuotaExhausted()) {
     if (options?.rethrowOnQuota) {
@@ -1136,6 +1207,16 @@ export async function dbFetchItem<T>(
 ): Promise<T | null> {
   const path = `${collectionName}/${docId}`;
   try {
+    if (isSheetsDatabaseConfigured()) {
+      if (isSheetsDatabaseActive()) {
+        const found = await sheetsFetchItem<{ id: string } & Record<string, any>>(collectionName, docId, fromServer);
+        return (found as unknown as T) || null;
+      }
+      notifySheetsAuthNeededOnce();
+      const localItems = getLocalCollection<{ id?: string } & Record<string, any>>(collectionName);
+      const localMatch = localItems.find((el) => el && String(el.id) === String(docId));
+      return (localMatch as unknown as T) || null;
+    }
     if (await isMongoBackendActive()) {
       const res = await fetchWithTimeout(
         `/api/db/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}`,
@@ -1272,6 +1353,21 @@ export async function dbFetchCollection<T>(
   options?: { rethrowOnQuota?: boolean; rethrowOnTransient?: boolean }
 ): Promise<T[]> {
   try {
+    if (isSheetsDatabaseConfigured()) {
+      if (isSheetsDatabaseActive()) {
+        const sheetItems = await sheetsFetchCollection<T>(collectionName, fromServer);
+        if (sheetItems.length > 0) {
+          saveLocalCollection(collectionName, sheetItems);
+        }
+        return sheetItems;
+      }
+      notifySheetsAuthNeededOnce();
+      if (options?.rethrowOnTransient) {
+        throw new Error('SHEETS_AUTH_REQUIRED: Silakan Sign in with Google untuk memuat database Spreadsheet.');
+      }
+      return getLocalCollection<T>(collectionName);
+    }
+
     const cacheKey = `${collectionName}:${fromServer ? 'server' : 'default'}`;
     let pending = inFlightCollectionFetches.get(cacheKey);
     if (!pending) {
@@ -1345,6 +1441,11 @@ export function dbSubscribeCollection<T>(
   };
 
   const startSubscription = async () => {
+    if (isSheetsDatabaseConfigured()) {
+      startFallbackPolling(15_000);
+      return;
+    }
+
     const useMongo = await isMongoBackendActive();
     if (disposed) return;
 
@@ -1415,6 +1516,31 @@ export function dbSubscribeItem<T>(
   let lastHash = '';
 
   const startSubscription = async () => {
+    if (isSheetsDatabaseConfigured()) {
+      const pollOnce = async () => {
+        if (disposed || !isSheetsDatabaseActive()) return;
+        try {
+          const item = await dbFetchItem<T>(collectionName, docId, true, { rethrowOnTransient: true });
+          if (disposed) return;
+          const nextHash = canonicalStringify(item);
+          if (nextHash !== lastHash) {
+            lastHash = nextHash;
+            onData(item);
+          }
+        } catch (error) {
+          if (onError) onError(error);
+        }
+      };
+      await pollOnce();
+      if (!disposed) {
+        pollTimer = setInterval(() => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          void pollOnce();
+        }, 15_000);
+      }
+      return;
+    }
+
     const useMongo = await isMongoBackendActive();
     if (disposed) return;
 
@@ -1477,6 +1603,13 @@ export function dbSubscribeItem<T>(
  * Clears all documents from a collection
  */
 export async function dbClearCollection(collectionName: string): Promise<boolean> {
+  if (isSheetsDatabaseConfigured()) {
+    if (isSheetsDatabaseActive()) {
+      return await sheetsClearCollection(collectionName);
+    }
+    notifySheetsAuthNeededOnce();
+    return false;
+  }
   const useMongo = await isMongoBackendActive();
   if (!useMongo && isWriteQuotaExhausted()) {
     return false;
@@ -1533,6 +1666,14 @@ export async function dbClearCollection(collectionName: string): Promise<boolean
  * documents (>700KB) into chunk documents to avoid Firestore's 1MB limit.
  */
 export async function dbSaveCollection<T extends { id: string }>(collectionName: string, items: T[]) {
+  if (isSheetsDatabaseConfigured()) {
+    if (isSheetsDatabaseActive()) {
+      await sheetsSaveCollection(collectionName, items);
+    } else {
+      notifySheetsAuthNeededOnce();
+    }
+    return;
+  }
   const useMongo = await isMongoBackendActive();
   if (!useMongo && isWriteQuotaExhausted()) {
     return;

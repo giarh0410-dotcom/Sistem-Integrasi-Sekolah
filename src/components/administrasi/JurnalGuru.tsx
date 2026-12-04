@@ -33,8 +33,10 @@ import {
   Role
 } from '../../types/school';
 import { exportAllToGoogleSheets } from '../../lib/googleDriveSync';
+import { getSheetsDbConfig, hasSheetsAppsScriptBridge, hasSheetsOAuthToken } from '../../lib/sheetsDatabase';
+import { WorkspaceConfirmModal, WorkspaceConfirmAction } from '../WorkspaceConfirmModal';
 import { SCHEDULE_CLASSES, TEACHER_MAPPINGS, MASTER_SCHEDULE } from '../../types/scheduleData';
-import { handleFirestoreError, OperationType } from '../../lib/firebase';
+import { googleSignIn, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { dbSubscribeCollection } from '../../lib/firebaseSync';
 import { JadwalMengajarItem } from './JadwalMengajar';
 
@@ -60,7 +62,7 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
   mapelList = [],
   absensiKelasList,
   setAbsensiKelasList,
-  userGoogleToken = 'demo_workspace_token_active',
+  userGoogleToken = '',
   schoolSettings,
   absensiHarian = [],
   stafList = [],
@@ -183,11 +185,22 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
   const [localMapelState, setLocalMapelState] = useState<Record<string, StatusAbsensi>>({});
   const [viewMode, setViewMode] = useState<'input' | 'rekap'>('input');
   const [savingToDrive, setSavingToDrive] = useState(false);
-  const [spreadsheetUrl, setSpreadsheetUrl] = useState<string | null>(schoolSettings?.googleSyncSpreadsheetUrl || null);
+  const [spreadsheetUrl, setSpreadsheetUrl] = useState<string | null>(
+    getSheetsDbConfig().spreadsheetUrl || schoolSettings?.googleSyncSpreadsheetUrl || null
+  );
   const [jadwalList, setJadwalList] = useState<JadwalMengajarItem[]>([]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [selectedReviewJurnal, setSelectedReviewJurnal] = useState<AbsensiSiswaKelas | null>(null);
+  const [workspaceConfirm, setWorkspaceConfirm] = useState<WorkspaceConfirmAction | null>(null);
+  const [jurnalToast, setJurnalToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const showJurnalToast = (text: string, type: 'success' | 'error' = 'success') => {
+    setJurnalToast({ type, text });
+    setTimeout(() => {
+      setJurnalToast(prev => (prev?.text === text ? null : prev));
+    }, 4500);
+  };
 
   const handleExportCustomExcel = async () => {
     try {
@@ -338,37 +351,83 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
     }
   };
 
-  const handleDeleteJurnal = async (id: string) => {
+  const handleDeleteJurnal = (id: string) => {
     const updatedList = absensiKelasList.filter(item => item.id !== id);
     setAbsensiKelasList(updatedList);
     setDeletingId(null);
+    showJurnalToast('Jurnal & Absensi Kelas berhasil dihapus.', 'success');
+  };
 
+  const executeManualSheetsSync = async (overrideToken?: string) => {
     setSavingToDrive(true);
     try {
-      const res = await exportAllToGoogleSheets(userGoogleToken, {
-        siswaList,
-        guruList,
-        stafList,
-        rombelList,
-        mapelList,
-        absensiHarian,
-        absensiKelasList: updatedList
-      });
+      const cfg = getSheetsDbConfig();
+      const res = await exportAllToGoogleSheets(
+        overrideToken || userGoogleToken,
+        {
+          siswaList,
+          guruList,
+          stafList,
+          rombelList,
+          mapelList,
+          absensiHarian,
+          absensiKelasList
+        },
+        cfg.spreadsheetId || schoolSettings?.googleSyncSpreadsheetId || undefined
+      );
 
       if (res.success) {
-        alert(`Jurnal & Absensi Kelas Berhasil Dihapus!\n\n${res.message}`);
         if (res.url) {
           setSpreadsheetUrl(res.url);
         }
+        showJurnalToast(res.message, 'success');
       } else {
-        alert(`Jurnal & Absensi Kelas dihapus secara lokal, namun gagal sync ke Google Sheets: ${res.message}`);
+        showJurnalToast(`Gagal sinkron ke Google Sheets: ${res.message}`, 'error');
       }
     } catch (err: any) {
-      console.error(err);
-      alert('Terjadi kesalahan saat menghapus data.');
+      showJurnalToast(err?.message || 'Terjadi kesalahan saat menyinkronkan ke Google Sheets.', 'error');
     } finally {
       setSavingToDrive(false);
+      setWorkspaceConfirm(null);
     }
+  };
+
+  const handleRequestManualSheetsSync = () => {
+    const cfg = getSheetsDbConfig();
+    const hasToken = hasSheetsOAuthToken(userGoogleToken);
+    const hasBridge = hasSheetsAppsScriptBridge();
+    const targetId = cfg.spreadsheetId || schoolSettings?.googleSyncSpreadsheetId || '';
+
+    setWorkspaceConfirm({
+      title: 'Sinkronkan Jurnal & Presensi ke Google Sheets',
+      description: !hasToken && !hasBridge
+        ? 'Anda perlu menghubungkan akun Google terlebih dahulu sebelum menyinkronkan data Jurnal Guru ke Google Spreadsheet.'
+        : 'Tindakan ini akan memperbarui lembar laporan Jurnal & Absensi Mapel serta database di Google Spreadsheet target.',
+      targetLabel: targetId
+        ? `${cfg.spreadsheetTitle || 'Spreadsheet Sekolah'} (${targetId})`
+        : 'Buat Spreadsheet Baru di Google Drive',
+      affectedItems: [
+        `Jurnal & Absensi Kelas (${absensiKelasList.length} sesi)`,
+        `Absensi Harian (${absensiHarian.length} catatan)`,
+        'Data master Siswa, Guru, Rombel & Mapel terkait'
+      ],
+      confirmLabel: !hasToken && !hasBridge ? 'Login Google & Sinkronkan' : 'Ya, Sinkronkan ke Sheets',
+      variant: targetId ? 'warning' : 'primary',
+      onConfirm: async () => {
+        if (!hasToken && !hasBridge) {
+          const authRes = await googleSignIn();
+          const freshToken = authRes?.accessToken || '';
+          if (!freshToken) {
+            showJurnalToast('Login Google dibatalkan atau izin Spreadsheet belum diberikan.', 'error');
+            setWorkspaceConfirm(null);
+            return;
+          }
+          await executeManualSheetsSync(freshToken);
+        } else {
+          await executeManualSheetsSync();
+        }
+      }
+    });
   };
 
   // Fetch Schedule for Auto-fill
@@ -448,8 +507,7 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
     setLocalMapelState({});
   }, [mapelKelas]);
 
-  const handleSaveAbsensiMapel = async () => {
-    // Fill in default 'Hadir' status for all students in the class who don't have a status yet
+  const handleSaveAbsensiMapel = () => {
     const finalKehadiranMap: Record<string, StatusAbsensi> = {};
     classSiswaMapelList.forEach(s => {
       finalKehadiranMap[s.id] = localMapelState[s.id] || 'Hadir';
@@ -473,39 +531,13 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
     };
     
     setAbsensiKelasList(prev => [newEntry, ...prev]);
-
-    setSavingToDrive(true);
-    try {
-      const res = await exportAllToGoogleSheets(userGoogleToken, {
-        siswaList,
-        guruList,
-        stafList,
-        rombelList,
-        mapelList,
-        absensiHarian,
-        absensiKelasList: [newEntry, ...absensiKelasList]
-      });
-
-      if (res.success) {
-        alert(`Jurnal & Absensi Kelas Berhasil Disimpan!\n\n${res.message}`);
-        if (res.url) {
-          setSpreadsheetUrl(res.url);
-        }
-        setMapelMateri('');
-        setMapelTujuan('');
-        setMapelMetode('');
-        setMapelMedia('');
-        setMapelRefleksi('');
-        setMapelTindakLanjut('');
-      } else {
-        alert(`Jurnal & Absensi Kelas disimpan secara lokal, namun gagal sync ke Google Sheets: ${res.message}`);
-      }
-    } catch (err: any) {
-      console.error(err);
-      alert('Terjadi kesalahan saat menyimpan data.');
-    } finally {
-      setSavingToDrive(false);
-    }
+    setMapelMateri('');
+    setMapelTujuan('');
+    setMapelMetode('');
+    setMapelMedia('');
+    setMapelRefleksi('');
+    setMapelTindakLanjut('');
+    showJurnalToast('Jurnal & Absensi Kelas berhasil disimpan ke database aktif.', 'success');
   };
 
   return (
@@ -833,9 +865,9 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
               </div>
 
               {/* Form Footer */}
-              <div className="flex flex-col sm:flex-row items-center justify-between pt-8 gap-6 border-t border-slate-100">
-                <div>
-                  {spreadsheetUrl ? (
+              <div className="flex flex-col sm:flex-row items-center justify-between pt-8 gap-4 border-t border-slate-100">
+                <div className="flex flex-wrap items-center gap-3">
+                  {spreadsheetUrl && (
                     <a 
                       href={spreadsheetUrl} 
                       target="_blank" 
@@ -851,15 +883,20 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
                         <p className="text-xs font-bold text-amber-700">Buka Database Spreadsheet</p>
                       </div>
                     </a>
-                  ) : (
-                    <div className="flex items-center gap-2 text-slate-400 p-2 italic text-xs">
-                      <AlertCircle className="w-4 h-4" />
-                      Sync Google Drive belum aktif
-                    </div>
                   )}
+                  <button
+                    type="button"
+                    onClick={handleRequestManualSheetsSync}
+                    disabled={savingToDrive}
+                    className="flex items-center gap-2 px-4 py-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-2xl text-xs font-black transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    <FileSpreadsheet className="w-4 h-4" />
+                    <span>{savingToDrive ? 'Menyinkronkan...' : 'Sinkron Laporan ke Google Sheets'}</span>
+                  </button>
                 </div>
                 
                 <button
+                  type="button"
                   onClick={handleSaveAbsensiMapel}
                   disabled={savingToDrive}
                   className={`group relative overflow-hidden px-8 py-4 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-2xl text-sm transition-all flex items-center gap-3 shadow-2xl shadow-slate-900/30 active:scale-95 ${
@@ -867,19 +904,27 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
                   }`}
                 >
                   <div className="absolute inset-0 bg-gradient-to-r from-amber-400/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700"></div>
-                  {savingToDrive ? (
-                    <>
-                      <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin"></div>
-                      <span>Menyinkronkan...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-5 h-5 text-amber-500 group-hover:scale-110 transition-transform" /> 
-                      <span>Simpan & Sync Jurnal</span>
-                    </>
-                  )}
+                  <Save className="w-5 h-5 text-amber-500 group-hover:scale-110 transition-transform" /> 
+                  <span>Simpan Jurnal & Presensi</span>
                 </button>
               </div>
+              {jurnalToast && (
+                <div className={`p-3 rounded-2xl text-xs font-bold flex items-center justify-between border ${
+                  jurnalToast.type === 'success'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                }`}>
+                  <div className="flex items-center gap-2">
+                    {jurnalToast.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                    )}
+                    <span>{jurnalToast.text}</span>
+                  </div>
+                  <button type="button" onClick={() => setJurnalToast(null)} className="text-slate-400 hover:text-slate-700">✕</button>
+                </div>
+              )}
             </motion.div>
           ) : (
             <motion.div 
@@ -1250,6 +1295,11 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
         </div>
       )}
     </AnimatePresence>
+    <WorkspaceConfirmModal
+      action={workspaceConfirm}
+      busy={savingToDrive}
+      onClose={() => !savingToDrive && setWorkspaceConfirm(null)}
+    />
   </div>
 );
 };

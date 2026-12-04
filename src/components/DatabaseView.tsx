@@ -63,6 +63,9 @@ import { SiswaPhotoDownloadModal } from './SiswaPhotoDownloadModal';
 import { SiswaPhotoImportModal } from './SiswaPhotoImportModal';
 import { downloadSingleStudentPhoto } from '../utils/photoDownload';
 import { exportAllToGoogleSheets } from '../lib/googleDriveSync';
+import { getSheetsDbConfig, hasSheetsAppsScriptBridge, hasSheetsOAuthToken } from '../lib/sheetsDatabase';
+import { googleSignIn } from '../lib/firebase';
+import { WorkspaceConfirmModal, WorkspaceConfirmAction } from './WorkspaceConfirmModal';
 import { exportSiswaToExcel, exportSiswaToCsv, exportSiswaToPdf, exportSiswaCredentialsToExcel } from '../lib/exportSiswa';
 import { exportGuruToExcel, exportGuruToCsv, exportGuruToPdf, exportGuruCredentialsToExcel } from '../lib/exportGuru';
 import { summarizeSiswaDuplicates } from '../lib/duplicateSiswa';
@@ -134,7 +137,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   setEkskulList: setPropsEkskulList,
   subTab: propsSubTab,
   setSubTab: propsSetSubTab,
-  userGoogleToken = 'demo_workspace_token_active',
+  userGoogleToken = '',
   userEmail = '',
   absensiHarian = [],
   absensiKelasList = [],
@@ -181,35 +184,81 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   };
 
   const [syncingToDrive, setSyncingToDrive] = useState(false);
-  const [databaseSpreadsheetUrl, setDatabaseSpreadsheetUrl] = useState<string | null>(null);
+  const [databaseSpreadsheetUrl, setDatabaseSpreadsheetUrl] = useState<string | null>(() => getSheetsDbConfig().spreadsheetUrl || null);
+  const [workspaceConfirm, setWorkspaceConfirm] = useState<WorkspaceConfirmAction | null>(null);
 
-  const handleSyncAllToGoogleSheets = async () => {
+  const runSheetsSync = async (overrideToken?: string) => {
     setSyncingToDrive(true);
     try {
-      const res = await exportAllToGoogleSheets(userGoogleToken, {
-        siswaList,
-        guruList,
-        stafList,
-        rombelList: activeRombelList,
-        mapelList: activeMapelList,
-        absensiHarian,
-        absensiKelasList
-      });
+      const cfg = getSheetsDbConfig();
+      const tokenToUse = overrideToken || userGoogleToken;
+      const res = await exportAllToGoogleSheets(
+        tokenToUse,
+        {
+          siswaList,
+          guruList,
+          stafList,
+          rombelList: activeRombelList,
+          mapelList: activeMapelList,
+          absensiHarian,
+          absensiKelasList
+        },
+        cfg.spreadsheetId || undefined
+      );
 
       if (res.success) {
-        alert(`Sinkronisasi Database Sukses!\n\n${res.message}`);
         if (res.url) {
           setDatabaseSpreadsheetUrl(res.url);
         }
+        showToast(res.message, 'success');
       } else {
-        alert(`Sinkronisasi Gagal: ${res.message}`);
+        showToast(`Sinkronisasi Gagal: ${res.message}`, 'error');
       }
     } catch (err: any) {
-      console.error(err);
-      alert('Terjadi kesalahan saat menyinkronkan data.');
+      showToast(err?.message || 'Terjadi kesalahan saat menyinkronkan data ke Google Sheets.', 'error');
     } finally {
       setSyncingToDrive(false);
+      setWorkspaceConfirm(null);
     }
+  };
+
+  const handleSyncAllToGoogleSheets = () => {
+    const cfg = getSheetsDbConfig();
+    const hasToken = hasSheetsOAuthToken(userGoogleToken);
+    const hasBridge = hasSheetsAppsScriptBridge();
+
+    setWorkspaceConfirm({
+      title: 'Sinkronkan Database ke Google Sheets',
+      description: !hasToken && !hasBridge
+        ? 'Anda perlu menghubungkan akun Google terlebih dahulu sebelum menulis seluruh koleksi data sekolah ke Google Spreadsheet.'
+        : 'Operasi ini akan menulis dan memperbarui seluruh koleksi data sekolah serta tab laporan di Google Spreadsheet target.',
+      targetLabel: cfg.spreadsheetId
+        ? `${cfg.spreadsheetTitle || 'Spreadsheet Terhubung'} (${cfg.spreadsheetId})`
+        : 'Buat Spreadsheet Database Baru di Google Drive',
+      affectedItems: [
+        `Data Siswa (${siswaList.length} data)`,
+        `Data Guru (${guruList.length} data) & Staf (${stafList.length} data)`,
+        `Rombel (${activeRombelList.length} kelas) & Mata Pelajaran (${activeMapelList.length} mapel)`,
+        `Absensi Harian (${absensiHarian.length}) & Jurnal Kelas (${absensiKelasList.length})`,
+        'Seluruh koleksi CBT, Keuangan, E-Rapor, dan Pengaturan di _DB_MASTER_STORE'
+      ],
+      confirmLabel: !hasToken && !hasBridge ? 'Login Google & Sinkronkan' : 'Ya, Sinkronkan Sekarang',
+      variant: cfg.spreadsheetId ? 'warning' : 'primary',
+      onConfirm: async () => {
+        if (!hasToken && !hasBridge) {
+          const authRes = await googleSignIn();
+          const freshToken = authRes?.accessToken || '';
+          if (!freshToken) {
+            showToast('Login Google dibatalkan atau izin Spreadsheet belum diberikan.', 'error');
+            setWorkspaceConfirm(null);
+            return;
+          }
+          await runSheetsSync(freshToken);
+        } else {
+          await runSheetsSync();
+        }
+      }
+    });
   };
 
   // Mapel specific state & filters
@@ -8133,6 +8182,13 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         siswaList={siswaList}
         onApplyPhotos={handleApplyImportedStudentPhotos}
         onNotify={showToast}
+      />
+
+      {/* GOOGLE SHEETS CONFIRMATION MODAL */}
+      <WorkspaceConfirmModal
+        action={workspaceConfirm}
+        busy={syncingToDrive}
+        onClose={() => !syncingToDrive && setWorkspaceConfirm(null)}
       />
 
     </div>

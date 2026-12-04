@@ -40,13 +40,60 @@ import {
   Timer,
   Layers,
   Download,
-  UploadCloud
+  UploadCloud,
+  FileSpreadsheet,
+  Link2,
+  Code2,
+  ShieldCheck,
+  LogOut
 } from 'lucide-react';
-import { SchoolSettings, Siswa, Guru, Staf, RombelKelas, MataPelajaranItem, AbsensiSiswaHarian, AbsensiSiswaKelas, FonnteConfig, JadwalPresensi } from '../types/school';
-import { exportAllToGoogleSheets } from '../lib/googleDriveSync';
+import {
+  SchoolSettings,
+  Siswa,
+  Guru,
+  Staf,
+  RombelKelas,
+  MataPelajaranItem,
+  AbsensiSiswaHarian,
+  AbsensiSiswaKelas,
+  FonnteConfig,
+  PengaturanSubTab,
+  EkstrakurikulerItem,
+  AbsensiGuru,
+  BankSoal,
+  UjianCBT,
+  HasilUjian,
+  AdministrasiGuru,
+  TagihanKeuangan,
+  TransaksiKeuangan,
+  TarifBiaya,
+  GajiPembayaran,
+  RaporSiswa,
+  RaporTahfidzSiswa,
+  TujuanPembelajaranRapor,
+  KokurikulerItem
+} from '../types/school';
 import { googleSignIn, googleSignOut } from '../lib/firebase';
 import { getFonnteDeviceStatus, sendFonnteMessage, FonnteDeviceStatus } from '../lib/fonnte';
 import { safeRestoreStorageValue, safeSetStorageItem, unwrapStoredString } from '../utils/safeStorage';
+import {
+  ALL_DB_COLLECTIONS,
+  buildShareableSheetsLink,
+  buildSpreadsheetUrl,
+  createOrSyncFullDatabaseSpreadsheet,
+  extractSpreadsheetId,
+  FullSnapshotPayload,
+  getRecommendedAppsScriptCode,
+  getSheetsDbConfig,
+  hasSheetsAppsScriptBridge,
+  hasSheetsOAuthToken,
+  loadFullSnapshotFromSpreadsheet,
+  normalizeAppsScriptUrl,
+  saveSheetsDbConfig,
+  SheetsDatabaseConfig
+} from '../lib/sheetsDatabase';
+import { GoogleSignInButton } from './GoogleSignInButton';
+import { WorkspaceConfirmModal, WorkspaceConfirmAction } from './WorkspaceConfirmModal';
 
 interface PengaturanViewProps {
   schoolSettings: SchoolSettings;
@@ -63,8 +110,23 @@ interface PengaturanViewProps {
   mapelList?: MataPelajaranItem[];
   absensiHarian?: AbsensiSiswaHarian[];
   absensiKelasList?: AbsensiSiswaKelas[];
-  activeSubTab: 'identitas' | 'logo' | 'fonnte' | 'jadwal' | 'sistem';
-  setActiveSubTab: (tab: 'identitas' | 'logo' | 'fonnte' | 'jadwal' | 'sistem') => void;
+  ekskulList?: EkstrakurikulerItem[];
+  absensiGuruList?: AbsensiGuru[];
+  bankSoalList?: BankSoal[];
+  ujianList?: UjianCBT[];
+  hasilUjianList?: HasilUjian[];
+  administrasiList?: AdministrasiGuru[];
+  tagihanList?: TagihanKeuangan[];
+  transaksiList?: TransaksiKeuangan[];
+  tarifBiayaList?: TarifBiaya[];
+  gajiList?: GajiPembayaran[];
+  raporList?: RaporSiswa[];
+  raporTahfidzList?: RaporTahfidzSiswa[];
+  tujuanPembelajaranList?: TujuanPembelajaranRapor[];
+  kokurikulerList?: KokurikulerItem[];
+  onHydrateFromSpreadsheet?: (collections: Record<string, any[]>) => void;
+  activeSubTab: PengaturanSubTab;
+  setActiveSubTab: (tab: PengaturanSubTab) => void;
   theme: 'dark' | 'light';
   setTheme: (theme: 'dark' | 'light') => void;
 }
@@ -84,6 +146,21 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   mapelList,
   absensiHarian,
   absensiKelasList,
+  ekskulList,
+  absensiGuruList,
+  bankSoalList,
+  ujianList,
+  hasilUjianList,
+  administrasiList,
+  tagihanList,
+  transaksiList,
+  tarifBiayaList,
+  gajiList,
+  raporList,
+  raporTahfidzList,
+  tujuanPembelajaranList,
+  kokurikulerList,
+  onHydrateFromSpreadsheet,
   activeSubTab,
   setActiveSubTab,
   theme,
@@ -91,12 +168,32 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
 }) => {
   const [formData, setFormData] = useState<SchoolSettings>({ ...schoolSettings });
   const [savedSuccess, setSavedSuccess] = useState(false);
-  const [isSyncingManual, setIsSyncingManual] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const backupFileInputRef = useRef<HTMLInputElement>(null);
   const [systemFeedback, setSystemFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [confirmRestoreDemo, setConfirmRestoreDemo] = useState(false);
   const [pendingBackupData, setPendingBackupData] = useState<Record<string, unknown> | null>(null);
+
+  // Google Spreadsheet Database Config State
+  const [sheetsConfig, setSheetsConfig] = useState<SheetsDatabaseConfig>(() => getSheetsDbConfig());
+  const [sheetIdInput, setSheetIdInput] = useState<string>(() => getSheetsDbConfig().spreadsheetId || schoolSettings.googleSyncSpreadsheetId || '');
+  const [appsScriptInput, setAppsScriptInput] = useState<string>(() => getSheetsDbConfig().appsScriptUrl || schoolSettings.sheetsAppsScriptUrl || '');
+  const [showAppsScriptGuide, setShowAppsScriptGuide] = useState(false);
+  const [sheetsBusy, setSheetsBusy] = useState(false);
+  const [sheetsAuthBusy, setSheetsAuthBusy] = useState(false);
+  const [sheetsFeedback, setSheetsFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [workspaceConfirm, setWorkspaceConfirm] = useState<WorkspaceConfirmAction | null>(null);
+
+  React.useEffect(() => {
+    const syncListener = () => {
+      const latest = getSheetsDbConfig();
+      setSheetsConfig(latest);
+      if (latest.spreadsheetId) setSheetIdInput(latest.spreadsheetId);
+      if (latest.appsScriptUrl !== undefined) setAppsScriptInput(latest.appsScriptUrl);
+    };
+    window.addEventListener('edu-sheets-config-updated', syncListener);
+    return () => window.removeEventListener('edu-sheets-config-updated', syncListener);
+  }, []);
 
   // Fonnte Token local testing & editing state
   const [showFonnteToken, setShowFonnteToken] = useState(false);
@@ -1473,9 +1570,762 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
 
 
 
-      {/* SUBTAB 6: SISTEM & DATABASE (RESET) */}
+      {/* SUBTAB 6: DATABASE GOOGLE SPREADSHEET (BEBAS KUOTA HARIAN) */}
+      {activeSubTab === 'database_sheets' && (() => {
+        const hasOAuth = hasSheetsOAuthToken(userGoogleToken);
+        const hasBridge = hasSheetsAppsScriptBridge();
+        const isSheetsMode = sheetsConfig.enabled || schoolSettings.databaseMode === 'google_sheets';
+        const effectiveSheetId = extractSpreadsheetId(sheetIdInput || sheetsConfig.spreadsheetId || schoolSettings.googleSyncSpreadsheetId || '');
+        const shareableUrl = effectiveSheetId ? buildShareableSheetsLink(effectiveSheetId, sheetsConfig.appsScriptUrl) : '';
+
+        const readLocalCollection = (colName: string): any[] => {
+          try {
+            const raw = localStorage.getItem(colName);
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        };
+
+        const buildFullSnapshot = (): FullSnapshotPayload => {
+          const snapshot: FullSnapshotPayload = {};
+          const fromProps: Record<string, any[] | undefined> = {
+            edu_rombelList: rombelList,
+            edu_siswaList: siswaList,
+            edu_guruList: guruList,
+            edu_stafList: stafList,
+            edu_mapelList: mapelList,
+            edu_ekskulList: ekskulList,
+            edu_absensiHarian: absensiHarian,
+            edu_absensiKelasList: absensiKelasList,
+            edu_absensiGuruList: absensiGuruList,
+            edu_bankSoalList: bankSoalList,
+            edu_ujianList: ujianList,
+            edu_hasilUjianList: hasilUjianList,
+            edu_administrasiList: administrasiList,
+            edu_tagihanList: tagihanList,
+            edu_transaksiList: transaksiList,
+            edu_tarifBiayaList: tarifBiayaList,
+            edu_gajiList: gajiList,
+            edu_raporList: raporList,
+            edu_raporTahfidzList: raporTahfidzList,
+            edu_tujuanPembelajaranList: tujuanPembelajaranList,
+            edu_kokurikulerList: kokurikulerList,
+          };
+
+          ALL_DB_COLLECTIONS.forEach((colName) => {
+            if (colName === 'edu_schoolSettings') {
+              snapshot[colName] = [{ id: 'current', ...schoolSettings }];
+              return;
+            }
+            const propItems = fromProps[colName];
+            snapshot[colName] = propItems !== undefined ? propItems : readLocalCollection(colName);
+          });
+
+          return snapshot;
+        };
+
+        const handleGoogleConnect = async (): Promise<string> => {
+          setSheetsAuthBusy(true);
+          setSheetsFeedback(null);
+          try {
+            const res = await googleSignIn();
+            if (res?.accessToken) {
+              setUserGoogleToken?.(res.accessToken);
+              if (res.user?.email) setUserEmail?.(res.user.email);
+              setSheetsFeedback({
+                type: 'success',
+                text: `Berhasil terhubung ke Google Sheets & Drive sebagai ${res.user?.email || 'Akun Google'}.`,
+              });
+              return res.accessToken;
+            }
+            setSheetsFeedback({
+              type: 'error',
+              text: 'Login Google selesai, namun izin Google Sheets tidak diberikan. Pastikan Anda mencentang izin Google Sheets/Drive.',
+            });
+            return '';
+          } catch (err: any) {
+            setSheetsFeedback({
+              type: 'error',
+              text: err?.message || 'Gagal menghubungkan akun Google.',
+            });
+            return '';
+          } finally {
+            setSheetsAuthBusy(false);
+          }
+        };
+
+        const handleGoogleDisconnect = async () => {
+          setSheetsAuthBusy(true);
+          try {
+            await googleSignOut();
+            setUserGoogleToken?.('');
+            setSheetsFeedback({ type: 'success', text: 'Koneksi akun Google telah diputuskan.' });
+          } finally {
+            setSheetsAuthBusy(false);
+          }
+        };
+
+        const handleSelectDatabaseMode = (mode: 'google_sheets' | 'firestore') => {
+          const enableSheets = mode === 'google_sheets';
+          const updatedCfg = saveSheetsDbConfig({
+            enabled: enableSheets,
+            spreadsheetId: effectiveSheetId || sheetsConfig.spreadsheetId,
+          });
+          setSheetsConfig(updatedCfg);
+          setSchoolSettings(prev => ({
+            ...prev,
+            databaseMode: mode,
+            googleSyncSpreadsheetId: updatedCfg.spreadsheetId || prev.googleSyncSpreadsheetId,
+            googleSyncSpreadsheetUrl: updatedCfg.spreadsheetUrl || prev.googleSyncSpreadsheetUrl,
+          }));
+          setSheetsFeedback({
+            type: 'success',
+            text: enableSheets
+              ? 'Mode Database Google Spreadsheet diaktifkan! Seluruh pembacaan & penyimpanan data dialihkan ke Google Sheets (tanpa batas kuota harian Firestore).'
+              : 'Mode Database dikembalikan ke Firebase Firestore.',
+          });
+        };
+
+        const handleSaveSheetLink = () => {
+          const cleanId = extractSpreadsheetId(sheetIdInput);
+          if (!cleanId) {
+            setSheetsFeedback({ type: 'error', text: 'Masukkan URL atau ID Google Spreadsheet yang valid.' });
+            return;
+          }
+          const updated = saveSheetsDbConfig({
+            enabled: true,
+            spreadsheetId: cleanId,
+            spreadsheetUrl: buildSpreadsheetUrl(cleanId),
+          });
+          setSheetsConfig(updated);
+          setSchoolSettings(prev => ({
+            ...prev,
+            databaseMode: 'google_sheets',
+            googleSyncSpreadsheetId: cleanId,
+            googleSyncSpreadsheetUrl: updated.spreadsheetUrl,
+          }));
+          setSheetsFeedback({
+            type: 'success',
+            text: `Spreadsheet ID "${cleanId}" berhasil dihubungkan dan ditetapkan sebagai database aktif.`,
+          });
+        };
+
+        const handleRequestCreateNewSpreadsheet = () => {
+          setWorkspaceConfirm({
+            title: 'Buat Spreadsheet Database Baru di Google Drive',
+            description: 'Sistem akan membuat file Google Spreadsheet baru di Google Drive Anda, menyiapkan sheet "_DB_MASTER_STORE" serta tab laporan siap baca, dan mengisi seluruh data sekolah saat ini.',
+            targetLabel: `File Baru: Database ${schoolSettings.namaSekolah || 'Sekolah'}`,
+            affectedItems: [
+              `Siswa (${siswaList?.length ?? 0}), Guru (${guruList?.length ?? 0}), Staf (${stafList?.length ?? 0})`,
+              `Rombel (${rombelList?.length ?? 0}), Mapel (${mapelList?.length ?? 0}), Ekskul (${ekskulList?.length ?? 0})`,
+              `CBT (Bank Soal ${bankSoalList?.length ?? 0}, Ujian ${ujianList?.length ?? 0}, Hasil ${hasilUjianList?.length ?? 0})`,
+              `Keuangan (Tagihan ${tagihanList?.length ?? 0}, Transaksi ${transaksiList?.length ?? 0}, Gaji ${gajiList?.length ?? 0})`,
+              `E-Rapor (${raporList?.length ?? 0}), Tahfidz (${raporTahfidzList?.length ?? 0}), Absensi & Pengaturan`
+            ],
+            confirmLabel: hasOAuth ? 'Buat Spreadsheet Sekarang' : 'Login Google & Buat Spreadsheet',
+            variant: 'primary',
+            onConfirm: async () => {
+              setSheetsBusy(true);
+              try {
+                let token = userGoogleToken || '';
+                if (!hasSheetsOAuthToken(token)) {
+                  token = await handleGoogleConnect();
+                  if (!token) {
+                    setWorkspaceConfirm(null);
+                    return;
+                  }
+                }
+                const snapshot = buildFullSnapshot();
+                const res = await createOrSyncFullDatabaseSpreadsheet({
+                  snapshot,
+                  explicitToken: token,
+                  createNew: true,
+                  title: `Database ${schoolSettings.namaSekolah || 'Sistem Sekolah'} (Master)`,
+                  includeReportTabs: true,
+                });
+                setSheetIdInput(res.spreadsheetId);
+                setSheetsConfig(getSheetsDbConfig());
+                setSchoolSettings(prev => ({
+                  ...prev,
+                  databaseMode: 'google_sheets',
+                  googleSyncSpreadsheetId: res.spreadsheetId,
+                  googleSyncSpreadsheetUrl: res.spreadsheetUrl,
+                  googleSyncLastTime: new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
+                  googleSyncStatus: 'success',
+                }));
+                setSheetsFeedback({ type: 'success', text: res.message });
+              } catch (err: any) {
+                setSheetsFeedback({ type: 'error', text: err?.message || 'Gagal membuat Spreadsheet baru.' });
+              } finally {
+                setSheetsBusy(false);
+                setWorkspaceConfirm(null);
+              }
+            }
+          });
+        };
+
+        const handleRequestPushAllToSpreadsheet = () => {
+          if (!effectiveSheetId && !hasOAuth) {
+            handleRequestCreateNewSpreadsheet();
+            return;
+          }
+          setWorkspaceConfirm({
+            title: 'Simpan Semua Koleksi Data ke Google Spreadsheet',
+            description: 'Tindakan ini akan menulis ulang isi tab "_DB_MASTER_STORE" dan memperbarui tab laporan di Google Spreadsheet dengan seluruh data terbaru dari aplikasi ini.',
+            targetLabel: effectiveSheetId
+              ? `${sheetsConfig.spreadsheetTitle || 'Spreadsheet Terhubung'} (${effectiveSheetId})`
+              : 'Buat Spreadsheet Baru di Google Drive',
+            affectedItems: [
+              `${ALL_DB_COLLECTIONS.length} koleksi database lengkap (_DB_MASTER_STORE)`,
+              `Siswa (${siswaList?.length ?? 0}), Guru (${guruList?.length ?? 0}), Staf (${stafList?.length ?? 0})`,
+              `Tagihan (${tagihanList?.length ?? 0}), Transaksi (${transaksiList?.length ?? 0}), Gaji (${gajiList?.length ?? 0})`,
+              `Rapor (${raporList?.length ?? 0}), Tahfidz (${raporTahfidzList?.length ?? 0}), Bank Soal (${bankSoalList?.length ?? 0})`
+            ],
+            confirmLabel: hasOAuth || hasBridge ? 'Ya, Simpan ke Spreadsheet' : 'Login Google & Simpan',
+            variant: effectiveSheetId ? 'warning' : 'primary',
+            onConfirm: async () => {
+              setSheetsBusy(true);
+              try {
+                let token = userGoogleToken || '';
+                if (!hasSheetsOAuthToken(token) && !hasBridge) {
+                  token = await handleGoogleConnect();
+                  if (!token) {
+                    setWorkspaceConfirm(null);
+                    return;
+                  }
+                }
+                const snapshot = buildFullSnapshot();
+                const res = await createOrSyncFullDatabaseSpreadsheet({
+                  snapshot,
+                  explicitToken: token,
+                  spreadsheetId: effectiveSheetId || undefined,
+                  createNew: !effectiveSheetId,
+                  includeReportTabs: true,
+                });
+                setSheetIdInput(res.spreadsheetId);
+                setSheetsConfig(getSheetsDbConfig());
+                setSchoolSettings(prev => ({
+                  ...prev,
+                  databaseMode: 'google_sheets',
+                  googleSyncSpreadsheetId: res.spreadsheetId,
+                  googleSyncSpreadsheetUrl: res.spreadsheetUrl,
+                  googleSyncLastTime: new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
+                  googleSyncStatus: 'success',
+                }));
+                setSheetsFeedback({ type: 'success', text: res.message });
+              } catch (err: any) {
+                setSheetsFeedback({ type: 'error', text: err?.message || 'Gagal menyimpan data ke Spreadsheet.' });
+              } finally {
+                setSheetsBusy(false);
+                setWorkspaceConfirm(null);
+              }
+            }
+          });
+        };
+
+        const handleRequestPullFromSpreadsheet = () => {
+          if (!effectiveSheetId) {
+            setSheetsFeedback({ type: 'error', text: 'Hubungkan atau tempel ID Spreadsheet terlebih dahulu sebelum memuat data.' });
+            return;
+          }
+          setWorkspaceConfirm({
+            title: 'Muat & Pulihkan Semua Data dari Spreadsheet',
+            description: 'Seluruh data yang tersimpan di browser ini akan digantikan oleh data master terbaru yang tersimpan di tab "_DB_MASTER_STORE" Google Spreadsheet.',
+            targetLabel: `${sheetsConfig.spreadsheetTitle || 'Spreadsheet Terhubung'} (${effectiveSheetId})`,
+            affectedItems: [
+              'Seluruh 25+ koleksi aplikasi (Siswa, Guru, Keuangan, CBT, E-Rapor, Absensi, Pengaturan)',
+              'Cache penyimpanan lokal akan disegarkan otomatis sesuai isi Spreadsheet'
+            ],
+            confirmLabel: hasOAuth || hasBridge ? 'Ya, Muat dari Spreadsheet' : 'Login Google & Muat Data',
+            variant: 'warning',
+            onConfirm: async () => {
+              setSheetsBusy(true);
+              try {
+                let token = userGoogleToken || '';
+                if (!hasSheetsOAuthToken(token) && !hasBridge) {
+                  token = await handleGoogleConnect();
+                  if (!token) {
+                    setWorkspaceConfirm(null);
+                    return;
+                  }
+                }
+                const result = await loadFullSnapshotFromSpreadsheet({
+                  spreadsheetId: effectiveSheetId,
+                  explicitToken: token,
+                });
+                saveSheetsDbConfig({
+                  enabled: true,
+                  spreadsheetId: result.spreadsheetId,
+                  spreadsheetTitle: result.spreadsheetTitle,
+                  lastSyncTime: new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
+                });
+                onHydrateFromSpreadsheet?.(result.collections);
+                setSheetsConfig(getSheetsDbConfig());
+                setSheetsFeedback({
+                  type: 'success',
+                  text: `Berhasil memuat ${Object.keys(result.collections).length} koleksi (${result.totalRecords} total rekaman data) dari Google Spreadsheet "${result.spreadsheetTitle}".`,
+                });
+              } catch (err: any) {
+                setSheetsFeedback({ type: 'error', text: err?.message || 'Gagal membaca data dari Spreadsheet.' });
+              } finally {
+                setSheetsBusy(false);
+                setWorkspaceConfirm(null);
+              }
+            }
+          });
+        };
+
+        const handleToggleAutoSync = () => {
+          const nextEnabled = !(schoolSettings.googleSyncEnabled && schoolSettings.sheetsAutoSyncConfirmed);
+          if (!nextEnabled) {
+            saveSheetsDbConfig({ autoSync: false, autoSyncConsentGranted: false });
+            setSchoolSettings(prev => ({
+              ...prev,
+              googleSyncEnabled: false,
+              sheetsAutoSyncConfirmed: false,
+            }));
+            setSheetsFeedback({ type: 'success', text: 'Auto-sync laporan Google Spreadsheet dimatikan.' });
+            return;
+          }
+          setWorkspaceConfirm({
+            title: 'Aktifkan Sinkronisasi Otomatis ke Spreadsheet',
+            description: 'Setelah diaktifkan, setiap perubahan data master & laporan akan otomatis disinkronkan ke Google Spreadsheet target tanpa kuota harian Firestore.',
+            targetLabel: effectiveSheetId
+              ? `${sheetsConfig.spreadsheetTitle || 'Spreadsheet Terhubung'} (${effectiveSheetId})`
+              : 'Buat Spreadsheet otomatis saat sinkronisasi pertama',
+            affectedItems: [
+              'Pembaruan otomatis tab _DB_MASTER_STORE serta tab laporan manusiawi',
+              'Dapat dimatikan kapan saja dari halaman ini'
+            ],
+            confirmLabel: 'Aktifkan Auto-Sync',
+            variant: 'primary',
+            onConfirm: () => {
+              saveSheetsDbConfig({
+                enabled: true,
+                autoSync: true,
+                autoSyncConsentGranted: true,
+                spreadsheetId: effectiveSheetId,
+              });
+              setSchoolSettings(prev => ({
+                ...prev,
+                databaseMode: 'google_sheets',
+                googleSyncEnabled: true,
+                sheetsAutoSyncConfirmed: true,
+                googleSyncSpreadsheetId: effectiveSheetId || prev.googleSyncSpreadsheetId,
+              }));
+              setSheetsConfig(getSheetsDbConfig());
+              setSheetsFeedback({ type: 'success', text: 'Sinkronisasi otomatis Google Spreadsheet berhasil diaktifkan.' });
+              setWorkspaceConfirm(null);
+            }
+          });
+        };
+
+        const handleSaveAndTestBridge = async () => {
+          const validUrl = normalizeAppsScriptUrl(appsScriptInput);
+          if (appsScriptInput.trim() && !validUrl) {
+            setSheetsFeedback({
+              type: 'error',
+              text: 'URL Apps Script harus dimulai dengan https://script.google.com/macros/s/...',
+            });
+            return;
+          }
+          setSheetsBusy(true);
+          try {
+            const updated = saveSheetsDbConfig({
+              appsScriptUrl: validUrl,
+              enabled: validUrl ? true : sheetsConfig.enabled,
+            });
+            setSheetsConfig(updated);
+            setSchoolSettings(prev => ({
+              ...prev,
+              sheetsAppsScriptUrl: validUrl,
+              databaseMode: validUrl ? 'google_sheets' : prev.databaseMode,
+            }));
+            if (validUrl) {
+              const testRes = await loadFullSnapshotFromSpreadsheet({
+                spreadsheetId: effectiveSheetId || undefined,
+              });
+              setSheetsFeedback({
+                type: 'success',
+                text: `Bridge Apps Script aktif! Terhubung ke "${testRes.spreadsheetTitle}" (${testRes.totalRecords} data siap diakses lintas browser tanpa login Google).`,
+              });
+            } else {
+              setSheetsFeedback({ type: 'success', text: 'URL Bridge Apps Script dikosongkan.' });
+            }
+          } catch (err: any) {
+            setSheetsFeedback({
+              type: 'error',
+              text: `URL disimpan, namun uji koneksi gagal: ${err?.message || 'Pastikan Web App sudah di-deploy dengan akses Anyone.'}`,
+            });
+          } finally {
+            setSheetsBusy(false);
+          }
+        };
+
+        return (
+          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <div className="bg-[#121212] border border-emerald-500/30 rounded-2xl overflow-hidden shadow-xl">
+              <div className="p-5 border-b border-slate-800 bg-gradient-to-r from-emerald-950/50 via-[#151a24] to-[#121212] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="p-2.5 bg-emerald-500/15 border border-emerald-500/30 rounded-xl shrink-0">
+                    <FileSpreadsheet className="w-6 h-6 text-emerald-400" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-extrabold text-base text-white">Database Google Spreadsheet (Tanpa Batas Kuota)</h3>
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-extrabold uppercase">
+                        {isSheetsMode ? 'Aktif Dipakai' : 'Siap Diaktifkan'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                      Simpan seluruh 25+ koleksi aplikasi (Siswa, Guru, Keuangan, CBT, E-Rapor, Absensi, Pengaturan) langsung di Google Sheets Anda sehingga tidak dibatasi kuota tulis harian Firestore.
+                    </p>
+                  </div>
+                </div>
+                {sheetsConfig.spreadsheetUrl && (
+                  <a
+                    href={sheetsConfig.spreadsheetUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition-all"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> Buka Spreadsheet
+                  </a>
+                )}
+              </div>
+
+              <div className="p-6 space-y-6">
+                {sheetsFeedback && (
+                  <div className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+                    sheetsFeedback.type === 'success'
+                      ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                      : 'bg-rose-950/50 border-rose-500/40 text-rose-200'
+                  }`}>
+                    <div className="flex items-center gap-2">
+                      {sheetsFeedback.type === 'success' ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                      )}
+                      <span>{sheetsFeedback.text}</span>
+                    </div>
+                    <button type="button" onClick={() => setSheetsFeedback(null)} className="text-slate-400 hover:text-white">✕</button>
+                  </div>
+                )}
+
+                {/* 1. Database Engine Selector */}
+                <div className="space-y-3">
+                  <label className="text-xs font-bold text-slate-300 uppercase tracking-wider block">
+                    1. Pilih Mesin Database Utama Aplikasi
+                  </label>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectDatabaseMode('google_sheets')}
+                      className={`p-4 rounded-xl border text-left transition-all cursor-pointer space-y-2 ${
+                        isSheetsMode
+                          ? 'bg-emerald-950/35 border-emerald-500 ring-2 ring-emerald-500/30'
+                          : 'bg-[#181818] border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold text-emerald-300 flex items-center gap-2">
+                          <FileSpreadsheet className="w-4 h-4" /> Google Spreadsheet (Bebas Kuota)
+                        </span>
+                        {isSheetsMode && (
+                          <span className="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-black">AKTIF</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        Membaca & menyimpan seluruh koleksi melalui Google Sheets API + tab laporan otomatis. Bebas dari batas tulis 20.000/hari Spark Firestore.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectDatabaseMode('firestore')}
+                      className={`p-4 rounded-xl border text-left transition-all cursor-pointer space-y-2 ${
+                        !isSheetsMode
+                          ? 'bg-blue-950/35 border-blue-500 ring-2 ring-blue-500/30'
+                          : 'bg-[#181818] border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold text-blue-300 flex items-center gap-2">
+                          <Database className="w-4 h-4" /> Firebase Firestore Cloud
+                        </span>
+                        {!isSheetsMode && (
+                          <span className="px-2 py-0.5 rounded bg-blue-500 text-white text-[10px] font-black">AKTIF</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        Database cloud bawaan Firebase dengan listener real-time (terikat kuota paket Firestore Anda).
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
+                {/* 2. Google Workspace Account Connection */}
+                <div className="p-4 bg-[#181818] border border-slate-800 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <h4 className="text-xs font-bold text-white flex items-center gap-2">
+                      <ShieldCheck className={`w-4 h-4 ${hasOAuth ? 'text-emerald-400' : 'text-amber-400'}`} />
+                      2. Koneksi Akun Google Sheets & Drive
+                    </h4>
+                    <p className="text-[11px] text-slate-400">
+                      {hasOAuth
+                        ? `Terhubung dengan izin Google Sheets & Drive (${userEmail || 'Akun Google'}).`
+                        : 'Masuk dengan akun Google untuk membuat, membaca, dan menulis langsung ke file Spreadsheet di Google Drive Anda.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {hasOAuth ? (
+                      <button
+                        type="button"
+                        disabled={sheetsAuthBusy}
+                        onClick={handleGoogleDisconnect}
+                        className="px-4 py-2 bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 border border-rose-500/40 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <LogOut className="w-3.5 h-3.5" /> Putuskan Google
+                      </button>
+                    ) : (
+                      <GoogleSignInButton
+                        onClick={handleGoogleConnect}
+                        loading={sheetsAuthBusy}
+                        label="Sign in with Google"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                {/* 3. Target Spreadsheet Configuration */}
+                <div className="p-4 bg-[#181818] border border-slate-800 rounded-xl space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-bold text-white flex items-center gap-2">
+                        <Cloud className="w-4 h-4 text-sky-400" />
+                        3. Target Google Spreadsheet Database
+                      </h4>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Tempel URL/ID Google Spreadsheet yang sudah ada atau buat Spreadsheet Master baru di Google Drive Anda.
+                      </p>
+                    </div>
+                    {sheetsConfig.lastSyncTime && (
+                      <span className="text-[10px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 rounded-lg font-semibold">
+                        Sync Terakhir: {sheetsConfig.lastSyncTime}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col md:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={sheetIdInput}
+                      onChange={e => setSheetIdInput(e.target.value)}
+                      placeholder="Tempel URL atau Spreadsheet ID (misal: https://docs.google.com/spreadsheets/d/...)"
+                      className="flex-1 p-2.5 bg-[#121212] border border-slate-700 rounded-xl text-xs font-mono text-white focus:border-emerald-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveSheetLink}
+                      className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl text-xs border border-slate-700 transition-all cursor-pointer shrink-0"
+                    >
+                      Hubungkan ID
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sheetsBusy}
+                      onClick={handleRequestCreateNewSpreadsheet}
+                      className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/20 cursor-pointer shrink-0 disabled:opacity-60"
+                    >
+                      {sheetsBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                      Buat Spreadsheet Baru
+                    </button>
+                  </div>
+
+                  {/* Auto-Sync Opt-in */}
+                  <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-4">
+                    <div>
+                      <p className="text-xs font-bold text-white">Sinkronisasi Laporan Otomatis (Auto-Sync)</p>
+                      <p className="text-[10px] text-slate-400">Perbarui laporan & database Spreadsheet secara otomatis saat ada perubahan data master.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleToggleAutoSync}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 ${
+                        schoolSettings.googleSyncEnabled && schoolSettings.sheetsAutoSyncConfirmed
+                          ? 'bg-emerald-600/20 text-emerald-300 border-emerald-500/40'
+                          : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                      }`}
+                    >
+                      {schoolSettings.googleSyncEnabled && schoolSettings.sheetsAutoSyncConfirmed ? 'Auto-Sync Aktif (Matikan)' : 'Aktifkan Auto-Sync'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* 4. Manual 2-Way Backup & Restore */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-4 bg-emerald-950/20 border border-emerald-500/30 rounded-xl space-y-3 flex flex-col justify-between">
+                    <div className="space-y-1">
+                      <h4 className="text-xs font-bold text-emerald-200 flex items-center gap-2">
+                        <UploadCloud className="w-4 h-4 text-emerald-400" />
+                        Simpan Semua Data ke Spreadsheet
+                      </h4>
+                      <p className="text-[11px] text-emerald-300/80 leading-relaxed">
+                        Menulis seluruh 25+ koleksi aplikasi secara utuh (lossless) ke tab <code className="text-emerald-200">_DB_MASTER_STORE</code> sekaligus memperbarui 10 tab laporan Excel rapi.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={sheetsBusy}
+                      onClick={handleRequestPushAllToSpreadsheet}
+                      className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+                    >
+                      {sheetsBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
+                      Simpan Penuh ke Spreadsheet
+                    </button>
+                  </div>
+
+                  <div className="p-4 bg-sky-950/20 border border-sky-500/30 rounded-xl space-y-3 flex flex-col justify-between">
+                    <div className="space-y-1">
+                      <h4 className="text-xs font-bold text-sky-200 flex items-center gap-2">
+                        <Download className="w-4 h-4 text-sky-400" />
+                        Muat & Pulihkan dari Spreadsheet
+                      </h4>
+                      <p className="text-[11px] text-sky-300/80 leading-relaxed">
+                        Menarik seluruh data terbaru dari Spreadsheet target ke perangkat/browser ini secara langsung tanpa perlu impor file JSON manual.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={sheetsBusy}
+                      onClick={handleRequestPullFromSpreadsheet}
+                      className="w-full py-2.5 px-4 bg-sky-600 hover:bg-sky-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+                    >
+                      {sheetsBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                      Muat Data dari Spreadsheet
+                    </button>
+                  </div>
+                </div>
+
+                {/* 5. Cross-browser Link & Optional Apps Script Bridge */}
+                <div className="p-4 bg-[#181818] border border-slate-800 rounded-xl space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-xs font-bold text-white flex items-center gap-2">
+                        <Link2 className="w-4 h-4 text-purple-400" />
+                        4. Akses Lintas Browser & Perangkat Lain
+                      </h4>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Buka tautan konfigurasi di browser/HP lain agar langsung terhubung ke Spreadsheet yang sama tanpa input ID ulang.
+                      </p>
+                    </div>
+                    {shareableUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(shareableUrl);
+                          setSheetsFeedback({ type: 'success', text: 'Tautan akses lintas browser disalin ke clipboard!' });
+                        }}
+                        className="px-3.5 py-2 bg-purple-600/20 hover:bg-purple-600/30 text-purple-200 border border-purple-500/40 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+                      >
+                        <Copy className="w-3.5 h-3.5" /> Salin Link Browser Lain
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-800 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                          <Code2 className="w-4 h-4 text-amber-400" />
+                          Jembatan Apps Script Web App (Opsional: Akses Siswa/Guru Tanpa Login Google)
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          Jika ingin Siswa & Guru di browser lain mengakses Spreadsheet tanpa wajib klik Sign in with Google, deploy skrip jembatan di Spreadsheet Anda lalu tempel URL-nya di sini.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowAppsScriptGuide(prev => !prev)}
+                        className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 rounded-lg text-[11px] font-bold cursor-pointer shrink-0"
+                      >
+                        {showAppsScriptGuide ? 'Sembunyikan Kode' : 'Lihat Kode Apps Script'}
+                      </button>
+                    </div>
+
+                    {showAppsScriptGuide && (
+                      <div className="p-3 bg-[#101218] border border-slate-800 rounded-xl space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                            Extensions &gt; Apps Script &gt; Deploy Web App (Anyone)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(getRecommendedAppsScriptCode(effectiveSheetId));
+                              setSheetsFeedback({ type: 'success', text: 'Kode Apps Script berhasil disalin!' });
+                            }}
+                            className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Copy className="w-3 h-3" /> Salin Kode
+                          </button>
+                        </div>
+                        <pre className="text-[10px] font-mono text-slate-300 bg-black/50 p-3 rounded-lg overflow-x-auto max-h-52">
+                          {getRecommendedAppsScriptCode(effectiveSheetId)}
+                        </pre>
+                      </div>
+                    )}
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="url"
+                        value={appsScriptInput}
+                        onChange={e => setAppsScriptInput(e.target.value)}
+                        placeholder="https://script.google.com/macros/s/.../exec"
+                        className="flex-1 p-2.5 bg-[#121212] border border-slate-700 rounded-xl text-xs font-mono text-white focus:border-amber-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={sheetsBusy}
+                        onClick={handleSaveAndTestBridge}
+                        className="px-4 py-2.5 bg-amber-600 hover:bg-amber-500 text-slate-950 font-extrabold rounded-xl text-xs transition-all cursor-pointer shrink-0 disabled:opacity-60"
+                      >
+                        Simpan & Uji Bridge
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* SUBTAB 7: SISTEM & DATABASE (RESET) */}
       {activeSubTab === 'sistem' && (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+          <div className="p-4 bg-emerald-950/25 border border-emerald-500/35 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="p-2 bg-emerald-500/20 rounded-xl shrink-0">
+                <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
+              </div>
+              <div>
+                <h4 className="text-xs font-extrabold text-emerald-200">Database Google Spreadsheet (Tanpa Batas Kuota)</h4>
+                <p className="text-[11px] text-emerald-300/80">Pindahkan penyimpanan database utama aplikasi ke Google Sheets agar tidak terkena batas kuota tulis harian Firestore.</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('database_sheets')}
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl text-xs cursor-pointer shrink-0"
+            >
+              Kelola Database Spreadsheet
+            </button>
+          </div>
           <div className="bg-[#121212] border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
             <div className="p-4 border-b border-slate-800 bg-[#151515] flex items-center justify-between">
               <div>
@@ -1755,6 +2605,12 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
           </div>
         </div>
       )}
+
+      <WorkspaceConfirmModal
+        action={workspaceConfirm}
+        busy={sheetsBusy}
+        onClose={() => !sheetsBusy && setWorkspaceConfirm(null)}
+      />
 
     </div>
   );

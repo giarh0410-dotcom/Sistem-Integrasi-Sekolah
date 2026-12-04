@@ -231,7 +231,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       return item.id === 'absensi';
     }
     if (currentRole === 'staf') {
-      return item.id === 'dashboard' || item.id === 'keuangan';
+      return item.id === 'dashboard' || item.id === 'database' || item.id === 'keuangan';
     }
     if (currentRole === 'siswa') {
       return item.id === 'cbt' || item.id === 'rapor';
@@ -307,7 +307,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         
         <div className="space-y-1.5">
           {menuItems.map((item) => {
-            const isActive = activeTab === item.id || (item.id === 'keuangan' && currentRole === 'staf' && activeTab === 'database');
+            const isActive = activeTab === item.id;
             
             if (item.id === 'database') {
               if (currentRole === 'guru' || currentRole === 'guru_bk' || currentRole === 'guru_quran' || currentRole === 'siswa') {
@@ -344,7 +344,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {isActive && (
                     <div className="pl-3 pr-1 py-1 space-y-1 border-l border-slate-800 ml-6 mt-1 transition-all">
                       <button
-                        onClick={() => setDatabaseSubTab('siswa')}
+                        onClick={() => {
+                          setActiveTab('database');
+                          setDatabaseSubTab('siswa');
+                        }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
                           databaseSubTab === 'siswa'
                             ? 'bg-blue-600/10 text-blue-400 border border-blue-500/20 shadow-sm'
@@ -361,7 +364,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </button>
 
                       <button
-                        onClick={() => setDatabaseSubTab('guru')}
+                        onClick={() => {
+                          setActiveTab('database');
+                          setDatabaseSubTab('guru');
+                        }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
                           databaseSubTab === 'guru'
                             ? 'bg-blue-600/10 text-blue-400 border border-blue-500/20 shadow-sm'
@@ -378,7 +384,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </button>
 
                       <button
-                        onClick={() => setDatabaseSubTab('staf')}
+                        onClick={() => {
+                          setActiveTab('database');
+                          setDatabaseSubTab('staf');
+                        }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
                           databaseSubTab === 'staf'
                             ? 'bg-blue-600/10 text-blue-400 border border-blue-500/20 shadow-sm'

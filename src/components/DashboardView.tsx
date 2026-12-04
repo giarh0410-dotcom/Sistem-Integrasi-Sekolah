@@ -1,16 +1,17 @@
 import React from 'react';
-import { 
-  GraduationCap, 
-  UserCheck, 
-  CalendarCheck, 
-  Laptop, 
-  FileSpreadsheet, 
-  Wallet, 
+import {
+  GraduationCap,
+  UserCheck,
+  CalendarCheck,
+  Laptop,
+  FileSpreadsheet,
+  Wallet,
   ArrowUpRight,
   Sparkles,
-  BookOpen
+  BookOpen,
+  Users
 } from 'lucide-react';
-import { Siswa, Guru, Staf, AbsensiGuru, AbsensiSiswaHarian, TagihanKeuangan, UjianCBT, Role, SchoolSettings } from '../types/school';
+import { Siswa, Guru, Staf, AbsensiGuru, AbsensiSiswaHarian, TagihanKeuangan, UjianCBT, Role, SchoolSettings, SubTab } from '../types/school';
 
 interface DashboardViewProps {
   siswaList: Siswa[];
@@ -21,6 +22,7 @@ interface DashboardViewProps {
   tagihanList: TagihanKeuangan[];
   ujianList: UjianCBT[];
   onNavigateTab: (tab: any) => void;
+  onOpenDatabase?: (subTab: SubTab) => void;
   userGoogleToken: string;
   currentRole?: Role;
   userEmail?: string;
@@ -49,12 +51,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   tagihanList,
   ujianList,
   onNavigateTab,
+  onOpenDatabase,
   userGoogleToken,
   currentRole = 'admin',
   userEmail = 'pengguna.sekolah@gmail.com',
   colorTheme = 'emerald',
   schoolSettings
 }) => {
+  const canAccessDatabase = currentRole === 'admin' || currentRole === 'staf';
+  const navigateDatabase = (subTab: SubTab) => {
+    if (!canAccessDatabase) return;
+    if (onOpenDatabase) {
+      onOpenDatabase(subTab);
+    } else {
+      onNavigateTab('database');
+    }
+  };
   // Calculations
   const totalSiswa = siswaList.length;
   const totalGuru = guruList.length;
@@ -198,7 +210,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {currentRole !== 'guru_bk' && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         
-        <div className="glossy-card border p-5 rounded-2xl hover:-translate-y-0.5 group">
+        <div
+          onClick={() => canAccessDatabase && navigateDatabase('siswa')}
+          className={`glossy-card border p-5 rounded-2xl hover:-translate-y-0.5 group ${canAccessDatabase ? 'cursor-pointer hover:border-sky-400/50 transition-all' : ''}`}
+        >
           <div aria-hidden="true" className="pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-sky-400/12 blur-2xl group-hover:bg-sky-400/20 transition-colors" />
           <div className="flex items-center justify-between relative z-10">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-300">Total Siswa</span>
@@ -213,7 +228,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <p className="text-xs text-sky-300 mt-2 relative z-10 tabular-nums">Kehadiran Hari Ini: <span className="font-semibold text-sky-200">{persenKehadiranSiswa}%</span> ({siswaHadir}/{totalSiswa})</p>
         </div>
 
-        <div className="glossy-card border p-5 rounded-2xl hover:-translate-y-0.5 group">
+        <div
+          onClick={() => canAccessDatabase && navigateDatabase('guru')}
+          className={`glossy-card border p-5 rounded-2xl hover:-translate-y-0.5 group ${canAccessDatabase ? 'cursor-pointer hover:border-indigo-400/50 transition-all' : ''}`}
+        >
           <div aria-hidden="true" className="pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-indigo-400/12 blur-2xl group-hover:bg-indigo-400/20 transition-colors" />
           <div className="flex items-center justify-between relative z-10">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-300">Guru & Staf</span>
@@ -276,6 +294,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 relative z-10">
+            {canAccessDatabase && (
+              <div
+                onClick={() => navigateDatabase('siswa')}
+                className="glossy-subcard p-4 rounded-xl border hover:-translate-y-0.5 transition-all cursor-pointer group sm:col-span-2"
+              >
+                <div className="flex items-center justify-between relative z-10">
+                  <div className="flex items-center gap-3">
+                    <div className="glossy-icon-well p-2.5 bg-gradient-to-b from-blue-400/25 to-indigo-600/20 text-blue-300 rounded-xl group-hover:scale-105 transition-transform border border-blue-300/30">
+                      <Users className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-white text-sm">Database Induk Sekolah</h4>
+                      <p className="text-xs text-slate-300/80">Kelola Data Siswa, Guru, Staf, Rombel Kelas, Mata Pelajaran &amp; Ekstrakurikuler</p>
+                    </div>
+                  </div>
+                  <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-blue-300 transition-colors" />
+                </div>
+              </div>
+            )}
             
             <div 
               onClick={() => onNavigateTab('absensi')}

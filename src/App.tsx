@@ -1937,6 +1937,10 @@ export default function App() {
               tagihanList={tagihanList}
               ujianList={ujianList}
               onNavigateTab={setActiveTab}
+              onOpenDatabase={(subTab) => {
+                setActiveTab('database');
+                setDatabaseSubTab(subTab);
+              }}
               userGoogleToken={userGoogleToken}
               currentRole={currentRole}
               userEmail={userEmail}

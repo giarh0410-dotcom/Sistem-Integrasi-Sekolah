@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import ExcelJS from 'exceljs';
 import { getStudentPhoto } from '../lib/studentPhoto';
 import { 
   Users, 
@@ -462,13 +463,26 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       showToast('Belum ada data Rombel / Kelas aktif.', 'warning');
       return;
     }
-    if (window.confirm(`Distribusikan ulang seluruh ${siswaList.length} siswa secara merata ke dalam ${rombels.length} kelas aktif (${rombels.join(', ')})?`)) {
-      setSiswaList(prev => prev.map((s, index) => ({
-        ...s,
-        kelas: rombels[index % rombels.length]
-      })));
-      showToast(`Berhasil mendistribusikan ${siswaList.length} siswa secara merata ke ${rombels.length} kelas!`, 'success');
+    if (siswaList.length === 0) {
+      showToast('Belum ada data siswa untuk didistribusikan.', 'warning');
+      return;
     }
+    setWorkspaceConfirm({
+      title: 'Distribusi Kelas Siswa Otomatis',
+      description: `Distribusikan ulang seluruh ${siswaList.length} siswa secara merata ke dalam ${rombels.length} kelas aktif?`,
+      targetLabel: rombels.join(', '),
+      confirmLabel: 'Ya, Distribusikan Sekarang',
+      variant: 'warning',
+      onConfirm: () => {
+        setSiswaList(prev => prev.map((s, index) => ({
+          ...s,
+          kelas: rombels[index % rombels.length],
+          rombel: rombels[index % rombels.length]
+        })));
+        setWorkspaceConfirm(null);
+        showToast(`Berhasil mendistribusikan ${siswaList.length} siswa secara merata ke ${rombels.length} kelas!`, 'success');
+      }
+    });
   };
 
   const handleExportRombelCsv = () => {
@@ -478,9 +492,9 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       const countL = members.filter(s => s.jenisKelamin === 'L').length;
       const countP = members.filter(s => s.jenisKelamin === 'P').length;
       const memberNames = members.map(s => s.nama).join('; ');
-      csv += `"${(r.namaRombel || '').replace(/"/g, '""')}","${r.tingkatKelas || '-'}","${(r.jurusanPeminatan || 'Umum').replace(/"/g, '""')}","${(r.waliKelasNama || '-').replace(/"/g, '""')}","${(r.ruangan || '-').replace(/"/g, '""')}","${r.kurikulum || '-'}","${r.tahunAjaran || '-'}","${r.semester || '-'}","${(r.ketuaKelasNama || '-').replace(/"/g, '""')}","${members.length}","${countL}","${countP}","${r.kapasitas}","${(r.catatan || '').replace(/"/g, '""')}","${memberNames.replace(/"/g, '""')}"\n`;
+      csv += `"${(r.namaRombel || '').replace(/"/g, '""')}","${(r.tingkatKelas || '-').replace(/"/g, '""')}","${(r.jurusanPeminatan || 'Umum').replace(/"/g, '""')}","${(r.waliKelasNama || '-').replace(/"/g, '""')}","${(r.ruangan || '-').replace(/"/g, '""')}","${(r.kurikulum || '-').replace(/"/g, '""')}","${(r.tahunAjaran || '-').replace(/"/g, '""')}","${(r.semester || '-').replace(/"/g, '""')}","${(r.ketuaKelasNama || '-').replace(/"/g, '""')}","${members.length}","${countL}","${countP}","${r.kapasitas}","${(r.catatan || '').replace(/"/g, '""')}","${memberNames.replace(/"/g, '""')}"\n`;
     });
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -824,7 +838,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      alert('Ukuran foto terlalu besar. Maksimal 5MB.');
+      showToast('Ukuran foto terlalu besar. Maksimal 5MB.', 'warning');
       return;
     }
 
@@ -851,48 +865,65 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
 
   // Handle Download Template CSV
   const handleDownloadTemplate = (type: 'siswa' | 'guru' | 'staf') => {
-    let headers = '';
-    let sampleRows = '';
+    const toCsvLine = (cells: (string | number)[]) =>
+      cells.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',') + '\r\n';
+
+    let content = '';
     let filename = '';
 
     if (type === 'siswa') {
-      headers = 'No\tNama\tL/P\tNISN\tNIS\tNIK\tTempatLahir\tTanggalLahir\tAgama\tAlamat\tRT\tRW\tKelurahan\tKecamatan\tKota\tProvinsi\tNamaAyah\tTempatLahirAyah\tTanggalLahirAyah\tJenjangPendidikanAyah\tPekerjaanAyah\tPenghasilanAyah\tNIKAyah\tNamaIbu\tTempatLahirIbu\tTanggalLahirIbu\tJenjangPendidikanIbu\tPekerjaanIbu\tPenghasilanIbu\tNIKIbu\tNamaWali\tTeleponWali\tKelas/Rombel\tAsalSekolah\tAnakKe\tJumlahSaudara\tBeratBadan\tTinggiBadan\n';
-      sampleRows = '1\tAbidzar Hamzi Syarif\tL\t136085723\t24250001\t3276011110130000\tDepok\t2013-11-11\tIslam\tPerum Taman Melati Premiere Boulevard\t01\t02\tKel. Pengasinan\tKec. Sawangan\tKota Depok\tJawa Barat\tSyarif Hermansyah\tJakarta\t1961-01-15\tD3\tKaryawan Swasta\t10,000,000\t3276010101610000\tAnita Kurniawan\tBogor\t1984-04-06\tS1\tIRT\t\t3276046408840000\tAbidzar Hamzi\t81311855987\tVIII - Al Biruni\tAI Learning Center / PKBM HIAIMA\t3\t3\t45\t147\n' +
-                   '2\tAdisty Alfatha\tP\t26270002\t3179511118\t3276044208130000\tBogor\t2013-08-02\tIslam\tJl. Permata Kp. Pulo\t03\t04\tKel. Pasir Putih\tKec. Sawangan\tKota Depok\tJawa Barat\tAgi Prayatna\tJakarta\t1987-05-26\tS1\tKaryawan Swasta\t10,000,000\t3276012605870000\tDewi Dahimahsyah\tBogor\t1996-12-06\tD3\t5,000,000\t3276014612960000\tAgi Prayatna\t87604104652\tVIII - Al Khawarizmi\tMIS Attaqwa\t1\t1\t40\t145\n';
-      filename = 'Template_Data_Peserta_Didik_Al_Fakhir.xls';
+      const headers = [
+        'No', 'Nama', 'L/P', 'NISN', 'NIS', 'NIK', 'TempatLahir', 'TanggalLahir', 'Agama',
+        'Alamat', 'RT', 'RW', 'Kelurahan', 'Kecamatan', 'Kota', 'Provinsi',
+        'NamaAyah', 'TempatLahirAyah', 'TanggalLahirAyah', 'JenjangPendidikanAyah', 'PekerjaanAyah', 'PenghasilanAyah', 'NIKAyah',
+        'NamaIbu', 'TempatLahirIbu', 'TanggalLahirIbu', 'JenjangPendidikanIbu', 'PekerjaanIbu', 'PenghasilanIbu', 'NIKIbu',
+        'NamaWali', 'TeleponWali', 'Kelas/Rombel', 'AsalSekolah', 'AnakKe', 'JumlahSaudara', 'BeratBadan', 'TinggiBadan'
+      ];
+      const rows = [
+        [
+          1, 'Abidzar Hamzi Syarif', 'L', '136085723', '24250001', '3276011110130000', 'Depok', '2013-11-11', 'Islam',
+          'Perum Taman Melati Premiere Boulevard', '01', '02', 'Kel. Pengasinan', 'Kec. Sawangan', 'Kota Depok', 'Jawa Barat',
+          'Syarif Hermansyah', 'Jakarta', '1961-01-15', 'D3', 'Karyawan Swasta', '10,000,000', '3276010101610000',
+          'Anita Kurniawan', 'Bogor', '1984-04-06', 'S1', 'Ibu Rumah Tangga', '', '3276046408840000',
+          'Syarif Hermansyah', '081311855987', 'VIII - Al Biruni', 'AI Learning Center / PKBM HIAIMA', 3, 3, 45, 147
+        ],
+        [
+          2, 'Adisty Alfatha', 'P', '26270002', '3179511118', '3276044208130000', 'Bogor', '2013-08-02', 'Islam',
+          'Jl. Permata Kp. Pulo', '03', '04', 'Kel. Pasir Putih', 'Kec. Sawangan', 'Kota Depok', 'Jawa Barat',
+          'Agi Prayatna', 'Jakarta', '1987-05-26', 'S1', 'Karyawan Swasta', '10,000,000', '3276012605870000',
+          'Dewi Dahimahsyah', 'Bogor', '1996-12-06', 'D3', 'Wiraswasta', '5,000,000', '3276014612960000',
+          'Agi Prayatna', '087604104652', 'VIII - Al Khawarizmi', 'MIS Attaqwa', 1, 1, 40, 145
+        ]
+      ];
+      content = toCsvLine(headers) + rows.map(toCsvLine).join('');
+      filename = 'Template_Data_Peserta_Didik_Al_Fakhir.csv';
     } else if (type === 'guru') {
-      headers = 'NIP,NIK,Nama,GelarDepan,GelarBelakang,MataPelajaran,Jabatan,Email,Telepon,JenisKelamin,TempatLahir,TanggalLahir,Agama,Pendidikan,Status\n';
-      sampleRows = 
-        '198501152010011002,3171011501850002,Ahmad Dahlan,Drs.,M.Pd.,Matematika Tingkat Lanjut,Guru Utama,ahmad@sekolah.sch.id,081122334455,L,Bandung,1985-01-15,Islam,S2 Pendidikan,PNS\n' +
-        '198903202015022001,3171022003890001,Dewi Kartika,S.Pd.,M.Si.,Fisika,Guru Mata Pelajaran,dewi@sekolah.sch.id,081233445566,P,Surakarta,1989-03-20,Islam,S1 Fisika,PNS\n' +
-        '198305122008011003,3171031205830003,Ustadz H. Abdullah,Lc.,M.Ag.,Al-Qur\'an & Tahfidz,Guru Pembina Tahfidz,abdullah@sekolah.sch.id,081333445577,L,Yogyakarta,1983-05-12,Islam,S2 Tafsir,PNS\n' +
-        '199107182016021004,3171041807910004,Budi Santoso,S.Pd.,,Bahasa Indonesia,Guru Mata Pelajaran,budi@sekolah.sch.id,081444556688,L,Semarang,1991-07-18,Islam,S1 Pendidikan Bahasa,PNS\n' +
-        '199209222017022005,3171052209920005,Siti Aminah,S.Pd.,M.Pd.,Bahasa Inggris,Guru Mata Pelajaran,siti@sekolah.sch.id,081555667799,P,Malang,1992-09-22,Islam,S2 Pend. Bahasa Inggris,PNS\n' +
-        '198812102012011006,3171061012880006,Eko Prasetyo,S.Kom.,,Informatika & TIK,Guru TIK,eko@sekolah.sch.id,081666778800,L,Surabaya,1988-12-10,Islam,S1 Ilmu Komputer,PNS\n' +
-        '199004052014022007,3171070504900007,Rina Marlina,S.Pd.,,Biologi & IPA,Guru Mata Pelajaran,rina@sekolah.sch.id,081777889911,P,Bandung,1990-04-05,Islam,S1 Biologi,PNS\n' +
-        '198611112010011008,3171081111860008,Hendra Gunawan,S.Pd.,,PJOK,Guru Olahraga,hendra@sekolah.sch.id,081888990022,L,Medan,1986-11-11,Islam,S1 Olahraga,PNS\n' +
-        '199302142018022009,3171091402930009,Nurul Hidayah,S.Psi.,,Bimbingan Konseling (BK),Guru BK,nurul@sekolah.sch.id,081999001133,P,Bogor,1993-02-14,Islam,S1 Psikologi,PNS\n' +
-        '198708252011011010,3171102508870010,Agus Setiawan,S.Pd.,,Sejarah & IPS,Guru Mata Pelajaran,agus@sekolah.sch.id,081000112244,L,Cirebon,1987-08-25,Islam,S1 Sejarah,PNS\n' +
-        '199406302019022011,3171113006940011,Putri Melati,S.Sn.,,Seni Budaya & Prakarya,Guru Seni,putri@sekolah.sch.id,081111223355,P,Bali,1994-06-30,Islam,S1 Seni Rupa,PNS\n' +
-        '198403192009011012,3171121903840012,Dr. H. M. Fauzi,M.Pd.I,,Pendidikan Agama Islam (PAI),Guru PAI,fauzi@sekolah.sch.id,081222334466,L,Padang,1984-03-19,Islam,S3 Pendidikan Agama,PNS\n' +
-        '199510122020021013,3171131210950013,Rian Hidayat,S.Pd.,,PKn,Guru PKn,rian@sekolah.sch.id,081333445578,L,Palembang,1995-10-12,Islam,S1 PPKn,PNS\n' +
-        '198804152011012014,3171141504880014,Dr. Retno Wulandari,M.Si.,,Kimia Tingkat Lanjut,Guru Kimia,retno@sekolah.sch.id,081444556689,P,Yogyakarta,1988-04-15,Islam,S3 Kimia,PNS\n' +
-        '199211082017021015,3171150811920015,Fajar Nugraha,S.Pd.,,Ekonomi & IPS,Guru Ekonomi,fajar@sekolah.sch.id,081555667790,L,Malang,1992-11-08,Islam,S1 Pendidikan Ekonomi,PNS\n';
+      const headers = ['NIP', 'NIK', 'Nama', 'GelarDepan', 'GelarBelakang', 'MataPelajaran', 'Jabatan', 'Email', 'Telepon', 'JenisKelamin', 'TempatLahir', 'TanggalLahir', 'Agama', 'Pendidikan', 'Status'];
+      const rows = [
+        ['198501152010011002', '3171011501850002', 'Ahmad Dahlan', 'Drs.', 'M.Pd.', 'Matematika Tingkat Lanjut', 'Guru Utama', 'ahmad@sekolah.sch.id', '081122334455', 'L', 'Bandung', '1985-01-15', 'Islam', 'S2 Pendidikan', 'PNS'],
+        ['198903202015022001', '3171022003890001', 'Dewi Kartika', 'S.Pd.', 'M.Si.', 'Fisika', 'Guru Mata Pelajaran', 'dewi@sekolah.sch.id', '081233445566', 'P', 'Surakarta', '1989-03-20', 'Islam', 'S1 Fisika', 'PNS'],
+        ['198305122008011003', '3171031205830003', 'Ustadz H. Abdullah', 'Lc.', 'M.Ag.', "Al-Qur'an & Tahfidz", 'Guru Pembina Tahfidz', 'abdullah@sekolah.sch.id', '081333445577', 'L', 'Yogyakarta', '1983-05-12', 'Islam', 'S2 Tafsir', 'PNS']
+      ];
+      content = toCsvLine(headers) + rows.map(toCsvLine).join('');
       filename = 'Template_Import_Data_Guru_Lengkap_2026.csv';
     } else {
-      headers = 'NIK,Nama,Bagian,Email,Telepon,JenisKelamin,TempatLahir,TanggalLahir,Agama,Pendidikan,Status\n';
-      sampleRows = '3171022002900003,Rina Hastuti,Tata Usaha & Keuangan,rina@sekolah.sch.id,081299887766,P,Surakarta,1990-02-20,Islam,S1 Akuntansi,Tetap\n' +
-                   '3171031505880004,Joko Widodo,Laboran Komputer,joko@sekolah.sch.id,081388776655,L,Yogyakarta,1988-05-15,Islam,D3 Informatika,Kontrak\n';
+      const headers = ['NIK', 'Nama', 'Bagian', 'Email', 'Telepon', 'JenisKelamin', 'TempatLahir', 'TanggalLahir', 'Agama', 'Pendidikan', 'Status'];
+      const rows = [
+        ['3171022002900003', 'Rina Hastuti', 'Tata Usaha & Keuangan', 'rina@sekolah.sch.id', '081299887766', 'P', 'Surakarta', '1990-02-20', 'Islam', 'S1 Akuntansi', 'Tetap'],
+        ['3171031505880004', 'Joko Widodo', 'Laboran Komputer', 'joko@sekolah.sch.id', '081388776655', 'L', 'Yogyakarta', '1988-05-15', 'Islam', 'D3 Informatika', 'Kontrak']
+      ];
+      content = toCsvLine(headers) + rows.map(toCsvLine).join('');
       filename = 'Template_Import_Data_Staf_2026.csv';
     }
 
-    const blob = new Blob([headers + sampleRows], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = filename;
     link.click();
     URL.revokeObjectURL(url);
+    showToast(`Template "${filename}" berhasil diunduh.`, 'success');
   };
 
   // Helper to clean NIK from scientific notation (e.g. 3.27604E+15 or 3,27604E+15) or non-digit characters
@@ -914,7 +945,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       nikAyah: cleanNik(s.nikAyah),
       nikIbu: cleanNik(s.nikIbu)
     })));
-    alert("✓ Berhasil memperbaiki seluruh format NIK siswa (menghilangkan notasi ilmiah/eksponensial Excel dan merapikannya menjadi 16 digit NIK normal).");
+    showToast('Berhasil memperbaiki seluruh format NIK siswa (menghapus notasi ilmiah/eksponensial Excel).', 'success');
   };
 
   const handleFixAllDates = () => {
@@ -932,7 +963,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       ...st,
       tanggalLahir: normalizeDateForInput(st.tanggalLahir)
     })));
-    alert("✓ Berhasil memperbaiki seluruh format Tanggal Lahir (mengonversi format Excel Serial Date menjadi format tanggal standar).");
+    showToast('Berhasil memperbaiki seluruh format Tanggal Lahir menjadi format YYYY-MM-DD.', 'success');
   };
 
   // Handle File Import
@@ -944,326 +975,416 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     }
   };
 
-  const handleProcessImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const parseDelimitedRow = (line: string, delimiter: string): string[] => {
+    if (delimiter === '\t') {
+      return line.split('\t').map(c => c.trim().replace(/^"|"$/g, '').replace(/""/g, '"'));
+    }
+    const result: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === delimiter && !inQuotes) {
+        result.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    result.push(current.trim());
+    return result;
+  };
+
+  const excelCellToString = (val: ExcelJS.CellValue): string => {
+    if (val === null || val === undefined) return '';
+    if (val instanceof Date) {
+      if (isNaN(val.getTime())) return '';
+      const y = val.getFullYear();
+      const m = String(val.getMonth() + 1).padStart(2, '0');
+      const d = String(val.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+    if (typeof val === 'object') {
+      if ('richText' in val && Array.isArray(val.richText)) {
+        return val.richText.map(t => t.text).join('').trim();
+      }
+      if ('text' in val && typeof val.text === 'string') {
+        return val.text.trim();
+      }
+      if ('result' in val && val.result !== undefined) {
+        return excelCellToString(val.result as ExcelJS.CellValue);
+      }
+      if ('hyperlink' in val && typeof val.hyperlink === 'string') {
+        return ('text' in val && val.text ? String(val.text) : val.hyperlink).trim();
+      }
+    }
+    return String(val).trim();
+  };
+
+  const importTableRows = (rawRows: string[][]) => {
+    if (rawRows.length <= 1) {
+      showToast('File kosong atau hanya berisi baris header.', 'warning');
+      return;
+    }
+
+    // Auto-skip title/banner rows from exported Excel workbooks until real table header
+    let headerIndex = 0;
+    for (let i = 0; i < Math.min(rawRows.length, 6); i++) {
+      const joined = rawRows[i].map(c => c.toLowerCase()).join('|');
+      if (
+        (joined.includes('nama') && (joined.includes('nisn') || joined.includes('nis') || joined.includes('nip') || joined.includes('nik') || joined.includes('bagian')))
+      ) {
+        headerIndex = i;
+        break;
+      }
+    }
+
+    const headerRow = rawRows[headerIndex].map(h => h.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+    const dataRows = rawRows.slice(headerIndex + 1).filter(cols => cols.some(c => c.trim() !== ''));
+
+    if (dataRows.length === 0) {
+      showToast('Tidak ada baris data yang ditemukan pada file.', 'warning');
+      return;
+    }
+
+    const colGetter = (cols: string[], aliases: string[], fallbackIndex: number): string => {
+      for (const alias of aliases) {
+        const idx = headerRow.findIndex(h => h === alias || h.includes(alias));
+        if (idx !== -1 && idx < cols.length) {
+          return (cols[idx] || '').trim();
+        }
+      }
+      return (cols[fallbackIndex] || '').trim();
+    };
+
+    if (importTargetType === 'siswa') {
+      let duplicateCount = 0;
+      const validNewItems: Siswa[] = [];
+
+      dataRows.forEach((cols, idx) => {
+        const nama = colGetter(cols, ['namalengkapsiswa', 'namalengkap', 'nama'], 1) || `Siswa Impor ${idx + 1}`;
+        const jkRaw = colGetter(cols, ['lp', 'jeniskelamin', 'jk'], 2).toUpperCase();
+        const jenisKelamin = (jkRaw.startsWith('P') ? 'P' : 'L') as 'L' | 'P';
+        const nisn = colGetter(cols, ['nisn'], 3) || `008${Math.floor(1000000 + Math.random() * 9000000)}`;
+        const nis = colGetter(cols, ['nis'], 4) || `${1000 + idx}`;
+        const nik = cleanNik(colGetter(cols, ['nik'], 5)) || `317100000000000${idx}`;
+        const tempatLahir = colGetter(cols, ['tempatlahir'], 6) || 'Depok';
+        const tanggalLahir = normalizeDateForInput(colGetter(cols, ['tanggallahir', 'tgllahir'], 7) || '2013-01-01');
+        const agama = colGetter(cols, ['agama'], 8) || 'Islam';
+        const alamat = colGetter(cols, ['alamatlengkap', 'alamat'], 9) || 'Jl. Sekolah No. 1';
+        const rt = colGetter(cols, ['rt'], 10);
+        const rw = colGetter(cols, ['rw'], 11);
+        const kelurahan = colGetter(cols, ['kelurahan'], 12);
+        const kecamatan = colGetter(cols, ['kecamatan'], 13);
+        const kota = colGetter(cols, ['kota'], 14);
+        const provinsi = colGetter(cols, ['provinsi'], 15);
+
+        const namaAyah = colGetter(cols, ['namaayah'], 16);
+        const tempatLahirAyah = colGetter(cols, ['tempatlahirayah'], 17);
+        const tanggalLahirAyah = normalizeDateForInput(colGetter(cols, ['tanggallahirayah'], 18));
+        const pendidikanAyah = colGetter(cols, ['jenjangpendidikanayah', 'pendidikanayah'], 19);
+        const pekerjaanAyah = colGetter(cols, ['pekerjaanayah'], 20);
+        const penghasilanAyah = colGetter(cols, ['penghasilanayah'], 21);
+        const nikAyah = cleanNik(colGetter(cols, ['nikayah'], 22));
+
+        const namaIbu = colGetter(cols, ['namaibu'], 23);
+        const tempatLahirIbu = colGetter(cols, ['tempatlahiribu'], 24);
+        const tanggalLahirIbu = normalizeDateForInput(colGetter(cols, ['tanggallahiribu'], 25));
+        const pendidikanIbu = colGetter(cols, ['jenjangpendidikanibu', 'pendidikanibu'], 26);
+        const pekerjaanIbu = colGetter(cols, ['pekerjaanibu'], 27);
+        const penghasilanIbu = colGetter(cols, ['penghasilanibu'], 28);
+        const nikIbu = cleanNik(colGetter(cols, ['nikibu'], 29));
+
+        const namaWali = colGetter(cols, ['namawali'], 30) || namaAyah || namaIbu;
+        const teleponWali = colGetter(cols, ['teleponwali', 'telpwali', 'hpwali'], 31) || '';
+        const kelas = colGetter(cols, ['kelasrombel', 'kelas', 'rombel'], 32) || activeRombelList[0]?.namaRombel || 'VIII - Al Biruni';
+        const asalSekolah = colGetter(cols, ['asalsekolah'], 33);
+        const anakKeRaw = colGetter(cols, ['anakke'], 34);
+        const jmlSaudaraRaw = colGetter(cols, ['jumlahsaudara'], 35);
+        const bbRaw = colGetter(cols, ['beratbadan', 'beratkg'], 36);
+        const tbRaw = colGetter(cols, ['tinggibadan', 'tinggicm'], 37);
+
+        const anakKe = anakKeRaw ? parseInt(anakKeRaw, 10) || undefined : undefined;
+        const jumlahSaudara = jmlSaudaraRaw ? parseInt(jmlSaudaraRaw, 10) || undefined : undefined;
+        const beratBadan = bbRaw ? parseInt(bbRaw, 10) || undefined : undefined;
+        const tinggiBadan = tbRaw ? parseInt(tbRaw, 10) || undefined : undefined;
+
+        const isDuplicate = siswaList.some(s =>
+          (nisn && s.nisn && s.nisn.trim() === nisn.trim()) ||
+          (nis && s.nis && s.nis.trim() === nis.trim()) ||
+          (nik && s.nik && s.nik.trim() === nik.trim())
+        ) || validNewItems.some(s =>
+          (nisn && s.nisn && s.nisn.trim() === nisn.trim()) ||
+          (nis && s.nis && s.nis.trim() === nis.trim()) ||
+          (nik && s.nik && s.nik.trim() === nik.trim())
+        );
+
+        const alamatParts = [alamat, rt || rw ? `RT ${rt || '01'}/RW ${rw || '01'}` : '', kelurahan, kecamatan, kota, provinsi].filter(Boolean);
+
+        if (isDuplicate) {
+          duplicateCount++;
+        } else {
+          validNewItems.push({
+            id: `sis-imp-${Date.now()}-${idx}`,
+            nama,
+            jenisKelamin,
+            nisn,
+            nis,
+            nik,
+            tempatLahir,
+            tanggalLahir,
+            agama,
+            alamat,
+            alamatLengkap: alamatParts.join(', '),
+            teleponWali,
+            namaAyah,
+            tempatLahirAyah,
+            tanggalLahirAyah,
+            pendidikanAyah,
+            pekerjaanAyah,
+            penghasilanAyah,
+            nikAyah,
+            namaIbu,
+            tempatLahirIbu,
+            tanggalLahirIbu,
+            pendidikanIbu,
+            pekerjaanIbu,
+            penghasilanIbu,
+            nikIbu,
+            namaWali,
+            asalSekolah,
+            anakKe,
+            jumlahSaudara,
+            beratBadan,
+            tinggiBadan,
+            kelas,
+            rombel: kelas,
+            status: 'Aktif',
+            kodeBarcode: `SIS-${nisn || '008'}`
+          });
+        }
+      });
+
+      if (validNewItems.length > 0) {
+        setSiswaList(prev => [...validNewItems, ...prev]);
+      }
+      showToast(
+        `Berhasil mengimpor ${validNewItems.length} data siswa baru.${duplicateCount > 0 ? ` (${duplicateCount} data ganda dilewati)` : ''}`,
+        validNewItems.length > 0 ? 'success' : 'warning'
+      );
+    } else if (importTargetType === 'guru') {
+      let duplicateCount = 0;
+      const validNewItems: Guru[] = [];
+
+      dataRows.forEach((cols, idx) => {
+        const nip = cleanNik(colGetter(cols, ['nip', 'nuptk'], 0)) || `19850101201001100${idx}`;
+        const nik = cleanNik(colGetter(cols, ['nik'], 1)) || `31710000000000${idx}`;
+
+        let namaRaw = colGetter(cols, ['namalengkap', 'nama'], 2) || `Guru ${idx + 1}`;
+        let gelarDepan = colGetter(cols, ['gelardepan'], 3);
+        let gelarBelakang = colGetter(cols, ['gelarbelakang'], 4);
+
+        if (!gelarDepan && !gelarBelakang && namaRaw.includes(',')) {
+          const parts = namaRaw.split(',').map(p => p.trim());
+          if (parts.length >= 2) {
+            namaRaw = parts[0];
+            if (namaRaw.startsWith('Dr.') || namaRaw.startsWith('Prof.')) {
+              gelarDepan = namaRaw.split(' ')[0];
+              namaRaw = namaRaw.split(' ').slice(1).join(' ');
+            }
+            gelarBelakang = parts.slice(1).join(', ');
+          }
+        }
+        const nama = namaRaw;
+        const mataPelajaran = colGetter(cols, ['matapelajaran', 'mapel'], 5) || 'Umum';
+        const jabatan = colGetter(cols, ['jabatan'], 6) || 'Guru Mata Pelajaran';
+        const email = colGetter(cols, ['email'], 7) || `guru${idx}@sekolah.sch.id`;
+        const telepon = colGetter(cols, ['telepon', 'telp', 'hp'], 8) || '08123456789';
+        const jkRaw = colGetter(cols, ['jeniskelamin', 'lp', 'jk'], 9).toUpperCase();
+        const jenisKelamin = (jkRaw.startsWith('P') ? 'P' : 'L') as 'L' | 'P';
+        const tempatLahir = colGetter(cols, ['tempatlahir'], 10) || 'Jakarta';
+        const tanggalLahir = normalizeDateForInput(colGetter(cols, ['tanggallahir', 'tgllahir'], 11) || '1985-01-01');
+        const agama = colGetter(cols, ['agama'], 12) || 'Islam';
+        const pendidikanTerakhir = colGetter(cols, ['pendidikanterakhir', 'pendidikan'], 13) || 'S1 Pendidikan';
+        const status = (colGetter(cols, ['status'], 14) as any) || 'PNS';
+
+        const isDuplicate = guruList.some(g =>
+          (nip && g.nip && g.nip.trim() === nip.trim()) ||
+          (nik && g.nik && g.nik.trim() === nik.trim()) ||
+          (email && g.email && g.email.toLowerCase() === email.toLowerCase())
+        ) || validNewItems.some(g =>
+          (nip && g.nip && g.nip.trim() === nip.trim()) ||
+          (nik && g.nik && g.nik.trim() === nik.trim()) ||
+          (email && g.email && g.email.toLowerCase() === email.toLowerCase())
+        );
+
+        if (isDuplicate) {
+          duplicateCount++;
+        } else {
+          validNewItems.push({
+            id: `gur-imp-${Date.now()}-${idx}`,
+            nip,
+            nik,
+            nama,
+            gelarDepan,
+            gelarBelakang,
+            mataPelajaran,
+            jabatan,
+            email,
+            telepon,
+            jenisKelamin,
+            tempatLahir,
+            tanggalLahir,
+            agama,
+            alamatLengkap: 'Jl. Pendidikan No. 1',
+            pendidikanTerakhir,
+            sertifikasiGuru: true,
+            status,
+            kodeBarcode: `GUR-${nip || '1985'}`
+          });
+        }
+      });
+
+      if (validNewItems.length > 0) {
+        setGuruList(prev => [...validNewItems, ...prev]);
+      }
+      showToast(
+        `Berhasil mengimpor ${validNewItems.length} data guru baru.${duplicateCount > 0 ? ` (${duplicateCount} data ganda dilewati)` : ''}`,
+        validNewItems.length > 0 ? 'success' : 'warning'
+      );
+    } else {
+      let duplicateCount = 0;
+      const validNewItems: Staf[] = [];
+
+      dataRows.forEach((cols, idx) => {
+        const nik = cleanNik(colGetter(cols, ['nik', 'idstaf'], 0)) || `31710000000000${idx}`;
+        const nama = colGetter(cols, ['namalengkap', 'nama'], 1) || `Staf ${idx + 1}`;
+        const bagian = colGetter(cols, ['bagian', 'divisi'], 2) || 'Tata Usaha';
+        const email = colGetter(cols, ['email'], 3) || `staf${idx}@sekolah.sch.id`;
+        const telepon = colGetter(cols, ['telepon', 'telp', 'hp'], 4) || '08123456789';
+        const jkRaw = colGetter(cols, ['jeniskelamin', 'lp', 'jk'], 5).toUpperCase();
+        const jenisKelamin = (jkRaw.startsWith('P') ? 'P' : 'L') as 'L' | 'P';
+        const tempatLahir = colGetter(cols, ['tempatlahir'], 6) || 'Jakarta';
+        const tanggalLahir = normalizeDateForInput(colGetter(cols, ['tanggallahir', 'tgllahir'], 7) || '1990-01-01');
+        const agama = colGetter(cols, ['agama'], 8) || 'Islam';
+        const pendidikanTerakhir = colGetter(cols, ['pendidikanterakhir', 'pendidikan'], 9) || 'S1';
+        const status = (colGetter(cols, ['status'], 10) as any) || 'Tetap';
+
+        const isDuplicate = stafList.some(s =>
+          (nik && s.nik && s.nik.trim() === nik.trim()) ||
+          (email && s.email && s.email.toLowerCase() === email.toLowerCase())
+        ) || validNewItems.some(s =>
+          (nik && s.nik && s.nik.trim() === nik.trim()) ||
+          (email && s.email && s.email.toLowerCase() === email.toLowerCase())
+        );
+
+        if (isDuplicate) {
+          duplicateCount++;
+        } else {
+          validNewItems.push({
+            id: `stf-imp-${Date.now()}-${idx}`,
+            nik,
+            nama,
+            bagian,
+            email,
+            telepon,
+            jenisKelamin,
+            tempatLahir,
+            tanggalLahir,
+            agama,
+            alamatLengkap: 'Jl. Pendidikan No. 1',
+            pendidikanTerakhir,
+            status,
+            kodeBarcode: `STF-${nik || '3171'}`
+          });
+        }
+      });
+
+      if (validNewItems.length > 0) {
+        setStafList(prev => [...validNewItems, ...prev]);
+      }
+      showToast(
+        `Berhasil mengimpor ${validNewItems.length} data staf baru.${duplicateCount > 0 ? ` (${duplicateCount} data ganda dilewati)` : ''}`,
+        validNewItems.length > 0 ? 'success' : 'warning'
+      );
+    }
+  };
+
+  const handleProcessImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const lowerName = file.name.toLowerCase();
 
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      const text = evt.target?.result as string;
-      if (!text) return;
-
-      try {
-        if (file.name.endsWith('.json')) {
-          const jsonData = JSON.parse(text);
-          if (Array.isArray(jsonData)) {
-            if (importTargetType === 'siswa') setSiswaList(prev => [...jsonData, ...prev]);
-            if (importTargetType === 'guru') setGuruList(prev => [...jsonData, ...prev]);
-            if (importTargetType === 'staf') setStafList(prev => [...jsonData, ...prev]);
-            alert(`✓ Berhasil mengimpor ${jsonData.length} data ${importTargetType.toUpperCase()} dari file JSON!`);
-          }
-        } else {
-          // Parse CSV or Tab-separated file
-          const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-          if (lines.length <= 1) {
-            alert('File kosong atau hanya berisi baris header.');
-            return;
-          }
-
-          const firstLine = lines[0] || '';
-          const delimiter = firstLine.includes('\t') ? '\t' : (firstLine.includes(';') ? ';' : ',');
-          const dataRows = lines.slice(1);
-          let count = 0;
-
-          if (importTargetType === 'siswa') {
-            let duplicateCount = 0;
-            const validNewItems: Siswa[] = [];
-
-            dataRows.forEach((row, idx) => {
-              const cols = row.split(delimiter).map(c => c.trim().replace(/^"|"$/g, ''));
-              // Headers order:
-              // 0: No
-              // 1: Nama
-              // 2: L/P
-              // 3: NISN
-              // 4: NIS
-              // 5: NIK
-              // 6: TempatLahir
-              // 7: TanggalLahir
-              // 8: Agama
-              // 9: Alamat
-              // 10: RT
-              // 11: RW
-              // 12: Kelurahan
-              // 13: Kecamatan
-              // 14: Kota
-              // 15: Provinsi
-              // 16: NamaAyah
-              // 17: TempatLahirAyah
-              // 18: TanggalLahirAyah
-              // 19: JenjangPendidikanAyah
-              // 20: PekerjaanAyah
-              // 21: PenghasilanAyah
-              // 22: NIKAyah
-              // 23: NamaIbu
-              // 24: TempatLahirIbu
-              // 25: TanggalLahirIbu
-              // 26: JenjangPendidikanIbu
-              // 27: PekerjaanIbu
-              // 28: PenghasilanIbu
-              // 29: NIKIbu
-              // 30: NamaWali
-              // 31: TeleponWali
-              // 32: Kelas/Rombel
-              // 33: AsalSekolah
-              // 34: AnakKe
-              // 35: JumlahSaudara
-              // 36: BeratBadan
-              // 37: TinggiBadan
-
-              const nama = cols[1] || `Siswa Impor ${idx + 1}`;
-              const jenisKelamin = (cols[2] === 'P' || cols[2] === 'p' ? 'P' : 'L') as 'L' | 'P';
-              const nisn = cols[3] || `008${Math.floor(1000000 + Math.random() * 9000000)}`;
-              const nis = cols[4] || `${1000 + idx}`;
-              const nik = cleanNik(cols[5]) || `317100000000000${idx}`;
-              const tempatLahir = cols[6] || 'Depok';
-              const tanggalLahir = normalizeDateForInput(cols[7] || '2013-01-01');
-              const agama = cols[8] || 'Islam';
-              const alamat = cols[9] || 'Jl. Sekolah No. 1';
-              const rt = cols[10] || '01';
-              const rw = cols[11] || '02';
-              const kelurahan = cols[12] || '';
-              const kecamatan = cols[13] || '';
-              const kota = cols[14] || 'Kota Depok';
-              const provinsi = cols[15] || 'Jawa Barat';
-              
-              const namaAyah = cols[16] || '';
-              const tempatLahirAyah = cols[17] || '';
-              const tanggalLahirAyah = normalizeDateForInput(cols[18] || '');
-              const pendidikanAyah = cols[19] || '';
-              const pekerjaanAyah = cols[20] || '';
-              const penghasilanAyah = cols[21] || '';
-              const nikAyah = cleanNik(cols[22]) || '';
- 
-              const namaIbu = cols[23] || '';
-              const tempatLahirIbu = cols[24] || '';
-              const tanggalLahirIbu = normalizeDateForInput(cols[25] || '');
-              const pendidikanIbu = cols[26] || '';
-              const pekerjaanIbu = cols[27] || '';
-              const penghasilanIbu = cols[28] || '';
-              const nikIbu = cleanNik(cols[29]) || '';
-
-              const namaWali = cols[30] || '';
-              const teleponWali = cols[31] || '08123456789';
-              const kelas = cols[32] || 'VIII - Al Biruni';
-              const asalSekolah = cols[33] || '';
-              const anakKe = cols[34] ? parseInt(cols[34]) || undefined : undefined;
-              const jumlahSaudara = cols[35] ? parseInt(cols[35]) || undefined : undefined;
-              const beratBadan = cols[36] ? parseInt(cols[36]) || undefined : undefined;
-              const tinggiBadan = cols[37] ? parseInt(cols[37]) || undefined : undefined;
-
-              const isDuplicate = siswaList.some(s => 
-                (nisn && s.nisn && s.nisn.trim() === nisn.trim()) ||
-                (nis && s.nis && s.nis.trim() === nis.trim()) ||
-                (nik && s.nik && s.nik.trim() === nik.trim())
-              ) || validNewItems.some(s =>
-                (nisn && s.nisn && s.nisn.trim() === nisn.trim()) ||
-                (nis && s.nis && s.nis.trim() === nis.trim()) ||
-                (nik && s.nik && s.nik.trim() === nik.trim())
-              );
-
-              if (isDuplicate) {
-                duplicateCount++;
-              } else {
-                validNewItems.push({
-                  id: `sis-imp-${Date.now()}-${idx}`,
-                  nama,
-                  jenisKelamin,
-                  nisn,
-                  nis,
-                  nik,
-                  tempatLahir,
-                  tanggalLahir,
-                  agama,
-                  alamat,
-                  alamatLengkap: `${alamat}, RT ${rt}/RW ${rw}, ${kelurahan}, ${kecamatan}, ${kota}, ${provinsi}`,
-                  teleponWali,
-                  namaAyah,
-                  tempatLahirAyah,
-                  tanggalLahirAyah,
-                  pendidikanAyah,
-                  pekerjaanAyah,
-                  penghasilanAyah,
-                  nikAyah,
-                  namaIbu,
-                  tempatLahirIbu,
-                  tanggalLahirIbu,
-                  pendidikanIbu,
-                  pekerjaanIbu,
-                  penghasilanIbu,
-                  nikIbu,
-                  namaWali,
-                  asalSekolah,
-                  anakKe,
-                  jumlahSaudara,
-                  beratBadan,
-                  tinggiBadan,
-                  kelas,
-                  status: 'Aktif',
-                  kodeBarcode: `SIS-${nisn || '008'}`
-                });
-              }
-            });
-
-            if (validNewItems.length > 0) {
-              setSiswaList(prev => [...validNewItems, ...prev]);
-            }
-            alert(`✓ Berhasil mengimpor ${validNewItems.length} data siswa baru.\n⚠️ ${duplicateCount} data ganda dilewati (sudah terdaftar berdasarkan NISN, NIS, atau NIK).`);
-            count = validNewItems.length;
-          } else if (importTargetType === 'guru') {
-            let duplicateCount = 0;
-            const validNewItems: Guru[] = [];
-
-            dataRows.forEach((row, idx) => {
-              const cols = row.split(delimiter).map(c => c.trim().replace(/^"|"$/g, ''));
-              const nip = cols[0] || `19850101201001100${idx}`;
-              const nik = cleanNik(cols[1]) || `31710000000000${idx}`;
-              
-              let namaRaw = cols[2] || `Guru ${idx + 1}`;
-              let gelarDepan = cols[3] || '';
-              let gelarBelakang = cols[4] || '';
-
-              if (!gelarDepan && !gelarBelakang && namaRaw.includes(',')) {
-                const parts = namaRaw.split(',').map(p => p.trim());
-                if (parts.length >= 2) {
-                  namaRaw = parts[0];
-                  if (namaRaw.startsWith('Dr.') || namaRaw.startsWith('Prof.')) {
-                    gelarDepan = namaRaw.split(' ')[0];
-                    namaRaw = namaRaw.split(' ').slice(1).join(' ');
-                  }
-                  gelarBelakang = parts.slice(1).join(', ');
-                }
-              }
-              if (!gelarBelakang) {
-                gelarBelakang = 'S.Pd.';
-              }
-              const nama = namaRaw;
-
-              const mataPelajaran = cols[5] || 'Umum';
-              const jabatan = cols[6] || 'Guru Mata Pelajaran';
-              const email = cols[7] || `guru${idx}@sekolah.sch.id`;
-              const telepon = cols[8] || '08123456789';
-              const jenisKelamin = (cols[9] === 'P' || cols[9] === 'p' ? 'P' : 'L') as 'L' | 'P';
-              const tempatLahir = cols[10] || 'Jakarta';
-              const tanggalLahir = normalizeDateForInput(cols[11] || '1985-01-01');
-              const agama = cols[12] || 'Islam';
-              const pendidikanTerakhir = cols[13] || 'S1 Pendidikan';
-              const status = (cols[14] as any) || 'PNS';
-
-              const isDuplicate = guruList.some(g =>
-                (nip && g.nip && g.nip.trim() === nip.trim()) ||
-                (nik && g.nik && g.nik.trim() === nik.trim()) ||
-                (email && g.email && g.email.toLowerCase() === email.toLowerCase())
-              ) || validNewItems.some(g =>
-                (nip && g.nip && g.nip.trim() === nip.trim()) ||
-                (nik && g.nik && g.nik.trim() === nik.trim()) ||
-                (email && g.email && g.email.toLowerCase() === email.toLowerCase())
-              );
-
-              if (isDuplicate) {
-                duplicateCount++;
-              } else {
-                validNewItems.push({
-                  id: `gur-imp-${Date.now()}-${idx}`,
-                  nip,
-                  nik,
-                  nama,
-                  gelarDepan,
-                  gelarBelakang,
-                  mataPelajaran,
-                  jabatan,
-                  email,
-                  telepon,
-                  jenisKelamin,
-                  tempatLahir,
-                  tanggalLahir,
-                  agama,
-                  alamatLengkap: 'Jl. Pendidikan No. 1',
-                  pendidikanTerakhir,
-                  sertifikasiGuru: true,
-                  status,
-                  kodeBarcode: `GUR-${nip || '1985'}`
-                });
-              }
-            });
-
-            if (validNewItems.length > 0) {
-              setGuruList(prev => [...validNewItems, ...prev]);
-            }
-            alert(`✓ Berhasil mengimpor ${validNewItems.length} data guru baru.\n⚠️ ${duplicateCount} data ganda dilewati.`);
-            count = validNewItems.length;
-          } else {
-            let duplicateCount = 0;
-            const validNewItems: Staf[] = [];
-
-            dataRows.forEach((row, idx) => {
-              const cols = row.split(delimiter).map(c => c.trim().replace(/^"|"$/g, ''));
-              const nik = cleanNik(cols[0]) || `31710000000000${idx}`;
-              const nama = cols[1] || `Staf ${idx + 1}`;
-              const bagian = cols[2] || 'Tata Usaha';
-              const email = cols[3] || `staf${idx}@sekolah.sch.id`;
-              const telepon = cols[4] || '08123456789';
-              const jenisKelamin = (cols[5] === 'P' || cols[5] === 'p' ? 'P' : 'L') as 'L' | 'P';
-              const tempatLahir = cols[6] || 'Jakarta';
-              const tanggalLahir = normalizeDateForInput(cols[7] || '1990-01-01');
-              const agama = cols[8] || 'Islam';
-              const pendidikanTerakhir = cols[9] || 'S1';
-              const status = (cols[10] as any) || 'Tetap';
-
-              const isDuplicate = stafList.some(s =>
-                (nik && s.nik && s.nik.trim() === nik.trim()) ||
-                (email && s.email && s.email.toLowerCase() === email.toLowerCase())
-              ) || validNewItems.some(s =>
-                (nik && s.nik && s.nik.trim() === nik.trim()) ||
-                (email && s.email && s.email.toLowerCase() === email.toLowerCase())
-              );
-
-              if (isDuplicate) {
-                duplicateCount++;
-              } else {
-                validNewItems.push({
-                  id: `stf-imp-${Date.now()}-${idx}`,
-                  nik,
-                  nama,
-                  bagian,
-                  email,
-                  telepon,
-                  jenisKelamin,
-                  tempatLahir,
-                  tanggalLahir,
-                  agama,
-                  alamatLengkap: 'Jl. Pendidikan No. 1',
-                  pendidikanTerakhir,
-                  status,
-                  kodeBarcode: `STF-${nik || '3171'}`
-                });
-              }
-            });
-
-            if (validNewItems.length > 0) {
-              setStafList(prev => [...validNewItems, ...prev]);
-            }
-            alert(`✓ Berhasil mengimpor ${validNewItems.length} data staf baru.\n⚠️ ${duplicateCount} data ganda dilewati.`);
-            count = validNewItems.length;
-          }
-
-          alert(`✓ Berhasil mengimpor ${count} data ${importTargetType.toUpperCase()} ke dalam database sekolah!`);
+    try {
+      if (lowerName.endsWith('.xlsx')) {
+        const buffer = await file.arrayBuffer();
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(buffer);
+        const sheet = workbook.worksheets[0];
+        if (!sheet) {
+          showToast('Sheet Excel tidak ditemukan di dalam file.', 'warning');
+          return;
         }
-      } catch (err) {
-        alert('Gagal memproses file. Pastikan format file sesuai dengan template CSV.');
+        const rawRows: string[][] = [];
+        sheet.eachRow({ includeEmpty: false }, (row) => {
+          const vals = row.values as ExcelJS.CellValue[];
+          const rowStrings: string[] = [];
+          for (let c = 1; c < vals.length; c++) {
+            rowStrings.push(excelCellToString(vals[c]));
+          }
+          if (rowStrings.some(v => v !== '')) {
+            rawRows.push(rowStrings);
+          }
+        });
+        importTableRows(rawRows);
+        return;
       }
-    };
-    reader.readAsText(file);
+
+      const text = (await file.text()).replace(/^\uFEFF/, '');
+      if (!text.trim()) {
+        showToast('File yang dipilih kosong.', 'warning');
+        return;
+      }
+
+      if (lowerName.endsWith('.json')) {
+        const jsonData = JSON.parse(text);
+        if (!Array.isArray(jsonData)) {
+          showToast('Format JSON harus berupa array data.', 'warning');
+          return;
+        }
+        const normalized = jsonData.map((item: any, idx: number) => ({
+          ...item,
+          id: item?.id || `${importTargetType}-json-${Date.now()}-${idx}`
+        }));
+        if (importTargetType === 'siswa') setSiswaList(prev => [...normalized, ...prev]);
+        if (importTargetType === 'guru') setGuruList(prev => [...normalized, ...prev]);
+        if (importTargetType === 'staf') setStafList(prev => [...normalized, ...prev]);
+        showToast(`Berhasil mengimpor ${normalized.length} data ${importTargetType.toUpperCase()} dari JSON.`, 'success');
+        return;
+      }
+
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+      if (lines.length <= 1) {
+        showToast('File kosong atau hanya berisi baris header.', 'warning');
+        return;
+      }
+      const firstLine = lines[0] || '';
+      const delimiter = firstLine.includes('\t') ? '\t' : (firstLine.includes(';') ? ';' : ',');
+      const rawRows = lines.map(line => parseDelimitedRow(line, delimiter));
+      importTableRows(rawRows);
+    } catch (err) {
+      console.error('Import error:', err);
+      showToast('Gagal memproses file. Gunakan format .xlsx, .csv, atau .json sesuai template.', 'error');
+    } finally {
+      e.target.value = '';
+    }
   };
 
   // Filtered lists
@@ -1553,19 +1674,19 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   });
 
   const filteredMapel = activeMapelList.filter(m => {
-    const matchSearch = m.namaMapel.toLowerCase().includes(search.toLowerCase()) || 
-                        m.kodeMapel.toLowerCase().includes(search.toLowerCase()) || 
-                        m.guruPengampuNama.toLowerCase().includes(search.toLowerCase());
+    const matchSearch = (m.namaMapel || '').toLowerCase().includes(normalizedSearch) || 
+                        (m.kodeMapel || '').toLowerCase().includes(normalizedSearch) || 
+                        (m.guruPengampuNama || '').toLowerCase().includes(normalizedSearch);
     const matchKategori = filterKategoriMapel === 'Semua' || m.kategori === filterKategoriMapel;
-    const matchHari = filterHariMapel === 'Semua' || m.jadwalMengajar.some(j => j.hari === filterHariMapel);
+    const matchHari = filterHariMapel === 'Semua' || (m.jadwalMengajar || []).some(j => j.hari === filterHariMapel);
     return matchSearch && matchKategori && matchHari;
   });
 
   const filteredEkskul = activeEkskulList.filter(e => {
-    const matchSearch = e.namaEkskul.toLowerCase().includes(search.toLowerCase()) ||
-                        e.kodeEkskul.toLowerCase().includes(search.toLowerCase()) ||
-                        e.pembinaNama.toLowerCase().includes(search.toLowerCase()) ||
-                        e.tempat.toLowerCase().includes(search.toLowerCase());
+    const matchSearch = (e.namaEkskul || '').toLowerCase().includes(normalizedSearch) ||
+                        (e.kodeEkskul || '').toLowerCase().includes(normalizedSearch) ||
+                        (e.pembinaNama || '').toLowerCase().includes(normalizedSearch) ||
+                        (e.tempat || '').toLowerCase().includes(normalizedSearch);
     const matchKategori = filterKategoriEkskul === 'Semua' || e.kategori === filterKategoriEkskul;
     const matchHari = filterHariEkskul === 'Semua' || e.hariLatihan === filterHariEkskul;
     const matchStatus = filterStatusEkskul === 'Semua' || e.status === filterStatusEkskul;
@@ -1573,29 +1694,39 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   });
 
   const handleExportEkskulCsv = () => {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     let csv = 'Kode Ekskul,Nama Ekstrakurikuler,Kategori,Pembina,NIP Pembina,Kontak,Hari Latihan,Jam Latihan,Tempat,Tingkat Target,Kuota,Jumlah Anggota,Biaya Iuran (Rp),Status,Deskripsi,Daftar Nama Siswa Anggota\n';
     activeEkskulList.forEach(e => {
-      const studentNames = e.anggotaSiswaIds
+      const anggotaIds = e.anggotaSiswaIds || [];
+      const studentNames = anggotaIds
         .map(sid => siswaList.find(s => s.id === sid)?.nama || sid)
         .join('; ');
-      csv += `"${e.kodeEkskul}","${e.namaEkskul}","${e.kategori}","${e.pembinaNama}","${e.nipPembina || '-'}","${e.kontakPembina || '-'}","${e.hariLatihan}","${e.jamMulai} - ${e.jamSelesai}","${e.tempat}","${e.tingkatTarget}","${e.kuotaMaksimal}","${e.anggotaSiswaIds.length}","${e.biayaIuran}","${e.status}","${(e.deskripsi || '').replace(/"/g, '""')}","${studentNames}"\n`;
+      csv += [
+        esc(e.kodeEkskul), esc(e.namaEkskul), esc(e.kategori), esc(e.pembinaNama),
+        esc(e.nipPembina || '-'), esc(e.kontakPembina || '-'), esc(e.hariLatihan),
+        esc(`${e.jamMulai} - ${e.jamSelesai}`), esc(e.tempat), esc(e.tingkatTarget),
+        esc(e.kuotaMaksimal), esc(anggotaIds.length), esc(e.biayaIuran),
+        esc(e.status), esc(e.deskripsi || ''), esc(studentNames)
+      ].join(',') + '\n';
     });
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `Database_Kelas_Ekstrakurikuler_${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    showToast(`Data ${activeEkskulList.length} ekstrakurikuler berhasil diekspor ke CSV.`, 'success');
   };
 
   const toggleStudentInEkskul = (ekskulId: string, siswaId: string) => {
     setActiveEkskulList(prev => prev.map(e => {
       if (e.id === ekskulId) {
-        const exists = e.anggotaSiswaIds.includes(siswaId);
+        const currentIds = e.anggotaSiswaIds || [];
+        const exists = currentIds.includes(siswaId);
         const updated = exists 
-          ? e.anggotaSiswaIds.filter(id => id !== siswaId)
-          : [...e.anggotaSiswaIds, siswaId];
+          ? currentIds.filter(id => id !== siswaId)
+          : [...currentIds, siswaId];
         return { ...e, anggotaSiswaIds: updated };
       }
       return e;
@@ -1603,27 +1734,37 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     if (activeEkskulMembersModal && activeEkskulMembersModal.id === ekskulId) {
       setActiveEkskulMembersModal(prev => {
         if (!prev) return null;
-        const exists = prev.anggotaSiswaIds.includes(siswaId);
+        const currentIds = prev.anggotaSiswaIds || [];
+        const exists = currentIds.includes(siswaId);
         const updated = exists 
-          ? prev.anggotaSiswaIds.filter(id => id !== siswaId)
-          : [...prev.anggotaSiswaIds, siswaId];
+          ? currentIds.filter(id => id !== siswaId)
+          : [...currentIds, siswaId];
         return { ...prev, anggotaSiswaIds: updated };
       });
     }
   };
 
   const handleExportMapelCsv = () => {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     let csv = 'Kode Mapel,Nama Mata Pelajaran,Kategori,Tingkat Kelas,Guru Pengampu,NIP,Alokasi JP/Minggu,KKM,Kurikulum,Jadwal & Jam Mengajar\n';
     activeMapelList.forEach(m => {
-      const jadwalStr = m.jadwalMengajar.map(j => `${j.hari} ${j.jamMulai}-${j.jamSelesai} (${j.kelasTarget} - ${j.ruangan || '-'})`).join(' | ');
-      csv += `"${m.kodeMapel}","${m.namaMapel}","${m.kategori}","${m.tingkatKelas}","${m.guruPengampuNama}","${m.nipGuru || '-'}","${m.alokasiJamPerMinggu}","${m.kkm}","${m.kurikulum}","${jadwalStr}"\n`;
+      const jadwalStr = (m.jadwalMengajar || [])
+        .map(j => `${j.hari} ${j.jamMulai}-${j.jamSelesai} (${j.kelasTarget} - ${j.ruangan || '-'})`)
+        .join(' | ');
+      csv += [
+        esc(m.kodeMapel), esc(m.namaMapel), esc(m.kategori), esc(m.tingkatKelas),
+        esc(m.guruPengampuNama), esc(m.nipGuru || '-'), esc(m.alokasiJamPerMinggu),
+        esc(m.kkm), esc(m.kurikulum), esc(jadwalStr)
+      ].join(',') + '\n';
     });
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `Database_Mata_Pelajaran_Sekolah_${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Data ${activeMapelList.length} mata pelajaran berhasil diekspor ke CSV.`, 'success');
   };
 
   // Open Modal Add
@@ -1865,8 +2006,19 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       setIsModalOpen(false);
       return;
     } else if (subTab === 'guru') {
+      const trimmedNamaGuru = (formGuru.nama || '').trim();
+      if (!trimmedNamaGuru) {
+        const msg = 'Nama Lengkap Guru wajib diisi.';
+        setModalFormError(msg);
+        showToast(msg, 'warning');
+        return;
+      }
       const cleanedFormGuru = {
         ...formGuru,
+        nama: trimmedNamaGuru,
+        nip: cleanNik(formGuru.nip),
+        nik: cleanNik(formGuru.nik),
+        email: (formGuru.email || '').trim(),
         username: (formGuru.username || '').trim(),
         password: (formGuru.password || '').trim(),
       };
@@ -1878,14 +2030,14 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         if (newGuru.mataPelajaran) {
           const mapels = newGuru.mataPelajaran.split(',').map(m => m.trim()).filter(Boolean);
           mapels.forEach(mName => {
-            const exists = activeMapelList.some(m => m.namaMapel.toLowerCase() === mName.toLowerCase());
+            const exists = activeMapelList.some(m => (m.namaMapel || '').toLowerCase() === mName.toLowerCase());
             if (!exists) {
               const codePrefix = mName.slice(0, 3).toUpperCase();
               const newMapelEntry: MataPelajaranItem = {
                 id: `mapel-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
                 kodeMapel: `MP-${codePrefix}-${Math.floor(10 + Math.random() * 90)}`,
                 namaMapel: mName,
-                kategori: mName.toLowerCase().includes('agama') ? 'Wajib Umum' : 'Wajib Umum',
+                kategori: 'Wajib Umum',
                 tingkatKelas: 'Semua Tingkat',
                 guruPengampuNama: newGuru.nama,
                 nipGuru: newGuru.nip || '-',
@@ -1899,25 +2051,26 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             }
           });
         }
+        showToast(`Data guru "${cleanedFormGuru.nama}" berhasil ditambahkan.`, 'success');
       } else if (editingId) {
         const originalGuru = guruList.find(g => g.id === editingId);
         setGuruList(prev => prev.map(g => g.id === editingId ? { ...cleanedFormGuru, id: editingId } : g));
 
         // Sync teacher name & subjects in activeMapelList
-        if (originalGuru && (originalGuru.nama !== formGuru.nama || originalGuru.nip !== formGuru.nip)) {
+        if (originalGuru && (originalGuru.nama !== cleanedFormGuru.nama || originalGuru.nip !== cleanedFormGuru.nip)) {
           setActiveMapelList(prev => prev.map(m => {
             if (m.guruPengampuNama === originalGuru.nama) {
-              return { ...m, guruPengampuNama: formGuru.nama, nipGuru: formGuru.nip || m.nipGuru };
+              return { ...m, guruPengampuNama: cleanedFormGuru.nama, nipGuru: cleanedFormGuru.nip || m.nipGuru };
             }
             return m;
           }));
         }
 
         // Check for newly added mapels in this teacher's subject list
-        if (formGuru.mataPelajaran) {
-          const mapels = formGuru.mataPelajaran.split(',').map(m => m.trim()).filter(Boolean);
+        if (cleanedFormGuru.mataPelajaran) {
+          const mapels = cleanedFormGuru.mataPelajaran.split(',').map(m => m.trim()).filter(Boolean);
           mapels.forEach(mName => {
-            const exists = activeMapelList.some(m => m.namaMapel.toLowerCase() === mName.toLowerCase());
+            const exists = activeMapelList.some(m => (m.namaMapel || '').toLowerCase() === mName.toLowerCase());
             if (!exists) {
               const codePrefix = mName.slice(0, 3).toUpperCase();
               const newMapelEntry: MataPelajaranItem = {
@@ -1926,30 +2079,50 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                 namaMapel: mName,
                 kategori: 'Wajib Umum',
                 tingkatKelas: 'Semua Tingkat',
-                guruPengampuNama: formGuru.nama,
-                nipGuru: formGuru.nip || '-',
+                guruPengampuNama: cleanedFormGuru.nama,
+                nipGuru: cleanedFormGuru.nip || '-',
                 alokasiJamPerMinggu: 2,
                 kkm: 75,
                 kurikulum: 'Kurikulum Merdeka',
-                catatan: `Mata pelajaran terhubung dengan guru ${formGuru.nama}`,
+                catatan: `Mata pelajaran terhubung dengan guru ${cleanedFormGuru.nama}`,
                 jadwalMengajar: []
               };
               setActiveMapelList(prev => [...prev, newMapelEntry]);
             }
           });
         }
+        showToast(`Perubahan data guru "${cleanedFormGuru.nama}" berhasil disimpan.`, 'success');
       }
     } else if (subTab === 'staf') {
+      const trimmedNamaStaf = (formStaf.nama || '').trim();
+      if (!trimmedNamaStaf) {
+        const msg = 'Nama Lengkap Staf wajib diisi.';
+        setModalFormError(msg);
+        showToast(msg, 'warning');
+        return;
+      }
+      const cleanedFormStaf = {
+        ...formStaf,
+        nama: trimmedNamaStaf,
+        nik: cleanNik(formStaf.nik),
+        email: (formStaf.email || '').trim(),
+        username: (formStaf.username || '').trim(),
+        password: (formStaf.password || '').trim(),
+      };
       if (modalMode === 'add') {
-        const newStaf: Staf = { ...formStaf, id: `stf-${Date.now()}` };
+        const newStaf: Staf = { ...cleanedFormStaf, id: `stf-${Date.now()}` };
         setStafList(prev => [newStaf, ...prev]);
+        showToast(`Data staf "${cleanedFormStaf.nama}" berhasil ditambahkan.`, 'success');
       } else if (editingId) {
-        setStafList(prev => prev.map(st => st.id === editingId ? { ...formStaf, id: editingId } : st));
+        setStafList(prev => prev.map(st => st.id === editingId ? { ...cleanedFormStaf, id: editingId } : st));
+        showToast(`Perubahan data staf "${cleanedFormStaf.nama}" berhasil disimpan.`, 'success');
       }
     } else if (subTab === 'rombel') {
       const trimmedNama = (formRombel.namaRombel || '').trim();
       if (!trimmedNama) {
-        showToast('Nama Kelas / Rombel wajib diisi.', 'warning');
+        const msg = 'Nama Kelas / Rombel wajib diisi.';
+        setModalFormError(msg);
+        showToast(msg, 'warning');
         return;
       }
       const duplicateRombel = activeRombelList.find(r =>
@@ -1957,7 +2130,9 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         (modalMode === 'add' || r.id !== editingId)
       );
       if (duplicateRombel) {
-        showToast(`Kelas "${trimmedNama}" sudah ada di database.`, 'warning');
+        const msg = `Kelas "${trimmedNama}" sudah ada di database.`;
+        setModalFormError(msg);
+        showToast(msg, 'warning');
         return;
       }
 
@@ -1997,18 +2172,48 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         showToast(`Perubahan kelas "${updatedRombel.namaRombel}" berhasil disimpan.`, 'success');
       }
     } else if (subTab === 'mapel') {
+      const trimmedMapel = (formMapel.namaMapel || '').trim();
+      if (!trimmedMapel) {
+        const msg = 'Nama Mata Pelajaran wajib diisi.';
+        setModalFormError(msg);
+        showToast(msg, 'warning');
+        return;
+      }
+      const cleanedMapel = {
+        ...formMapel,
+        namaMapel: trimmedMapel,
+        kodeMapel: (formMapel.kodeMapel || '').trim() || `MP-${Date.now().toString().slice(-4)}`,
+        jadwalMengajar: formMapel.jadwalMengajar || []
+      };
       if (modalMode === 'add') {
-        const newMapel: MataPelajaranItem = { ...formMapel, id: `mapel-${Date.now()}` };
+        const newMapel: MataPelajaranItem = { ...cleanedMapel, id: `mapel-${Date.now()}` };
         setActiveMapelList(prev => [newMapel, ...prev]);
+        showToast(`Mata pelajaran "${cleanedMapel.namaMapel}" berhasil ditambahkan.`, 'success');
       } else if (editingId) {
-        setActiveMapelList(prev => prev.map(m => m.id === editingId ? { ...formMapel, id: editingId } : m));
+        setActiveMapelList(prev => prev.map(m => m.id === editingId ? { ...cleanedMapel, id: editingId } : m));
+        showToast(`Perubahan mata pelajaran "${cleanedMapel.namaMapel}" berhasil disimpan.`, 'success');
       }
     } else if (subTab === 'ekskul') {
+      const trimmedEkskul = (formEkskul.namaEkskul || '').trim();
+      if (!trimmedEkskul) {
+        const msg = 'Nama Ekstrakurikuler wajib diisi.';
+        setModalFormError(msg);
+        showToast(msg, 'warning');
+        return;
+      }
+      const cleanedEkskul = {
+        ...formEkskul,
+        namaEkskul: trimmedEkskul,
+        kodeEkskul: (formEkskul.kodeEkskul || '').trim() || `EKS-${activeEkskulList.length + 1}`,
+        anggotaSiswaIds: formEkskul.anggotaSiswaIds || []
+      };
       if (modalMode === 'add') {
-        const newEkskul: EkstrakurikulerItem = { ...formEkskul, id: `eks-${Date.now()}` };
+        const newEkskul: EkstrakurikulerItem = { ...cleanedEkskul, id: `eks-${Date.now()}` };
         setActiveEkskulList(prev => [newEkskul, ...prev]);
+        showToast(`Ekstrakurikuler "${cleanedEkskul.namaEkskul}" berhasil ditambahkan.`, 'success');
       } else if (editingId) {
-        setActiveEkskulList(prev => prev.map(e => e.id === editingId ? { ...formEkskul, id: editingId } : e));
+        setActiveEkskulList(prev => prev.map(e => e.id === editingId ? { ...cleanedEkskul, id: editingId } : e));
+        showToast(`Perubahan ekstrakurikuler "${cleanedEkskul.namaEkskul}" berhasil disimpan.`, 'success');
       }
     }
     setIsModalOpen(false);
@@ -2034,14 +2239,20 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const executeDelete = () => {
     if (!deleteConfirmItem) return;
 
-    const { id, targetType } = deleteConfirmItem;
+    const { id, nama, targetType } = deleteConfirmItem;
 
     if (targetType === 'siswa') {
       setSiswaList(prev => prev.filter(s => s.id !== id));
+      setSelectedSiswaIds(prev => prev.filter(sid => sid !== id));
+      showToast(`Data siswa "${nama}" berhasil dihapus.`, 'success');
     } else if (targetType === 'guru') {
       setGuruList(prev => prev.filter(g => g.id !== id));
+      setSelectedGuruIds(prev => prev.filter(gid => gid !== id));
+      showToast(`Data guru "${nama}" berhasil dihapus.`, 'success');
     } else if (targetType === 'staf') {
       setStafList(prev => prev.filter(st => st.id !== id));
+      setSelectedStafIds(prev => prev.filter(stid => stid !== id));
+      showToast(`Data staf "${nama}" berhasil dihapus.`, 'success');
     } else if (targetType === 'rombel') {
       const deletedRombel = activeRombelList.find(r => r.id === id);
       setActiveRombelList(prev => prev.filter(r => r.id !== id));
@@ -2055,8 +2266,10 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       }
     } else if (targetType === 'mapel') {
       setActiveMapelList(prev => prev.filter(m => m.id !== id));
+      showToast(`Mata pelajaran "${nama}" berhasil dihapus.`, 'success');
     } else if (targetType === 'ekskul') {
       setActiveEkskulList(prev => prev.filter(e => e.id !== id));
+      showToast(`Ekstrakurikuler "${nama}" berhasil dihapus.`, 'success');
     }
 
     setDeleteConfirmItem(null);
@@ -2169,6 +2382,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     }
 
     setBulkDeleteModal(null);
+    showToast(`Berhasil menghapus ${bulkDeleteModal.targetName}.`, 'success');
   };
 
   return (
@@ -2393,7 +2607,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         type="file" 
         ref={fileInputRef} 
         onChange={handleProcessImportFile} 
-        accept=".xls,.xlsx,.csv,.txt" 
+        accept=".xls,.xlsx,.csv,.txt,.json" 
         className="hidden" 
       />
 
@@ -3793,7 +4007,11 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                           {s.teleponWali && (
                             <button
                               onClick={() => {
-                                let formattedPhone = s.teleponWali.trim().replace(/\D/g, '');
+                                let formattedPhone = (s.teleponWali || '').trim().replace(/\D/g, '');
+                                if (!formattedPhone) {
+                                  showToast('Nomor telepon wali belum diisi.', 'warning');
+                                  return;
+                                }
                                 if (formattedPhone.startsWith('0')) formattedPhone = '62' + formattedPhone.slice(1);
                                 else if (formattedPhone.startsWith('8')) formattedPhone = '62' + formattedPhone;
                                 const parentName = s.namaAyah || s.namaIbu || 'Orang Tua';
@@ -4546,7 +4764,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                 <div>
                   <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Alokasi Beban Jam</p>
                   <p className="text-xl font-black text-white">
-                    {activeMapelList.reduce((acc, m) => acc + m.alokasiJamPerMinggu, 0)} <span className="text-xs font-normal text-slate-400">JP / Minggu</span>
+                    {activeMapelList.reduce((acc, m) => acc + (m.alokasiJamPerMinggu || 0), 0)} <span className="text-xs font-normal text-slate-400">JP / Minggu</span>
                   </p>
                 </div>
               </div>
@@ -4558,7 +4776,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                 <div>
                   <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Guru Pengampu Active</p>
                   <p className="text-xl font-black text-white">
-                    {new Set(activeMapelList.map(m => m.guruPengampuNama)).size} <span className="text-xs font-normal text-slate-400">Guru</span>
+                    {new Set(activeMapelList.map(m => m.guruPengampuNama).filter(Boolean)).size} <span className="text-xs font-normal text-slate-400">Guru</span>
                   </p>
                 </div>
               </div>
@@ -4570,7 +4788,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                 <div>
                   <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Sesi Mengajar Terjadwal</p>
                   <p className="text-xl font-black text-white">
-                    {activeMapelList.reduce((acc, m) => acc + m.jadwalMengajar.length, 0)} <span className="text-xs font-normal text-slate-400">Sesi / Minggu</span>
+                    {activeMapelList.reduce((acc, m) => acc + (m.jadwalMengajar?.length || 0), 0)} <span className="text-xs font-normal text-slate-400">Sesi / Minggu</span>
                   </p>
                 </div>
               </div>
@@ -4655,17 +4873,17 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       <div className="space-y-2">
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-slate-400 font-bold flex items-center gap-1">
-                            <Calendar className="w-3.5 h-3.5 text-emerald-400" /> Jadwal & Jam Mengajar ({mapel.jadwalMengajar.length})
+                            <Calendar className="w-3.5 h-3.5 text-emerald-400" /> Jadwal & Jam Mengajar ({(mapel.jadwalMengajar || []).length})
                           </span>
                         </div>
 
                         <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                          {mapel.jadwalMengajar.length === 0 ? (
+                          {(mapel.jadwalMengajar || []).length === 0 ? (
                             <div className="p-2.5 bg-[#121212] border border-dashed border-slate-800 rounded-lg text-[11px] text-slate-500 text-center">
                               Belum ada jadwal mengajar terdaftar.
                             </div>
                           ) : (
-                            mapel.jadwalMengajar.map((jadwal, idx) => (
+                            (mapel.jadwalMengajar || []).map((jadwal, idx) => (
                               <div 
                                 key={jadwal.id || idx}
                                 className="p-2 bg-[#121212] border border-slate-800 rounded-lg flex items-center justify-between text-xs hover:border-slate-700 transition-colors"
@@ -7194,7 +7412,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               <div className="flex items-center justify-between p-2 rounded-lg bg-[#121212] border border-slate-800/80">
                 <span className="text-slate-400 font-medium">Terdaftar Saat Ini:</span>
                 <span className="font-black text-emerald-400 text-sm">
-                  {activeEkskulMembersModal.anggotaSiswaIds.length} Siswa
+                  {(activeEkskulMembersModal.anggotaSiswaIds || []).length} Siswa
                 </span>
               </div>
 
@@ -7208,11 +7426,11 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               <div className="flex items-center justify-between p-2 rounded-lg bg-[#121212] border border-slate-800/80">
                 <span className="text-slate-400 font-medium">Sisa Slot Kursi:</span>
                 <span className={`font-black text-sm ${
-                  activeEkskulMembersModal.kuotaMaksimal - activeEkskulMembersModal.anggotaSiswaIds.length <= 0
+                  activeEkskulMembersModal.kuotaMaksimal - (activeEkskulMembersModal.anggotaSiswaIds || []).length <= 0
                     ? 'text-rose-400'
                     : 'text-amber-400'
                 }`}>
-                  {Math.max(0, activeEkskulMembersModal.kuotaMaksimal - activeEkskulMembersModal.anggotaSiswaIds.length)} Slot
+                  {Math.max(0, activeEkskulMembersModal.kuotaMaksimal - (activeEkskulMembersModal.anggotaSiswaIds || []).length)} Slot
                 </span>
               </div>
             </div>
@@ -7252,14 +7470,14 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <UserCheck className="w-4 h-4" /> Daftar Anggota Aktif ({activeEkskulMembersModal.anggotaSiswaIds.length})
+                    <UserCheck className="w-4 h-4" /> Daftar Anggota Aktif ({(activeEkskulMembersModal.anggotaSiswaIds || []).length})
                   </h4>
                   <span className="text-[11px] text-slate-400">
                     Siswa resmi terdaftar dalam kegiatan
                   </span>
                 </div>
 
-                {activeEkskulMembersModal.anggotaSiswaIds.length === 0 ? (
+                {(activeEkskulMembersModal.anggotaSiswaIds || []).length === 0 ? (
                   <div className="p-6 bg-[#181818] border border-slate-800 rounded-xl text-center text-slate-500 text-xs">
                     Belum ada siswa yang terdaftar di ekstrakurikuler ini. Silakan tambahkan dari daftar di bawah.
                   </div>
@@ -7278,11 +7496,11 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       </thead>
                       <tbody className="divide-y divide-slate-800/60">
                         {siswaList
-                          .filter(s => activeEkskulMembersModal.anggotaSiswaIds.includes(s.id))
+                          .filter(s => (activeEkskulMembersModal.anggotaSiswaIds || []).includes(s.id))
                           .filter(s => {
-                            const matchSearch = s.nama.toLowerCase().includes(ekskulMemberSearch.toLowerCase()) ||
-                                                s.nisn.includes(ekskulMemberSearch) ||
-                                                s.nis.includes(ekskulMemberSearch);
+                            const matchSearch = (s.nama || '').toLowerCase().includes(ekskulMemberSearch.toLowerCase()) ||
+                                                (s.nisn || '').includes(ekskulMemberSearch) ||
+                                                (s.nis || '').includes(ekskulMemberSearch);
                             const matchKelas = ekskulMemberKelasFilter === 'Semua' || s.kelas === ekskulMemberKelasFilter;
                             return matchSearch && matchKelas;
                           })
@@ -7290,7 +7508,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                             <tr key={s.id} className="hover:bg-slate-800/40 transition-colors">
                               <td className="px-4 py-2.5 font-bold text-white flex items-center gap-2.5">
                                 <img
-                                  src={s.fotoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'}
+                                  src={getStudentPhoto(s)}
                                   alt={s.nama}
                                   className="w-7 h-7 rounded-full object-cover border border-slate-700"
                                 />
@@ -7308,7 +7526,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    const updatedIds = activeEkskulMembersModal.anggotaSiswaIds.filter(id => id !== s.id);
+                                    const updatedIds = (activeEkskulMembersModal.anggotaSiswaIds || []).filter(id => id !== s.id);
                                     const updatedEkskul = { ...activeEkskulMembersModal, anggotaSiswaIds: updatedIds };
                                     setActiveEkskulList(prev => prev.map(e => e.id === updatedEkskul.id ? updatedEkskul : e));
                                     setActiveEkskulMembersModal(updatedEkskul);
@@ -7337,7 +7555,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   </span>
                 </div>
 
-                {activeEkskulMembersModal.anggotaSiswaIds.length >= activeEkskulMembersModal.kuotaMaksimal ? (
+                {(activeEkskulMembersModal.anggotaSiswaIds || []).length >= activeEkskulMembersModal.kuotaMaksimal ? (
                   <div className="p-4 bg-rose-950/30 border border-rose-800/50 rounded-xl text-rose-300 text-xs flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
                     <span>Kuota siswa untuk ekstrakurikuler ini telah <strong>PENUH</strong> ({activeEkskulMembersModal.kuotaMaksimal} siswa). Anda dapat menambah batas kuota di menu Edit Ekskul.</span>
@@ -7356,11 +7574,11 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       </thead>
                       <tbody className="divide-y divide-slate-800/60">
                         {siswaList
-                          .filter(s => !activeEkskulMembersModal.anggotaSiswaIds.includes(s.id))
+                          .filter(s => !(activeEkskulMembersModal.anggotaSiswaIds || []).includes(s.id))
                           .filter(s => {
-                            const matchSearch = s.nama.toLowerCase().includes(ekskulMemberSearch.toLowerCase()) ||
-                                                s.nisn.includes(ekskulMemberSearch) ||
-                                                s.nis.includes(ekskulMemberSearch);
+                            const matchSearch = (s.nama || '').toLowerCase().includes(ekskulMemberSearch.toLowerCase()) ||
+                                                (s.nisn || '').includes(ekskulMemberSearch) ||
+                                                (s.nis || '').includes(ekskulMemberSearch);
                             const matchKelas = ekskulMemberKelasFilter === 'Semua' || s.kelas === ekskulMemberKelasFilter;
                             return matchSearch && matchKelas;
                           })
@@ -7369,7 +7587,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                             <tr key={s.id} className="hover:bg-slate-800/40 transition-colors">
                               <td className="px-4 py-2.5 font-bold text-white flex items-center gap-2.5">
                                 <img
-                                  src={s.fotoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'}
+                                  src={getStudentPhoto(s)}
                                   alt={s.nama}
                                   className="w-7 h-7 rounded-full object-cover border border-slate-700"
                                 />
@@ -7386,10 +7604,11 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    if (activeEkskulMembersModal.anggotaSiswaIds.length >= activeEkskulMembersModal.kuotaMaksimal) {
+                                    const currentIds = activeEkskulMembersModal.anggotaSiswaIds || [];
+                                    if (currentIds.length >= activeEkskulMembersModal.kuotaMaksimal) {
                                       return;
                                     }
-                                    const updatedIds = [...activeEkskulMembersModal.anggotaSiswaIds, s.id];
+                                    const updatedIds = [...currentIds, s.id];
                                     const updatedEkskul = { ...activeEkskulMembersModal, anggotaSiswaIds: updatedIds };
                                     setActiveEkskulList(prev => prev.map(e => e.id === updatedEkskul.id ? updatedEkskul : e));
                                     setActiveEkskulMembersModal(updatedEkskul);
@@ -7684,7 +7903,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   const file = e.target.files?.[0];
                   if (!file) return;
                   if (file.size > 5 * 1024 * 1024) {
-                    alert('Ukuran file foto maksimal 5MB.');
+                    showToast('Ukuran file foto maksimal 5MB.', 'warning');
                     return;
                   }
                   compressImageToBase64(file, (dataUrl) => {
@@ -7978,21 +8197,21 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   <div className="bg-[#181818] p-3.5 rounded-xl border border-slate-800/60 space-y-1">
                     <p className="text-[10px] font-bold text-slate-500 uppercase">Wali Kelas Pengampu</p>
                     <p className="text-sm font-bold text-indigo-300">
-                      {activeRombelList.find(r => r.namaRombel === selectedSiswaDetail.kelas)?.waliKelasNama || 'Drs. Hendra Kusuma, M.Pd.'}
+                      {activeRombelList.find(r => isStudentInRombel(selectedSiswaDetail, r))?.waliKelasNama || 'Belum Ditentukan'}
                     </p>
                   </div>
 
                   <div className="bg-[#181818] p-3.5 rounded-xl border border-slate-800/60 space-y-1">
                     <p className="text-[10px] font-bold text-slate-500 uppercase">Kurikulum Pendidikan</p>
                     <p className="text-sm font-bold text-white">
-                      {activeRombelList.find(r => r.namaRombel === selectedSiswaDetail.kelas)?.kurikulum || 'Kurikulum Merdeka'}
+                      {activeRombelList.find(r => isStudentInRombel(selectedSiswaDetail, r))?.kurikulum || 'Kurikulum Merdeka'}
                     </p>
                   </div>
 
                   <div className="bg-[#181818] p-3.5 rounded-xl border border-slate-800/60 space-y-1">
                     <p className="text-[10px] font-bold text-slate-500 uppercase">Tahun Ajaran & Semester</p>
                     <p className="text-sm font-bold text-white">
-                      {activeRombelList.find(r => r.namaRombel === selectedSiswaDetail.kelas)?.tahunAjaran || '2026/2027'} - {activeRombelList.find(r => r.namaRombel === selectedSiswaDetail.kelas)?.semester || 'Ganjil'}
+                      {activeRombelList.find(r => isStudentInRombel(selectedSiswaDetail, r))?.tahunAjaran || '2026/2027'} - {activeRombelList.find(r => isStudentInRombel(selectedSiswaDetail, r))?.semester || 'Ganjil'}
                     </p>
                   </div>
 
@@ -8067,14 +8286,19 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   {/* High Quality Action Button for WhatsApp Chat */}
                   <div className="sm:col-span-2 pt-2">
                     <button
+                      type="button"
                       onClick={() => {
-                        let formattedPhone = selectedSiswaDetail.teleponWali.trim().replace(/\D/g, '');
+                        let formattedPhone = (selectedSiswaDetail.teleponWali || '').trim().replace(/\D/g, '');
+                        if (!formattedPhone) {
+                          showToast('Nomor telepon wali belum diisi.', 'warning');
+                          return;
+                        }
                         if (formattedPhone.startsWith('0')) formattedPhone = '62' + formattedPhone.slice(1);
                         else if (formattedPhone.startsWith('8')) formattedPhone = '62' + formattedPhone;
-                        const text = encodeURIComponent(`Halo Bapak/Ibu ${selectedSiswaDetail.namaWali}, perkenalkan kami dari pihak sekolah ingin menyampaikan laporan bulanan perkembangan akademik anak Anda yang bernama *${selectedSiswaDetail.nama}*...`);
+                        const text = encodeURIComponent(`Halo Bapak/Ibu ${selectedSiswaDetail.namaWali || 'Orang Tua'}, perkenalkan kami dari pihak sekolah ingin menyampaikan laporan bulanan perkembangan akademik anak Anda yang bernama *${selectedSiswaDetail.nama}*...`);
                         window.open(`https://wa.me/${formattedPhone}?text=${text}`, '_blank');
                       }}
-                      className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-600/15 border border-emerald-500/20 animate-pulse"
+                      className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-600/15 border border-emerald-500/20"
                     >
                       <Phone className="w-4 h-4" /> Hubungi Orang Tua via WhatsApp (Buka Chat Baru)
                     </button>

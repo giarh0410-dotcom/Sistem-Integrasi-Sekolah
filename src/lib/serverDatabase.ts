@@ -3,7 +3,7 @@ export type EngineOverrideMode = 'auto' | 'server' | 'firestore';
 
 export const SERVER_OWNER_EMAIL = 'giarh0410@gmail.com';
 export const FIRESTORE_DATABASE_ID = 'ai-studio-sisteminformasis-8f662e94-f7ce-4b77-9d88-7410502cfa37';
-export const DEFAULT_REMOTE_SERVER_URL = 'https://ais-pre-hbxuzbged2rnocqp6rqn4m-736768577986.asia-southeast1.run.app';
+export const DEFAULT_REMOTE_SERVER_URL = '';
 export const VERCEL_APP_URL = 'https://sistem-integrasi-sekolah.vercel.app';
 
 export const ENGINE_OVERRIDE_STORAGE_KEY = 'edu_db_engine_override';

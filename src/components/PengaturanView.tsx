@@ -2409,7 +2409,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                         type="url"
                         value={serverUrlInput}
                         onChange={(e) => setServerUrlInput(e.target.value)}
-                        placeholder={DEFAULT_REMOTE_SERVER_URL}
+                        placeholder="Kosongkan untuk Server Lokal (Sama) atau masukkan URL kustom..."
                         className="flex-1 bg-[#101218] border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono outline-none"
                       />
                       <button
@@ -2427,12 +2427,12 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                         type="button"
                         disabled={serverBusy}
                         onClick={() => {
-                          setServerUrlInput(DEFAULT_REMOTE_SERVER_URL);
-                          void handleSaveRemoteServerUrl(DEFAULT_REMOTE_SERVER_URL);
+                          setServerUrlInput('');
+                          void handleSaveRemoteServerUrl('');
                         }}
                         className="px-3 py-1.5 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/35 rounded-lg text-[11px] font-bold cursor-pointer"
                       >
-                        Pakai Server {SERVER_OWNER_EMAIL}
+                        Gunakan Server Lokal ({SERVER_OWNER_EMAIL})
                       </button>
                       <button
                         type="button"

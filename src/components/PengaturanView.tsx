@@ -2653,7 +2653,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
               </div>
 
               <div className="p-6 space-y-6">
-                {sheetsFeedback && (
+                {sheetsFeedback && !sheetsFeedback.text.toLowerCase().includes('429') && !sheetsFeedback.text.toLowerCase().includes('quota') && (
                   <div className={`p-3.5 rounded-xl border text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                     sheetsFeedback.type === 'success'
                       ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'

@@ -419,6 +419,12 @@ function decodeMasterStoreRows(rows: any[][]): Map<string, any[]> {
   return decoded;
 }
 
+let sheetsQuotaExhaustedUntil = 0;
+
+export function isSheetsQuotaExhausted(): boolean {
+  return Date.now() < sheetsQuotaExhaustedUntil;
+}
+
 export async function loadMasterStoreFromSheets(
   forceRefresh = false,
   explicitToken?: string
@@ -433,6 +439,10 @@ export async function loadMasterStoreFromSheets(
   }
 
   const now = Date.now();
+  if (sheetsQuotaExhaustedUntil > now) {
+    return { collections: memoryStore, spreadsheetTitle: cfg.spreadsheetTitle };
+  }
+
   if (
     !forceRefresh &&
     storeLoadedAt > 0 &&
@@ -448,53 +458,75 @@ export async function loadMasterStoreFromSheets(
   }
 
   const loader = (async (): Promise<Map<string, any[]>> => {
-    if (accessToken && spreadsheetId) {
-      const meta = await verifyAndEnsureSpreadsheetTabs(spreadsheetId, accessToken, [MASTER_STORE_SHEET]);
-      const encodedRange = encodeURIComponent(`'${MASTER_STORE_SHEET}'!A:F`);
-      const res = await sheetsFetchJson<{ values?: any[][] }>(
-        `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodedRange}`,
-        accessToken
-      );
-
-      const decoded = decodeMasterStoreRows(Array.isArray(res.values) ? res.values : []);
-      memoryStore.clear();
-      decoded.forEach((val, key) => memoryStore.set(key, val));
-      storeLoadedAt = Date.now();
-      storeSpreadsheetId = spreadsheetId;
-      if (meta.title && meta.title !== cfg.spreadsheetTitle) {
-        saveSheetsDbConfig({ spreadsheetTitle: meta.title });
-      }
+    if (sheetsQuotaExhaustedUntil > Date.now()) {
       return memoryStore;
     }
+    try {
+      if (accessToken && spreadsheetId) {
+        const meta = await verifyAndEnsureSpreadsheetTabs(spreadsheetId, accessToken, [MASTER_STORE_SHEET]);
+        const encodedRange = encodeURIComponent(`'${MASTER_STORE_SHEET}'!A:F`);
+        const res = await sheetsFetchJson<{ values?: any[][] }>(
+          `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodedRange}`,
+          accessToken
+        );
 
-    if (appsScriptUrl) {
-      const bridgeRes = await callAppsScriptBridge<{
-        rows?: any[][];
-        spreadsheetTitle?: string;
-      }>(appsScriptUrl, {
-        action: 'readMasterStore',
-        spreadsheetId,
-      });
-
-      const decoded = decodeMasterStoreRows(Array.isArray(bridgeRes?.rows) ? bridgeRes.rows : []);
-      memoryStore.clear();
-      decoded.forEach((val, key) => memoryStore.set(key, val));
-      storeLoadedAt = Date.now();
-      storeSpreadsheetId = spreadsheetId;
-      if (bridgeRes?.spreadsheetTitle) {
-        saveSheetsDbConfig({ spreadsheetTitle: bridgeRes.spreadsheetTitle });
+        const decoded = decodeMasterStoreRows(Array.isArray(res.values) ? res.values : []);
+        memoryStore.clear();
+        decoded.forEach((val, key) => memoryStore.set(key, val));
+        storeLoadedAt = Date.now();
+        storeSpreadsheetId = spreadsheetId;
+        if (meta.title && meta.title !== cfg.spreadsheetTitle) {
+          saveSheetsDbConfig({ spreadsheetTitle: meta.title });
+        }
+        return memoryStore;
       }
-      return memoryStore;
-    }
 
-    throw new Error('TOKEN_REQUIRED: Masuk dengan akun Google terlebih dahulu untuk membaca database Spreadsheet.');
+      if (appsScriptUrl) {
+        const bridgeRes = await callAppsScriptBridge<{
+          rows?: any[][];
+          spreadsheetTitle?: string;
+        }>(appsScriptUrl, {
+          action: 'readMasterStore',
+          spreadsheetId,
+        });
+
+        const decoded = decodeMasterStoreRows(Array.isArray(bridgeRes?.rows) ? bridgeRes.rows : []);
+        memoryStore.clear();
+        decoded.forEach((val, key) => memoryStore.set(key, val));
+        storeLoadedAt = Date.now();
+        storeSpreadsheetId = spreadsheetId;
+        if (bridgeRes?.spreadsheetTitle) {
+          saveSheetsDbConfig({ spreadsheetTitle: bridgeRes.spreadsheetTitle });
+        }
+        return memoryStore;
+      }
+
+      throw new Error('TOKEN_REQUIRED: Masuk dengan akun Google terlebih dahulu untuk membaca database Spreadsheet.');
+    } catch (err: any) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (msg.includes('429') || msg.includes('quota') || msg.includes('resource_exhausted')) {
+        sheetsQuotaExhaustedUntil = Date.now() + 5 * 60_000;
+        console.warn('Google Sheets API Quota (429) reached. Using local cache fallback for 5 minutes.');
+        return memoryStore;
+      }
+      throw err;
+    }
   })().finally(() => {
     inFlightStoreLoad = null;
   });
 
   inFlightStoreLoad = loader;
-  const cols = await loader;
-  return { collections: cols, spreadsheetTitle: getSheetsDbConfig().spreadsheetTitle };
+  try {
+    const cols = await loader;
+    return { collections: cols, spreadsheetTitle: getSheetsDbConfig().spreadsheetTitle };
+  } catch (err: any) {
+    const msg = String(err?.message || '').toLowerCase();
+    if (msg.includes('429') || msg.includes('quota') || msg.includes('resource_exhausted')) {
+      sheetsQuotaExhaustedUntil = Date.now() + 5 * 60_000;
+      return { collections: memoryStore, spreadsheetTitle: getSheetsDbConfig().spreadsheetTitle };
+    }
+    throw err;
+  }
 }
 
 async function writeMasterStoreToSheets(explicitToken?: string): Promise<void> {

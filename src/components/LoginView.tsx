@@ -418,27 +418,59 @@ export const LoginView: React.FC<LoginViewProps> = ({
       if (inputIdOrEmail) {
         let assignedRole: Role = selectedRole;
         let assignedEmail = `${inputIdOrEmail}@sekolah.sch.id`;
-        const matchedGuruByName = currentGuruList.find(g => norm(g.nama).includes(inputIdOrEmail));
-        if (inputIdOrEmail.includes('guru') || matchedGuruByName) {
-          const isMatchedQuran =
-            matchedGuruByName &&
-            /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
+        const matchedGuruByName = currentGuruList.find(
+          g => norm(g.nama).includes(inputIdOrEmail) || norm(g.username || '').includes(inputIdOrEmail) || norm(g.email || '').includes(inputIdOrEmail)
+        );
+        const matchedStafByName = currentStafList.find(
+          st => norm(st.nama).includes(inputIdOrEmail) || norm(st.username || '').includes(inputIdOrEmail) || norm(st.email || '').includes(inputIdOrEmail)
+        );
+        const matchedSiswaByName = currentSiswaList.find(
+          s => norm(s.nama).includes(inputIdOrEmail) || norm(s.username || '').includes(inputIdOrEmail) || norm(s.nis || '').includes(inputIdOrEmail) || norm(s.nisn || '').includes(inputIdOrEmail)
+        );
+
+        if (
+          selectedRole === 'guru' ||
+          selectedRole === 'guru_quran' ||
+          selectedRole === 'guru_bk' ||
+          selectedRole === 'admin' ||
+          selectedRole === 'staf' ||
+          selectedRole === 'kepsek' ||
+          selectedRole === 'petugas_absensi'
+        ) {
+          assignedRole = selectedRole;
+          if ((assignedRole === 'guru' || assignedRole === 'guru_quran' || assignedRole === 'guru_bk') && matchedGuruByName) {
+            const isMatchedQuran = /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
               `${matchedGuruByName.mataPelajaran || ''} ${matchedGuruByName.jabatan || ''}`
             );
+            assignedRole = isMatchedQuran ? 'guru_quran' : assignedRole === 'guru' ? 'guru' : assignedRole;
+            assignedEmail = matchedGuruByName.email || `${inputIdOrEmail}@guru.sch.id`;
+          } else if (assignedRole === 'staf' && matchedStafByName) {
+            assignedEmail = matchedStafByName.email || `${inputIdOrEmail}@staf.sch.id`;
+          }
+        } else if (matchedGuruByName) {
+          const isMatchedQuran = /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
+            `${matchedGuruByName.mataPelajaran || ''} ${matchedGuruByName.jabatan || ''}`
+          );
           assignedRole = isMatchedQuran ? 'guru_quran' : 'guru';
-          assignedEmail = matchedGuruByName?.email || `${inputIdOrEmail}@guru.sch.id`;
-        } else if (inputIdOrEmail.includes('staf') || inputIdOrEmail.includes('keuangan')) {
+          assignedEmail = matchedGuruByName.email || `${inputIdOrEmail}@guru.sch.id`;
+        } else if (matchedStafByName) {
           assignedRole = 'staf';
-          assignedEmail = `${inputIdOrEmail}@staf.sch.id`;
-        } else {
+          assignedEmail = matchedStafByName.email || `${inputIdOrEmail}@staf.sch.id`;
+        } else if (matchedSiswaByName) {
           assignedRole = 'siswa';
-          assignedEmail = `${inputIdOrEmail}@siswa.sch.id`;
+          assignedEmail = matchedSiswaByName.email || `${inputIdOrEmail}@siswa.sch.id`;
+        } else if (inputIdOrEmail.includes('guru') || inputIdOrEmail.includes('staf') || inputIdOrEmail.includes('admin') || inputIdOrEmail.includes('kepsek')) {
+          assignedRole = inputIdOrEmail.includes('guru') ? 'guru' : inputIdOrEmail.includes('staf') ? 'staf' : 'admin';
+          assignedEmail = `${inputIdOrEmail}@${assignedRole}.sch.id`;
+        } else {
+          assignedRole = selectedRole || 'siswa';
+          assignedEmail = `${inputIdOrEmail}@${assignedRole}.sch.id`;
         }
         onLoginSuccess(
           assignedEmail,
           getAccessToken() || '',
           assignedRole,
-          matchedGuruByName?.username || inputIdOrEmail
+          matchedGuruByName?.username || matchedStafByName?.username || matchedSiswaByName?.username || inputIdOrEmail
         );
         return { status: 'success' };
       }

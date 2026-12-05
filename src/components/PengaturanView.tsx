@@ -2369,7 +2369,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                   </div>
                 </div>
 
-                {serverStatus?.warning && (
+                {serverStatus?.warning && !(serverStatus.mode === 'server-disk' && serverStatus.warning.includes('MongoDB')) && (
                   <div className="p-3.5 bg-amber-950/35 border border-amber-500/35 rounded-xl flex items-start gap-2.5 text-[11px] text-amber-200 leading-relaxed">
                     <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                     <span>{serverStatus.warning}</span>

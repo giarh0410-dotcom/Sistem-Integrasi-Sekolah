@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import ExcelJS from 'exceljs';
 import { getStudentPhoto } from '../lib/studentPhoto';
+import { compressImageFile } from '../utils/imageCompressor';
 import { 
   Users, 
   GraduationCap, 
@@ -795,56 +796,39 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     else if (subTab === 'staf') setFormStaf(prev => ({ ...prev, fotoUrl: url }));
   };
 
-  const compressImageToBase64 = (file: File, callback: (base64: string) => void) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const MAX_WIDTH = 400;
-        const MAX_HEIGHT = 400;
-        let width = img.width;
-        let height = img.height;
-
-        if (width > height) {
-          if (width > MAX_WIDTH) {
-            height *= MAX_WIDTH / width;
-            width = MAX_WIDTH;
-          }
-        } else {
-          if (height > MAX_HEIGHT) {
-            width *= MAX_HEIGHT / height;
-            height = MAX_HEIGHT;
-          }
-        }
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          callback(canvas.toDataURL('image/jpeg', 0.7));
-        } else {
-          callback(dataUrl); // Fallback
-        }
-      };
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
+  const compressImageToBase64 = async (file: File, callback: (base64: string) => void) => {
+    try {
+      const res = await compressImageFile(file, {
+        maxWidth: 360,
+        maxHeight: 420,
+        quality: 0.72,
+        targetMaxKB: 35,
+      });
+      showToast(
+        `Foto berhasil dikompresi otomatis: ${res.formattedOriginal} → ${res.formattedCompressed} (${res.savingsPercent}% lebih hemat)`,
+        'success'
+      );
+      callback(res.dataUrl);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = (event) => callback(event.target?.result as string);
+      reader.readAsDataURL(file);
+    }
   };
 
-  const handlePhotoFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      showToast('Ukuran foto terlalu besar. Maksimal 5MB.', 'warning');
+    if (file.size > 20 * 1024 * 1024) {
+      showToast('Ukuran foto terlalu besar. Maksimal 20MB.', 'warning');
       return;
     }
 
-    compressImageToBase64(file, (dataUrl) => {
+    await compressImageToBase64(file, (dataUrl) => {
       setCurrentFotoUrl(dataUrl);
     });
+    if (e.target) e.target.value = '';
   };
 
   const applyPhotoToPerson = (id: string, type: 'siswa' | 'guru' | 'staf', fotoUrl: string) => {
@@ -7899,16 +7883,17 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               <input
                 type="file"
                 ref={quickPhotoFileInputRef}
-                onChange={(e) => {
+                onChange={async (e) => {
                   const file = e.target.files?.[0];
                   if (!file) return;
-                  if (file.size > 5 * 1024 * 1024) {
-                    showToast('Ukuran file foto maksimal 5MB.', 'warning');
+                  if (file.size > 20 * 1024 * 1024) {
+                    showToast('Ukuran file foto maksimal 20MB.', 'warning');
                     return;
                   }
-                  compressImageToBase64(file, (dataUrl) => {
+                  await compressImageToBase64(file, (dataUrl) => {
                     applyPhotoToPerson(quickPhotoData.data.id, quickPhotoData.type, dataUrl);
                   });
+                  if (e.target) e.target.value = '';
                 }}
                 accept="image/*"
                 className="hidden"

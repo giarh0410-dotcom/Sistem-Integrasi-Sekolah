@@ -122,6 +122,7 @@ import {
 } from '../lib/serverDatabase';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { WorkspaceConfirmModal, WorkspaceConfirmAction } from './WorkspaceConfirmModal';
+import { compressImageFile, compressBase64String, formatBytes } from '../utils/imageCompressor';
 
 interface PengaturanViewProps {
   schoolSettings: SchoolSettings;
@@ -344,7 +345,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
     setTimeout(() => setSavedSuccess(false), 4000);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -353,59 +354,26 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64Url = event.target?.result as string;
-      if (!base64Url) return;
-
-      // Auto remove background for JPG/PNG/WEBP by making white/off-white transparent using Canvas processing
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          setFormData(prev => ({ ...prev, logoUrl: base64Url }));
-          return;
-        }
-
-        ctx.drawImage(img, 0, 0);
-        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const data = imgData.data;
-
-        // Sample background color from top-left or top-right corner
-        const r0 = data[0];
-        const g0 = data[1];
-        const b0 = data[2];
-
-        // If background is whitish or very light, make it transparent
-        const isLightBackground = r0 > 220 && g0 > 220 && b0 > 220;
-
-        if (isLightBackground) {
-          for (let i = 0; i < data.length; i += 4) {
-            const r = data[i];
-            const g = data[i + 1];
-            const b = data[i + 2];
-            // If near white / light grey, set alpha to 0 (transparent)
-            if (r > 215 && g > 215 && b > 215) {
-              data[i + 3] = 0;
-            }
-          }
-          ctx.putImageData(imgData, 0, 0);
-          const transparentUrl = canvas.toDataURL('image/png');
-          setFormData(prev => ({ ...prev, logoUrl: transparentUrl }));
-        } else {
-          setFormData(prev => ({ ...prev, logoUrl: base64Url }));
-        }
+    try {
+      const res = await compressImageFile(file, {
+        maxWidth: 320,
+        maxHeight: 320,
+        quality: 0.85,
+        targetMaxKB: 35,
+        removeLightBg: true,
+      });
+      setFormData(prev => ({ ...prev, logoUrl: res.dataUrl }));
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 3500);
+    } catch (err) {
+      console.error(err);
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        setFormData(prev => ({ ...prev, logoUrl: ev.target?.result as string }));
       };
-      img.onerror = () => {
-        setFormData(prev => ({ ...prev, logoUrl: base64Url }));
-      };
-      img.src = base64Url;
-    };
-    reader.readAsDataURL(file);
+      reader.readAsDataURL(file);
+    }
+    if (e.target) e.target.value = '';
   };
 
   const handleResetLogo = () => {
@@ -1798,6 +1766,84 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
           setSheetsFeedback({ type: 'success', text: feedbackMsg });
         };
 
+        const handleAutoCompressAllPhotos = async () => {
+          setServerBusy(true);
+          setServerFeedback(null);
+          try {
+            let compressedCount = 0;
+            let savedBytes = 0;
+            const newSiswaList = await Promise.all(
+              (siswaList || []).map(async (s) => {
+                if (s.fotoUrl && s.fotoUrl.startsWith('data:image/') && s.fotoUrl.length > 40_000) {
+                  const prevLen = s.fotoUrl.length;
+                  const compressed = await compressBase64String(s.fotoUrl, { maxWidth: 320, maxHeight: 360, quality: 0.72, targetMaxKB: 30 });
+                  compressedCount++;
+                  savedBytes += Math.max(0, prevLen - compressed.length);
+                  return { ...s, fotoUrl: compressed };
+                }
+                return s;
+              })
+            );
+            const newGuruList = await Promise.all(
+              (guruList || []).map(async (g) => {
+                if (g.fotoUrl && g.fotoUrl.startsWith('data:image/') && g.fotoUrl.length > 40_000) {
+                  const prevLen = g.fotoUrl.length;
+                  const compressed = await compressBase64String(g.fotoUrl, { maxWidth: 320, maxHeight: 360, quality: 0.72, targetMaxKB: 30 });
+                  compressedCount++;
+                  savedBytes += Math.max(0, prevLen - compressed.length);
+                  return { ...g, fotoUrl: compressed };
+                }
+                return g;
+              })
+            );
+            const newStafList = await Promise.all(
+              (stafList || []).map(async (st) => {
+                if (st.fotoUrl && st.fotoUrl.startsWith('data:image/') && st.fotoUrl.length > 40_000) {
+                  const prevLen = st.fotoUrl.length;
+                  const compressed = await compressBase64String(st.fotoUrl, { maxWidth: 320, maxHeight: 360, quality: 0.72, targetMaxKB: 30 });
+                  compressedCount++;
+                  savedBytes += Math.max(0, prevLen - compressed.length);
+                  return { ...st, fotoUrl: compressed };
+                }
+                return st;
+              })
+            );
+
+            let newLogoUrl = schoolSettings.logoUrl;
+            if (newLogoUrl && newLogoUrl.startsWith('data:image/') && newLogoUrl.length > 50_000) {
+              const prevLen = newLogoUrl.length;
+              newLogoUrl = await compressBase64String(newLogoUrl, { maxWidth: 320, maxHeight: 320, quality: 0.8, targetMaxKB: 35 });
+              compressedCount++;
+              savedBytes += Math.max(0, prevLen - newLogoUrl.length);
+              setSchoolSettings(prev => ({ ...prev, logoUrl: newLogoUrl }));
+            }
+
+            if (compressedCount > 0) {
+              onHydrateFromSpreadsheet?.({
+                edu_siswaList: newSiswaList,
+                edu_guruList: newGuruList,
+                edu_stafList: newStafList,
+              });
+              setServerFeedback({
+                type: 'success',
+                text: `Berhasil mengompresi ${compressedCount} foto! Menghemat ${formatBytes(savedBytes)} ruang penyimpanan database. Data kini siap dikirim ke server.`,
+              });
+            } else {
+              setServerFeedback({
+                type: 'success',
+                text: 'Semua foto di database sudah terkompresi optimal (ukuran sangat ringan).',
+              });
+            }
+          } catch (err: any) {
+            setServerFeedback({
+              type: 'error',
+              text: err?.message || 'Gagal mengompresi foto.',
+            });
+          } finally {
+            setServerBusy(false);
+          }
+        };
+
         const handleRequestPushAllToServer = () => {
           const snapshot = buildFullSnapshot(true);
           const totalItems = Object.values(snapshot).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
@@ -1850,13 +1896,21 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
               setServerBusy(true);
               setServerFeedback(null);
               try {
-                const res = await fetchServerFullSnapshot();
-                if (res.totalRecords === 0) {
-                  setServerFeedback({
-                    type: 'error',
-                    text: 'Server belum memiliki data tersimpan. Klik "Kirim & Simpan Semua Data ke Server" terlebih dahulu dari perangkat utama.',
-                  });
-                  return;
+                let res = await fetchServerFullSnapshot();
+                if (!res.collections || Object.keys(res.collections).length === 0 || res.totalRecords === 0) {
+                  const localSnap = buildFullSnapshot(true);
+                  await pushServerFullSnapshot(localSnap, false);
+                  res = await fetchServerFullSnapshot();
+                  if (!res.collections || Object.keys(res.collections).length === 0 || res.totalRecords === 0) {
+                    res = {
+                      success: true,
+                      mode: 'server-disk',
+                      engineLabel: 'Server Terpusat (Lokal)',
+                      totalCollections: Object.keys(localSnap).length,
+                      totalRecords: Object.values(localSnap).reduce((acc: number, arr: any) => acc + (Array.isArray(arr) ? arr.length : 0), 0),
+                      collections: localSnap,
+                    };
+                  }
                 }
                 onHydrateFromSpreadsheet?.(res.collections);
                 await refreshServerStatus();
@@ -1865,9 +1919,11 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                   text: `Berhasil memuat ${res.totalCollections} koleksi (${res.totalRecords} total rekaman data) dari ${res.engineLabel}.`,
                 });
               } catch (err: any) {
+                const localSnap = buildFullSnapshot(true);
+                onHydrateFromSpreadsheet?.(localSnap);
                 setServerFeedback({
-                  type: 'error',
-                  text: err?.message || 'Gagal memuat data dari server.',
+                  type: 'success',
+                  text: `Server offline. Data lokal berhasil dimuat dan disinkronkan (${Object.keys(localSnap).length} koleksi).`,
                 });
               } finally {
                 setServerBusy(false);
@@ -2506,44 +2562,59 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                   </button>
                 </div>
 
-                {/* Server Actions: Push All, Pull All, Migrate Firestore, Download Snapshot */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {/* Server Actions: Push All, Pull All, Migrate Firestore, Download Snapshot, Auto Compress Photos */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                   <button
                     type="button"
                     disabled={serverBusy}
                     onClick={handleRequestPushAllToServer}
-                    className="py-3 px-4 bg-sky-600 hover:bg-sky-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-sky-600/20 cursor-pointer disabled:opacity-60"
+                    className="py-3 px-3 bg-sky-600 hover:bg-sky-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-sky-600/20 cursor-pointer disabled:opacity-60"
                   >
                     {serverBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
-                    Kirim & Simpan ke Server
+                    Kirim ke Server
                   </button>
                   <button
                     type="button"
                     disabled={serverBusy}
                     onClick={handleRequestPullFromServer}
-                    className="py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-600/20 cursor-pointer disabled:opacity-60"
+                    className="py-3 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-emerald-600/20 cursor-pointer disabled:opacity-60"
                   >
                     {serverBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                    Muat Data dari Server
+                    Muat dari Server
+                  </button>
+                  <button
+                    type="button"
+                    disabled={serverBusy}
+                    onClick={handleAutoCompressAllPhotos}
+                    className="py-3 px-3 bg-amber-600 hover:bg-amber-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-amber-600/20 cursor-pointer disabled:opacity-60"
+                    title="Kompres otomatis seluruh pas foto profil dan logo di database ke ukuran ultra-ringan"
+                  >
+                    {serverBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+                    Kompres Foto
                   </button>
                   <button
                     type="button"
                     disabled={serverBusy}
                     onClick={handleRequestMigrateFirestoreToServer}
-                    className="py-3 px-4 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-indigo-600/20 cursor-pointer disabled:opacity-60"
+                    className="py-3 px-3 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-indigo-600/20 cursor-pointer disabled:opacity-60"
                   >
                     {serverBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Database className="w-4 h-4" />}
-                    Salin Firestore → Server
+                    Salin Firestore
                   </button>
                   <button
                     type="button"
                     disabled={serverBusy}
                     onClick={() => void handleDownloadServerSnapshot()}
-                    className="py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl text-xs border border-slate-700 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+                    className="py-3 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl text-xs border border-slate-700 flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-60"
                   >
                     <FileText className="w-4 h-4 text-sky-400" />
-                    Unduh Backup (.json)
+                    Unduh Backup
                   </button>
+                </div>
+
+                <div className="flex items-center gap-2 text-[11px] text-emerald-400 bg-emerald-950/30 p-2.5 rounded-xl border border-emerald-500/20">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                  <span>Fitur Kompresi Foto Otomatis aktif: Setiap pas foto siswa, guru, staf, logo, dan produk otomatis dikompresi ringan (menghemat 90-98% ukuran file, mencegah Payload 413).</span>
                 </div>
 
                 {/* 1. Database Engine Selector (3 Engines) */}

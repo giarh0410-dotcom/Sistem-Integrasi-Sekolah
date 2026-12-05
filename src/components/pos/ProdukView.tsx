@@ -5,6 +5,7 @@ import { CetakLabelModal } from './CetakLabelModal';
 import { ProductBarcodeModal } from './ProductBarcodeModal';
 import * as XLSX from 'exceljs';
 import { saveAs } from 'file-saver';
+import { compressImageFile } from '../../utils/imageCompressor';
 
 interface ProdukViewProps {
   products: Product[];
@@ -438,20 +439,31 @@ export const ProdukView: React.FC<ProdukViewProps> = ({
                         type="file"
                         accept="image/*"
                         className="hidden"
-                        onChange={(e) => {
+                        onChange={async (e) => {
                           const file = e.target.files?.[0];
                           if (!file) return;
-                          const reader = new FileReader();
-                          reader.onload = (event) => {
-                            if (typeof event.target?.result === 'string') {
-                              setFormData({ ...formData, photo: event.target.result });
-                            }
-                          };
-                          reader.readAsDataURL(file);
+                          try {
+                            const res = await compressImageFile(file, {
+                              maxWidth: 360,
+                              maxHeight: 360,
+                              quality: 0.75,
+                              targetMaxKB: 35,
+                            });
+                            setFormData({ ...formData, photo: res.dataUrl });
+                          } catch {
+                            const reader = new FileReader();
+                            reader.onload = (event) => {
+                              if (typeof event.target?.result === 'string') {
+                                setFormData({ ...formData, photo: event.target.result });
+                              }
+                            };
+                            reader.readAsDataURL(file);
+                          }
+                          if (e.target) e.target.value = '';
                         }}
                       />
                     </label>
-                    <p className="text-[11px] text-slate-500">Format: JPG, PNG, atau WEBP. Maks. 2MB.</p>
+                    <p className="text-[11px] text-slate-500">Format: JPG, PNG, atau WEBP (otomatis dikompresi ringan).</p>
                   </div>
                 </div>
               </div>

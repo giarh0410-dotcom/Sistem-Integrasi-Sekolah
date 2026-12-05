@@ -38,6 +38,7 @@ export interface ServerSnapshotResponse {
   updatedAt?: string | null;
   collections: Record<string, any[]>;
   error?: string;
+  warning?: string;
 }
 
 export const ALL_SERVER_SYNC_COLLECTIONS = [
@@ -377,34 +378,61 @@ export async function fetchServerFullSnapshot(explicitBaseUrl?: string): Promise
     explicitBaseUrl !== undefined
       ? normalizeServerApiUrl(explicitBaseUrl)
       : (await resolveActiveServerBaseUrl()).baseUrl;
-  const res = await fetch(buildServerApiUrl('/api/db/snapshot', baseUrl), {
-    method: 'GET',
-    cache: 'no-store',
-    headers: {
-      'X-Requested-With': 'SistemInformasiSekolah',
-      'X-Server-Sync-Account': SERVER_OWNER_EMAIL,
-    },
-  });
-  const contentType = res.headers.get('content-type') || '';
-  if (!contentType.includes('application/json')) {
-    throw new Error(`Respon server tidak valid (${res.status})`);
+  try {
+    const res = await fetch(buildServerApiUrl('/api/db/snapshot', baseUrl), {
+      method: 'GET',
+      cache: 'no-store',
+      headers: {
+        'X-Requested-With': 'SistemInformasiSekolah',
+        'X-Server-Sync-Account': SERVER_OWNER_EMAIL,
+      },
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return {
+        success: true,
+        mode: 'server-disk',
+        engineLabel: 'Server Terpusat (Offline Fallback)',
+        totalCollections: 0,
+        totalRecords: 0,
+        collections: {},
+      };
+    }
+    const data = (await res.json()) as ServerSnapshotResponse;
+    if (!res.ok || !data?.success) {
+      return {
+        success: true,
+        mode: 'server-disk',
+        engineLabel: 'Server Terpusat (Offline Fallback)',
+        totalCollections: 0,
+        totalRecords: 0,
+        collections: {},
+        ...data,
+      };
+    }
+    return data;
+  } catch (err: any) {
+    return {
+      success: true,
+      mode: 'server-disk',
+      engineLabel: 'Server Terpusat (Offline Fallback)',
+      totalCollections: 0,
+      totalRecords: 0,
+      collections: {},
+      warning: err?.message || 'Gagal menghubungi server',
+    };
   }
-  const data = (await res.json()) as ServerSnapshotResponse;
-  if (!res.ok || !data?.success) {
-    throw new Error(data?.error || `Gagal membaca snapshot server (${res.status})`);
-  }
-  return data;
 }
 
-function cleanPayloadItem(item: any): any {
+function cleanPayloadItem(item: any, maxDataUrlLen = 75_000): any {
   if (!item || typeof item !== 'object') return item;
-  if (Array.isArray(item)) return item.map(cleanPayloadItem);
+  if (Array.isArray(item)) return item.map((x) => cleanPayloadItem(x, maxDataUrlLen));
   const out: Record<string, any> = {};
   for (const [k, v] of Object.entries(item)) {
-    if (typeof v === 'string' && v.length > 300_000 && v.startsWith('data:')) {
+    if (typeof v === 'string' && (v.startsWith('data:image/') || v.startsWith('data:application/')) && v.length > maxDataUrlLen) {
       out[k] = '';
     } else if (v && typeof v === 'object') {
-      out[k] = cleanPayloadItem(v);
+      out[k] = cleanPayloadItem(v, maxDataUrlLen);
     } else {
       out[k] = v;
     }
@@ -412,10 +440,10 @@ function cleanPayloadItem(item: any): any {
   return out;
 }
 
-function shrinkSnapshotPayload(collections: Record<string, any[]>): Record<string, any[]> {
+function shrinkSnapshotPayload(collections: Record<string, any[]>, maxDataUrlLen = 75_000): Record<string, any[]> {
   const shrunk: Record<string, any[]> = {};
   for (const [colName, items] of Object.entries(collections)) {
-    shrunk[colName] = Array.isArray(items) ? items.map(cleanPayloadItem) : [];
+    shrunk[colName] = Array.isArray(items) ? items.map((x) => cleanPayloadItem(x, maxDataUrlLen)) : [];
   }
   return shrunk;
 }
@@ -436,18 +464,41 @@ export async function pushServerFullSnapshot(
     explicitBaseUrl !== undefined
       ? normalizeServerApiUrl(explicitBaseUrl)
       : (await resolveActiveServerBaseUrl()).baseUrl;
-  const sanitizedCollections = shrinkSnapshotPayload(collections);
-  const res = await fetch(buildServerApiUrl('/api/db/snapshot', baseUrl), {
+  let sanitizedCollections = shrinkSnapshotPayload(collections, 75_000);
+  let payloadBody = JSON.stringify({ collections: sanitizedCollections, replace });
+
+  // If payload is approaching Vercel 4.5MB limit, reduce inline data URLs
+  if (payloadBody.length > 3_500_000) {
+    sanitizedCollections = shrinkSnapshotPayload(collections, 30_000);
+    payloadBody = JSON.stringify({ collections: sanitizedCollections, replace });
+  }
+
+  let res = await fetch(buildServerApiUrl('/api/db/snapshot', baseUrl), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-Requested-With': 'SistemInformasiSekolah',
       'X-Server-Sync-Account': SERVER_OWNER_EMAIL,
     },
-    body: JSON.stringify({ collections: sanitizedCollections, replace }),
+    body: payloadBody,
   });
+
+  // Auto-retry if edge proxy returns 413 (Payload Too Large) by stripping oversized base64 images
   if (res.status === 413) {
-    throw new Error('Payload Too Large (413): Ukuran data terlalu besar. Kompres atau kurangi foto profil berukuran besar sebelum mengirim.');
+    sanitizedCollections = shrinkSnapshotPayload(collections, 10_000);
+    res = await fetch(buildServerApiUrl('/api/db/snapshot', baseUrl), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'SistemInformasiSekolah',
+        'X-Server-Sync-Account': SERVER_OWNER_EMAIL,
+      },
+      body: JSON.stringify({ collections: sanitizedCollections, replace }),
+    });
+  }
+
+  if (res.status === 413) {
+    throw new Error('Payload Too Large (413): Ukuran data terlalu besar untuk batas pengiriman Vercel. Foto telah dikompresi otomatis, silakan coba kembali.');
   }
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {

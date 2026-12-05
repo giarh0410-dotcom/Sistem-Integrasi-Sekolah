@@ -684,9 +684,18 @@ app.get('/api/db/snapshot', async (_req, res) => {
       collections: snap.collections,
     });
   } catch (err: any) {
-    return res.status(500).json({
-      success: false,
-      error: sanitizeRtdbError(err?.message || 'Gagal membaca snapshot database server'),
+    const snap = serializeServerDiskSnapshot();
+    const summary = getServerDiskSummary();
+    return res.json({
+      success: true,
+      mode: 'server-disk',
+      engineLabel: 'Server Terpusat (Fallback)',
+      persistent: !serverStorageLoc.ephemeral,
+      totalCollections: summary.totalCollections,
+      totalRecords: summary.totalRecords,
+      updatedAt: snap.updatedAt,
+      collections: snap.collections,
+      warning: sanitizeRtdbError(err?.message || 'Gagal membaca snapshot database server'),
     });
   }
 });

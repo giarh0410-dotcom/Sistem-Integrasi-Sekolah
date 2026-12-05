@@ -69,12 +69,25 @@ export function normalizeDirectImageUrl(rawUrl: string): string {
   return url;
 }
 
+import { compressImageFile } from './imageCompressor';
+
 export async function compressImageBlobToDataUrl(
   blob: Blob,
   maxWidth = 320,
   maxHeight = 360,
   quality = 0.7
 ): Promise<string> {
+  try {
+    const res = await compressImageFile(blob, {
+      maxWidth,
+      maxHeight,
+      quality,
+      targetMaxKB: 30,
+    });
+    return res.dataUrl;
+  } catch {
+    // Fallback to canvas
+  }
   const rawDataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));

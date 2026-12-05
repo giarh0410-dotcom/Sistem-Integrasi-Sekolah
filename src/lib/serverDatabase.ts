@@ -396,6 +396,30 @@ export async function fetchServerFullSnapshot(explicitBaseUrl?: string): Promise
   return data;
 }
 
+function cleanPayloadItem(item: any): any {
+  if (!item || typeof item !== 'object') return item;
+  if (Array.isArray(item)) return item.map(cleanPayloadItem);
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(item)) {
+    if (typeof v === 'string' && v.length > 300_000 && v.startsWith('data:')) {
+      out[k] = '';
+    } else if (v && typeof v === 'object') {
+      out[k] = cleanPayloadItem(v);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function shrinkSnapshotPayload(collections: Record<string, any[]>): Record<string, any[]> {
+  const shrunk: Record<string, any[]> = {};
+  for (const [colName, items] of Object.entries(collections)) {
+    shrunk[colName] = Array.isArray(items) ? items.map(cleanPayloadItem) : [];
+  }
+  return shrunk;
+}
+
 export async function pushServerFullSnapshot(
   collections: Record<string, any[]>,
   replace = false,
@@ -412,6 +436,7 @@ export async function pushServerFullSnapshot(
     explicitBaseUrl !== undefined
       ? normalizeServerApiUrl(explicitBaseUrl)
       : (await resolveActiveServerBaseUrl()).baseUrl;
+  const sanitizedCollections = shrinkSnapshotPayload(collections);
   const res = await fetch(buildServerApiUrl('/api/db/snapshot', baseUrl), {
     method: 'POST',
     headers: {
@@ -419,8 +444,11 @@ export async function pushServerFullSnapshot(
       'X-Requested-With': 'SistemInformasiSekolah',
       'X-Server-Sync-Account': SERVER_OWNER_EMAIL,
     },
-    body: JSON.stringify({ collections, replace }),
+    body: JSON.stringify({ collections: sanitizedCollections, replace }),
   });
+  if (res.status === 413) {
+    throw new Error('Payload Too Large (413): Ukuran data terlalu besar. Kompres atau kurangi foto profil berukuran besar sebelum mengirim.');
+  }
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
     throw new Error(`Respon server tidak valid (${res.status})`);

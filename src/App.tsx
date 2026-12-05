@@ -132,6 +132,7 @@ import {
   saveSheetsDbConfig
 } from './lib/sheetsDatabase';
 import {
+  fetchServerFullSnapshot,
   getConfiguredServerApiUrl,
   setConfiguredServerApiUrl,
   setServerDbOverride
@@ -596,9 +597,22 @@ export default function App() {
 
       const loadAllFromFirestore = async () => {
         try {
+          const isSystemReset = localStorage.getItem('edu_system_reset') === 'true';
+          if (!isSystemReset) {
+            try {
+              const serverSnap = await fetchServerFullSnapshot();
+              if (serverSnap && serverSnap.success && (serverSnap.totalRecords ?? 0) > 0 && serverSnap.collections) {
+                handleHydrateFromSpreadsheet(serverSnap.collections);
+                setIsDbLoaded(true);
+                return;
+              }
+            } catch {
+              // fall through to standard fetch
+            }
+          }
+
           await validateFirestoreConnection();
 
-          const isSystemReset = localStorage.getItem('edu_system_reset') === 'true';
           const isBackupRestorePending =
             currentRole === 'admin' && localStorage.getItem('edu_backup_restore_pending') === 'true';
           const isDemoSeedRequested =
@@ -2069,6 +2083,7 @@ export default function App() {
               setSubTab={setAdministrasiSubTab}
               userGoogleToken={userGoogleToken}
               schoolSettings={schoolSettings}
+              setSchoolSettings={setSchoolSettings}
               absensiHarian={absensiHarian}
               stafList={stafList}
             />

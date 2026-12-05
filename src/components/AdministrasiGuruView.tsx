@@ -31,8 +31,14 @@ import {
   Layers,
   ClipboardCheck,
   Grid,
-  GitBranch
+  GitBranch,
+  Database,
+  Server,
+  Globe
 } from 'lucide-react';
+import { invalidateBackendStatusCache } from '../lib/firebaseSync';
+import { getSheetsDbConfig, saveSheetsDbConfig } from '../lib/sheetsDatabase';
+import { setServerDbOverride } from '../lib/serverDatabase';
 import { AdministrasiGuru, TipeAdministrasi, Role, Guru, MataPelajaranItem, RombelKelas, AdministrasiSubTab, Siswa, AbsensiSiswaKelas, SchoolSettings, ModulAjarContent } from '../types/school';
 import { dbSaveCollection, dbDeleteItem, dbClearCollection } from '../lib/firebaseSync';
 import { suggestAyatForMateri, PRINSIP_PEMBELAJARAN_MENDALAM } from '../lib/quranAyatPresets';
@@ -110,6 +116,7 @@ interface AdministrasiGuruViewProps {
   setSubTab?: (subTab: AdministrasiSubTab) => void;
   userGoogleToken?: string;
   schoolSettings?: SchoolSettings;
+  setSchoolSettings?: React.Dispatch<React.SetStateAction<SchoolSettings>>;
   absensiHarian?: any[];
   stafList?: any[];
 }
@@ -335,9 +342,45 @@ export const AdministrasiGuruView: React.FC<AdministrasiGuruViewProps> = ({
   setSubTab,
   userGoogleToken,
   schoolSettings,
+  setSchoolSettings,
   absensiHarian = [],
   stafList = []
 }) => {
+  const [sheetsConfig, setSheetsConfig] = useState(() => getSheetsDbConfig());
+  const [dbFeedback, setDbFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const isSheetsMode = sheetsConfig.enabled || schoolSettings?.databaseMode === 'google_sheets';
+  const isFirestoreMode = !isSheetsMode && (schoolSettings?.databaseMode === 'firestore' || getServerDbOverride() === 'firestore');
+  const activeEngine: 'server' | 'google_sheets' | 'firestore' = isSheetsMode
+    ? 'google_sheets'
+    : isFirestoreMode
+    ? 'firestore'
+    : 'server';
+
+  const handleSelectDatabaseMode = (mode: 'server' | 'google_sheets' | 'firestore') => {
+    const enableSheets = mode === 'google_sheets';
+    if (mode === 'server') {
+      setServerDbOverride('server');
+    } else if (mode === 'firestore') {
+      setServerDbOverride('firestore');
+    } else {
+      setServerDbOverride('auto');
+    }
+    invalidateBackendStatusCache();
+    const updatedCfg = saveSheetsDbConfig({
+      enabled: enableSheets,
+      spreadsheetId: sheetsConfig.spreadsheetId,
+    });
+    setSheetsConfig(updatedCfg);
+    setSchoolSettings?.(prev => ({
+      ...prev,
+      databaseMode: mode,
+    }));
+    setDbFeedback({
+      type: 'success',
+      text: `Mesin database berhasil dialihkan ke ${mode === 'server' ? 'Server Terpusat' : mode === 'google_sheets' ? 'Google Spreadsheet' : 'Firebase Firestore'}. Halaman akan memuat data sesuai mesin baru.`,
+    });
+  };
   const [filterTipe, setFilterTipe] = useState<string>('Semua');
   const [search, setSearch] = useState('');
   const [localSubTab, setLocalSubTab] = useState<AdministrasiSubTab>('perangkat' as any);

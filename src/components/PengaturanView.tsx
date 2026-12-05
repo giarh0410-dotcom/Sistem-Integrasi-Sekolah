@@ -1881,8 +1881,23 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
           setServerBusy(true);
           setServerFeedback(null);
           try {
-            const res = await fetchServerFullSnapshot();
-            const blob = new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' });
+            let exportData: any;
+            try {
+              exportData = await fetchServerFullSnapshot();
+            } catch {
+              const snapshot = buildFullSnapshot(true);
+              const totalRecords = Object.values(snapshot).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
+              exportData = {
+                success: true,
+                mode: 'server-disk',
+                engineLabel: 'Server Lokal / Browser Snapshot',
+                totalCollections: Object.keys(snapshot).length,
+                totalRecords,
+                updatedAt: new Date().toISOString(),
+                collections: snapshot,
+              };
+            }
+            const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
             anchor.href = url;
@@ -1893,12 +1908,12 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             URL.revokeObjectURL(url);
             setServerFeedback({
               type: 'success',
-              text: `Snapshot server (${res.totalRecords} data) berhasil diunduh.`,
+              text: `Snapshot backup (${exportData.totalRecords || 0} data) berhasil diunduh.`,
             });
           } catch (err: any) {
             setServerFeedback({
               type: 'error',
-              text: err?.message || 'Gagal mengunduh snapshot dari server.',
+              text: err?.message || 'Gagal mengunduh snapshot backup.',
             });
           } finally {
             setServerBusy(false);

@@ -148,19 +148,37 @@ function normalizeStoredRole(raw: string | null | undefined): Role {
 
 function getSavedData<T>(key: string, initial: T): T {
   try {
-    const saved = localStorage.getItem(key);
-    if (!saved) return initial;
+    let saved: string | null = null;
+    let fallbackSaved: string | null = null;
+    if (typeof window !== 'undefined') {
+      fallbackSaved = localStorage.getItem(`sim_fallback_${key}`);
+      saved = localStorage.getItem(key);
+    }
+    const raw = fallbackSaved || saved;
+    if (!raw) return initial;
     if (typeof initial === 'string') {
       try {
-        const parsed = JSON.parse(saved);
-        return (typeof parsed === 'string' ? parsed : saved) as unknown as T;
+        const parsed = JSON.parse(raw);
+        return (typeof parsed === 'string' ? parsed : raw) as unknown as T;
       } catch {
-        return saved as unknown as T;
+        return raw as unknown as T;
       }
     }
-    const parsed = JSON.parse(saved);
+    const parsed = JSON.parse(raw);
     if (parsed === null || parsed === undefined) return initial;
-    if (Array.isArray(initial) && !Array.isArray(parsed)) return initial;
+    if (Array.isArray(initial) && Array.isArray(parsed)) {
+      if (parsed.length === 0 && (initial as any[]).length > 0) return initial;
+      const map = new Map<string, any>();
+      parsed.forEach(item => {
+        if (item && item.id !== undefined) map.set(String(item.id), item);
+      });
+      (initial as any[]).forEach(item => {
+        if (item && item.id !== undefined && !map.has(String(item.id))) {
+          map.set(String(item.id), item);
+        }
+      });
+      return Array.from(map.values()) as unknown as T;
+    }
     return parsed as T;
   } catch (e) {
     console.error(`Error loading ${key} from localStorage:`, e);

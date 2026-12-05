@@ -501,90 +501,110 @@ function isSameOriginOrCustomClientRequest(req: express.Request): boolean {
 
 app.get('/api/db/status', async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  let fallbackWarning: string | undefined;
+  try {
+    let fallbackWarning: string | undefined;
 
-  const { db, warning: mongoWarning } = await tryGetMongoDb();
-  if (mongoWarning) fallbackWarning = mongoWarning;
-  if (db) {
-    try {
-      await db.command({ ping: 1 });
-      const cols = await db.listCollections().toArray();
-      let totalRecords = 0;
-      let totalCollections = 0;
-      const collectionCounts: Record<string, number> = {};
-      for (const c of cols) {
-        if (!isValidCollectionName(c.name)) continue;
-        const count = await db.collection(c.name).estimatedDocumentCount();
-        collectionCounts[c.name] = count;
-        totalRecords += count;
-        if (count > 0) totalCollections += 1;
+    const { db, warning: mongoWarning } = await tryGetMongoDb();
+    if (mongoWarning) fallbackWarning = mongoWarning;
+    if (db) {
+      try {
+        await db.command({ ping: 1 });
+        const cols = await db.listCollections().toArray();
+        let totalRecords = 0;
+        let totalCollections = 0;
+        const collectionCounts: Record<string, number> = {};
+        for (const c of cols) {
+          if (!isValidCollectionName(c.name)) continue;
+          const count = await db.collection(c.name).estimatedDocumentCount();
+          collectionCounts[c.name] = count;
+          totalRecords += count;
+          if (count > 0) totalCollections += 1;
+        }
+        return res.json({
+          enabled: true,
+          connected: true,
+          mode: 'firestore-mongodb',
+          engineLabel: 'MongoDB Cloud Server',
+          serverOwner: SERVER_OWNER_EMAIL,
+          firestoreDatabaseId: FIRESTORE_DATABASE_ID,
+          isVercel: Boolean(process.env.VERCEL),
+          persistent: true,
+          database: db.databaseName,
+          totalCollections,
+          totalRecords,
+          collectionCounts,
+          updatedAt: new Date().toISOString(),
+        });
+      } catch (err: any) {
+        mongoCooldownUntil = Date.now() + 5 * 60_000;
+        lastMongoFailMessage = formatFriendlyMongoWarning(err);
+        fallbackWarning = lastMongoFailMessage;
       }
-      return res.json({
-        enabled: true,
-        connected: true,
-        mode: 'firestore-mongodb',
-        engineLabel: 'MongoDB Cloud Server',
-        serverOwner: SERVER_OWNER_EMAIL,
-        firestoreDatabaseId: FIRESTORE_DATABASE_ID,
-        isVercel: Boolean(process.env.VERCEL),
-        persistent: true,
-        database: db.databaseName,
-        totalCollections,
-        totalRecords,
-        collectionCounts,
-        updatedAt: new Date().toISOString(),
-      });
-    } catch (err: any) {
-      mongoCooldownUntil = Date.now() + 5 * 60_000;
-      lastMongoFailMessage = formatFriendlyMongoWarning(err);
-      fallbackWarning = lastMongoFailMessage;
     }
-  }
 
-  const rtdb = getNormalizedRtdbConfig();
-  if (rtdb) {
-    try {
-      const rootShallow = await rtdbFetchJson<Record<string, any>>(rtdb, '', { method: 'GET' }, 'shallow=true');
-      const keys = rootShallow && typeof rootShallow === 'object'
-        ? Object.keys(rootShallow).filter((k) => isValidCollectionName(k))
-        : [];
-      return res.json({
-        enabled: true,
-        connected: true,
-        mode: 'firebase-rtdb',
-        engineLabel: 'Firebase Realtime DB Server',
-        serverOwner: SERVER_OWNER_EMAIL,
-        firestoreDatabaseId: FIRESTORE_DATABASE_ID,
-        isVercel: Boolean(process.env.VERCEL),
-        persistent: true,
-        database: rtdb.url,
-        totalCollections: keys.length,
-        totalRecords: keys.length,
-        updatedAt: new Date().toISOString(),
-        ...(fallbackWarning ? { warning: fallbackWarning } : {}),
-      });
-    } catch (err: any) {
-      fallbackWarning = `RTDB tidak dapat dijangkau (${sanitizeRtdbError(err?.message || 'error')}); server otomatis memakai Built-in Storage.`;
+    const rtdb = getNormalizedRtdbConfig();
+    if (rtdb) {
+      try {
+        const rootShallow = await rtdbFetchJson<Record<string, any>>(rtdb, '', { method: 'GET' }, 'shallow=true');
+        const keys = rootShallow && typeof rootShallow === 'object'
+          ? Object.keys(rootShallow).filter((k) => isValidCollectionName(k))
+          : [];
+        return res.json({
+          enabled: true,
+          connected: true,
+          mode: 'firebase-rtdb',
+          engineLabel: 'Firebase Realtime DB Server',
+          serverOwner: SERVER_OWNER_EMAIL,
+          firestoreDatabaseId: FIRESTORE_DATABASE_ID,
+          isVercel: Boolean(process.env.VERCEL),
+          persistent: true,
+          database: rtdb.url,
+          totalCollections: keys.length,
+          totalRecords: keys.length,
+          updatedAt: new Date().toISOString(),
+          ...(fallbackWarning ? { warning: fallbackWarning } : {}),
+        });
+      } catch (err: any) {
+        fallbackWarning = `RTDB tidak dapat dijangkau (${sanitizeRtdbError(err?.message || 'error')}); server otomatis memakai Built-in Storage.`;
+      }
     }
-  }
 
-  const summary = getServerDiskSummary();
-  return res.json({
-    enabled: true,
-    connected: true,
-    mode: 'server-disk',
-    engineLabel: 'Server Terpusat (Built-in Storage)',
-    serverOwner: SERVER_OWNER_EMAIL,
-    firestoreDatabaseId: FIRESTORE_DATABASE_ID,
-    isVercel: Boolean(process.env.VERCEL),
-    persistent: !serverStorageLoc.ephemeral,
-    ephemeral: serverStorageLoc.ephemeral,
-    totalCollections: summary.totalCollections,
-    totalRecords: summary.totalRecords,
-    collectionCounts: summary.collectionCounts,
-    updatedAt: summary.updatedAt,
-    ...(fallbackWarning ? { warning: fallbackWarning } : {}),
-  });
+    const summary = getServerDiskSummary();
+    return res.json({
+      enabled: true,
+      connected: true,
+      mode: 'server-disk',
+      engineLabel: 'Server Terpusat (Built-in Storage)',
+      serverOwner: SERVER_OWNER_EMAIL,
+      firestoreDatabaseId: FIRESTORE_DATABASE_ID,
+      isVercel: Boolean(process.env.VERCEL),
+      persistent: !serverStorageLoc.ephemeral,
+      ephemeral: serverStorageLoc.ephemeral,
+      totalCollections: summary.totalCollections,
+      totalRecords: summary.totalRecords,
+      collectionCounts: summary.collectionCounts,
+      updatedAt: summary.updatedAt,
+      ...(fallbackWarning ? { warning: fallbackWarning } : {}),
+    });
+  } catch (err: any) {
+    const summary = getServerDiskSummary();
+    return res.json({
+      enabled: true,
+      connected: true,
+      mode: 'server-disk',
+      engineLabel: 'Server Terpusat (Built-in Storage)',
+      serverOwner: SERVER_OWNER_EMAIL,
+      firestoreDatabaseId: FIRESTORE_DATABASE_ID,
+      isVercel: Boolean(process.env.VERCEL),
+      persistent: !serverStorageLoc.ephemeral,
+      ephemeral: serverStorageLoc.ephemeral,
+      totalCollections: summary.totalCollections,
+      totalRecords: summary.totalRecords,
+      collectionCounts: summary.collectionCounts,
+      updatedAt: summary.updatedAt,
+      warning: `Server fallback diaktifkan (${err?.message || 'error'})`,
+    });
+  }
 });
 
 app.get('/api/db/snapshot', async (_req, res) => {

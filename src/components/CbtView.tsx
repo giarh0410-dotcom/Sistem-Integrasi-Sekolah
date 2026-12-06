@@ -3445,7 +3445,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
                 <span className="px-2 py-0.5 rounded bg-emerald-500/30 text-emerald-300 text-[10px] font-bold border border-emerald-400/40">
                   Guru / Pendidik Aktif
                 </span>
-                <span className="text-[11px] font-mono text-purple-200">NIP: {activeGuru?.nip || activeGuru?.id || '-'}</span>
+                <span className="text-[11px] font-mono text-purple-200">NIP: {activeGuru?.nip || '-'}</span>
               </div>
               <h4 className="text-base font-extrabold text-white mt-1">{activeGuru?.nama || 'Guru Pengampu'}</h4>
               <p className="text-xs text-purple-200 font-medium mt-0.5">Mata Pelajaran: {activeGuru?.mataPelajaran || 'Semua Mata Pelajaran'} | Email: {activeGuru?.email || userEmail || '-'}</p>

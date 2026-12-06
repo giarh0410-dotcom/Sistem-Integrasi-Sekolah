@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   FileSignature, 
   Send, 
@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { Siswa, Guru, Staf, AbsensiSiswaHarian, AbsensiGuru, Role, RombelKelas, SchoolSettings } from '../types/school';
 import { sendFonnteMessage } from '../lib/fonnte';
+import { findActiveGuruByEmail } from '../lib/guruMapelFilter';
 
 interface PerizinanViewProps {
   siswaList: Siswa[];
@@ -41,6 +42,8 @@ interface PerizinanViewProps {
   absensiGuruList: AbsensiGuru[];
   setAbsensiGuruList: React.Dispatch<React.SetStateAction<AbsensiGuru[]>>;
   currentRole: Role;
+  userEmail?: string;
+  loginUsername?: string;
   schoolSettings?: SchoolSettings;
 }
 
@@ -75,9 +78,19 @@ export const PerizinanView: React.FC<PerizinanViewProps> = ({
   absensiGuruList,
   setAbsensiGuruList,
   currentRole,
+  userEmail = '',
+  loginUsername = '',
   schoolSettings
 }) => {
   const isApprover = currentRole === 'kepsek' || currentRole === 'admin';
+  const isTeacherRole = currentRole === 'guru' || currentRole === 'guru_quran' || currentRole === 'guru_bk';
+  const activeTeacher = isTeacherRole
+    ? findActiveGuruByEmail(guruList, userEmail, currentRole, loginUsername)
+    : undefined;
+  const selectableGuruList =
+    activeTeacher && !guruList.some(g => g.id === activeTeacher.id)
+      ? [activeTeacher, ...guruList]
+      : guruList;
 
   // Navigation sub-mode inside Perizinan
   const [activeMode, setActiveMode] = useState<'persetujuan' | 'pengajuan' | 'riwayat'>(
@@ -85,10 +98,16 @@ export const PerizinanView: React.FC<PerizinanViewProps> = ({
   );
 
   // Form State for new permit request
-  const [formTipe, setFormTipe] = useState<'Siswa' | 'Guru' | 'Staf'>('Siswa');
+  const [formTipe, setFormTipe] = useState<'Siswa' | 'Guru' | 'Staf'>(isTeacherRole ? 'Guru' : 'Siswa');
   const [selectedRombel, setSelectedRombel] = useState<string>('');
-  const [selectedOrangId, setSelectedOrangId] = useState<string>('');
-  const [kategoriIzin, setKategoriIzin] = useState<string>('Sakit');
+  const [selectedOrangId, setSelectedOrangId] = useState<string>(() => (isTeacherRole && activeTeacher?.id ? activeTeacher.id : ''));
+  const [kategoriIzin, setKategoriIzin] = useState<string>(isTeacherRole ? 'Cuti Tahunan' : 'Sakit');
+
+  useEffect(() => {
+    if (isTeacherRole && activeTeacher?.id && formTipe === 'Guru' && !selectedOrangId) {
+      setSelectedOrangId(activeTeacher.id);
+    }
+  }, [isTeacherRole, activeTeacher?.id, formTipe, selectedOrangId]);
   const [keterangan, setKeterangan] = useState<string>('');
   const [tanggalMulai, setTanggalMulai] = useState<string>(new Date().toISOString().split('T')[0]);
   const [tanggalSelesai, setTanggalSelesai] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -510,7 +529,7 @@ export const PerizinanView: React.FC<PerizinanViewProps> = ({
         await sendPengajuanToKepsekWhatsApp(siswa?.nama || 'Siswa', 'Siswa', siswa?.kelas || selectedRombel || 'Kelas', kategoriIzin, todayDate, isMultiDay ? tanggalSelesai : undefined, keterangan || 'Pengajuan izin harian');
       }
     } else {
-      const orang = formTipe === 'Guru' ? guruList.find(g => g.id === selectedOrangId) : stafList.find(s => s.id === selectedOrangId);
+      const orang = formTipe === 'Guru' ? selectableGuruList.find(g => g.id === selectedOrangId) : stafList.find(s => s.id === selectedOrangId);
       const isDinas = kategoriIzin.toLowerCase().includes('dinas');
 
       const newIzinGuru: AbsensiGuru = {
@@ -1106,8 +1125,8 @@ export const PerizinanView: React.FC<PerizinanViewProps> = ({
                 {formTipe === 'Siswa' && filteredSiswaByRombel.map(s => (
                   <option key={s.id} value={s.id}>{s.nama} ({s.nisn}) - {s.kelas}</option>
                 ))}
-                {formTipe === 'Guru' && guruList.map(g => (
-                  <option key={g.id} value={g.id}>{g.nama} (NIP: {g.nip}) - {g.mataPelajaran || g.jabatan}</option>
+                {formTipe === 'Guru' && selectableGuruList.map(g => (
+                  <option key={g.id} value={g.id}>{g.nama}{g.nip ? ` (NIP: ${g.nip})` : ''} - {g.mataPelajaran || g.jabatan}</option>
                 ))}
                 {formTipe === 'Staf' && stafList.map(s => (
                   <option key={s.id} value={s.id}>{s.nama} - {s.bagian}</option>

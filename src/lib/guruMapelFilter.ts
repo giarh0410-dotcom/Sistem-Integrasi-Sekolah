@@ -251,20 +251,53 @@ export const isBkGuruRecord = (g?: Partial<Guru> | null): boolean =>
       )
   );
 
+export const findMappedTeacherByIdentifier = (rawIdentifier?: string | null): Guru | undefined => {
+  const idLower = (rawIdentifier || '').toLowerCase().trim();
+  if (!idLower) return undefined;
+  const idPrefix = idLower.includes('@') ? idLower.split('@')[0] : idLower;
+  const mapped = TEACHER_MAPPINGS.find(
+    tm =>
+      matchesPersonNameOrHandle(tm.name, idLower) ||
+      matchesPersonNameOrHandle(tm.name, idPrefix) ||
+      (isMuhamadFaisalIdentifier(idLower) && isMuhamadFaisalIdentifier(tm.name))
+  );
+  if (!mapped) return undefined;
+  const slug = normalizePersonIdentifier(mapped.name).replace(/\s+/g, '.') || `guru.${mapped.code}`;
+  return {
+    id: `mapped-${mapped.code}`,
+    nip: '',
+    nama: mapped.name,
+    mataPelajaran: mapped.subject,
+    jabatan: 'Guru Mata Pelajaran',
+    email: `${slug}@guru.sch.id`,
+    username: slug,
+    telepon: '',
+    status: 'GTY',
+  };
+};
+
 export const resolveGuruRole = (
   guru?: Partial<Guru> | null,
   rawIdentifier?: string | null
 ): Role => {
-  if (isBkGuruRecord(guru)) return 'guru_bk';
+  const effectiveGuru =
+    guru ||
+    findMappedTeacherByIdentifier(rawIdentifier) ||
+    (isMuhamadFaisalIdentifier(rawIdentifier)
+      ? findMappedTeacherByIdentifier('Muhammad Faisal, S.Sos')
+      : undefined);
+
+  if (isBkGuruRecord(effectiveGuru)) return 'guru_bk';
+  if (isQuranGuruRecord(effectiveGuru)) return 'guru_quran';
   if (
-    isMuhamadFaisalIdentifier(guru?.nama) ||
-    isMuhamadFaisalIdentifier(guru?.username) ||
-    isMuhamadFaisalIdentifier(guru?.email) ||
-    isMuhamadFaisalIdentifier(rawIdentifier)
+    rawIdentifier &&
+    /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(rawIdentifier)
   ) {
-    return 'guru';
+    return 'guru_quran';
   }
-  if (isQuranGuruRecord(guru)) return 'guru_quran';
+  if (isMuhamadFaisalIdentifier(rawIdentifier) || isMuhamadFaisalIdentifier(effectiveGuru?.nama)) {
+    return 'guru_quran';
+  }
   return 'guru';
 };
 
@@ -315,10 +348,9 @@ export const sanitizeAdminEmails = (
   return Array.from(new Set(normalized));
 };
 
-export const findActiveGuruByEmail = (
+export const findStrictMatchingGuru = (
   guruList: Guru[] = [],
   userEmail?: string,
-  currentRole?: Role,
   loginUsername?: string
 ): Guru | undefined => {
   const usernameLower = (loginUsername || '').toLowerCase().trim();
@@ -366,31 +398,27 @@ export const findActiveGuruByEmail = (
         gUsername.length >= 3 &&
         usernameLower.includes(gUsername)) ||
       (usernameLower && matchesPersonNameOrHandle(g.nama, usernameLower)) ||
-      (emailPrefix && matchesPersonNameOrHandle(g.nama, emailPrefix))
+      (emailPrefix && matchesPersonNameOrHandle(g.nama, emailPrefix)) ||
+      (isMuhamadFaisalIdentifier(usernameLower || emailLower) && isMuhamadFaisalIdentifier(g.nama))
     );
   });
   if (byPartialOrName) return byPartialOrName;
 
   // 4. Fallback to TEACHER_MAPPINGS (e.g. Muhammad Faisal, S.Sos before remote guruList sync completes)
-  const mappedTeacher = TEACHER_MAPPINGS.find(
-    tm =>
-      (usernameLower && matchesPersonNameOrHandle(tm.name, usernameLower)) ||
-      (emailPrefix && matchesPersonNameOrHandle(tm.name, emailPrefix))
+  return (
+    findMappedTeacherByIdentifier(loginUsername) ||
+    findMappedTeacherByIdentifier(userEmail)
   );
-  if (mappedTeacher) {
-    const slug = normalizePersonIdentifier(mappedTeacher.name).replace(/\s+/g, '.') || `guru.${mappedTeacher.code}`;
-    return {
-      id: `mapped-${mappedTeacher.code}`,
-      nip: '',
-      nama: mappedTeacher.name,
-      mataPelajaran: mappedTeacher.subject,
-      jabatan: 'Guru Mata Pelajaran',
-      email: `${slug}@guru.sch.id`,
-      username: slug,
-      telepon: '',
-      status: 'GTY',
-    };
-  }
+};
+
+export const findActiveGuruByEmail = (
+  guruList: Guru[] = [],
+  userEmail?: string,
+  currentRole?: Role,
+  loginUsername?: string
+): Guru | undefined => {
+  const strictMatch = findStrictMatchingGuru(guruList, userEmail, loginUsername);
+  if (strictMatch) return strictMatch;
 
   // 5. Role-aware fallback
   if (currentRole === 'guru_quran') {

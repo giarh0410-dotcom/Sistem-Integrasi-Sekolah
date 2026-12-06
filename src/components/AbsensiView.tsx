@@ -102,6 +102,8 @@ interface AbsensiViewProps {
   absensiGuruList: AbsensiGuru[];
   setAbsensiGuruList: React.Dispatch<React.SetStateAction<AbsensiGuru[]>>;
   currentRole?: Role;
+  userEmail?: string;
+  loginUsername?: string;
   userGoogleToken?: string;
   rombelList?: RombelKelas[];
   mapelList?: MataPelajaranItem[];
@@ -147,6 +149,8 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
   absensiGuruList,
   setAbsensiGuruList,
   currentRole = 'admin',
+  userEmail = '',
+  loginUsername = '',
   userGoogleToken = '',
   rombelList = [],
   mapelList = [],
@@ -1913,6 +1917,8 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
           absensiGuruList={absensiGuruList}
           setAbsensiGuruList={setAbsensiGuruList}
           currentRole={currentRole}
+          userEmail={userEmail}
+          loginUsername={loginUsername}
           schoolSettings={schoolSettings}
         />
       )}

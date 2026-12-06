@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   LayoutDashboard, 
   Users, 
@@ -125,6 +125,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   theme = 'dark'
 }) => {
   const [perangkatOpen, setPerangkatOpen] = useState(currentRole === 'guru_quran');
+  useEffect(() => {
+    if (currentRole === 'guru_quran') {
+      setPerangkatOpen(true);
+    }
+  }, [currentRole]);
   const activeAccount = resolveActiveAccountDisplay({
     currentRole,
     userEmail,

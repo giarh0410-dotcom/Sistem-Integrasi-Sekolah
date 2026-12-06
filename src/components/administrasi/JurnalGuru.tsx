@@ -39,6 +39,7 @@ import { SCHEDULE_CLASSES, TEACHER_MAPPINGS, MASTER_SCHEDULE } from '../../types
 import { googleSignIn, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { dbSubscribeCollection } from '../../lib/firebaseSync';
 import { JadwalMengajarItem } from './JadwalMengajar';
+import { findActiveGuruByEmail } from '../../lib/guruMapelFilter';
 
 interface JurnalGuruProps {
   siswaList: Siswa[];
@@ -53,6 +54,7 @@ interface JurnalGuruProps {
   stafList?: any[]; // For syncing
   currentRole?: Role;
   userEmail?: string;
+  loginUsername?: string;
 }
 
 export const JurnalGuru: React.FC<JurnalGuruProps> = ({
@@ -67,22 +69,10 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
   absensiHarian = [],
   stafList = [],
   currentRole,
-  userEmail = ''
+  userEmail = '',
+  loginUsername = ''
 }) => {
-  const normalizedEmail = userEmail.toLowerCase().trim();
-  const loggedInTeacher =
-    guruList.find(
-      g =>
-        (g.email && g.email.toLowerCase().trim() === normalizedEmail) ||
-        (g.username && g.username.toLowerCase().trim() === normalizedEmail)
-    ) ||
-    (currentRole === 'guru_quran'
-      ? guruList.find(g =>
-          /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
-            `${g.mataPelajaran || ''} ${g.jabatan || ''}`
-          )
-        )
-      : undefined);
+  const loggedInTeacher = findActiveGuruByEmail(guruList, userEmail, currentRole, loginUsername);
 
   // Dynamic selection lists
   const subjectsOptions = Array.from(new Set([

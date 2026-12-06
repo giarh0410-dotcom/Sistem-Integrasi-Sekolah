@@ -2,10 +2,10 @@ import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { LoginView } from './components/LoginView';
 import {
   findActiveGuruByEmail,
+  findStrictMatchingGuru,
   filterBankSoalForGuru,
   isMuhamadFaisalIdentifier,
   isProtectedAdminOwner,
-  matchesPersonNameOrHandle,
   resolveGuruRole,
   sanitizeAdminEmails
 } from './lib/guruMapelFilter';
@@ -1610,26 +1610,21 @@ export default function App() {
     safeSetStorageItem('edu_loginUsername', loginUsername || '');
   }, [isLoggedIn, currentRole, userEmail, loginUsername]);
 
-  // Ensure teacher accounts (especially Muhamad Faisal) are never stuck in admin role from stale sessions
+  // Ensure teacher accounts (especially Muhamad Faisal / Guru Al-Qur'an) resolve to their accurate teacher role
   useEffect(() => {
-    if (!isLoggedIn || currentRole !== 'admin') return;
+    if (!isLoggedIn) return;
     if (isProtectedAdminOwner(userEmail) || isProtectedAdminOwner(loginUsername)) return;
+    if (currentRole !== 'admin' && currentRole !== 'guru') return;
 
     const identifier = loginUsername || userEmail;
+    const matchedGuru = findStrictMatchingGuru(guruList, userEmail, loginUsername);
     const isFaisal = isMuhamadFaisalIdentifier(loginUsername) || isMuhamadFaisalIdentifier(userEmail);
-    const matchedGuru = guruList.find(g => {
-      const ge = (g.email || '').trim().toLowerCase();
-      const gu = (g.username || '').trim().toLowerCase();
-      const uLower = (userEmail || '').trim().toLowerCase();
-      const lLower = (loginUsername || '').trim().toLowerCase();
-      return (
-        (lLower && (gu === lLower || ge === lLower || matchesPersonNameOrHandle(g.nama, lLower))) ||
-        (uLower && (ge === uLower || gu === uLower || matchesPersonNameOrHandle(g.nama, uLower)))
-      );
-    });
 
     if (isFaisal || matchedGuru) {
-      setCurrentRole(resolveGuruRole(matchedGuru, identifier));
+      const expectedRole = resolveGuruRole(matchedGuru, identifier);
+      if (expectedRole !== currentRole) {
+        setCurrentRole(expectedRole);
+      }
     }
   }, [isLoggedIn, currentRole, userEmail, loginUsername, guruList]);
 
@@ -1663,10 +1658,7 @@ export default function App() {
             setCurrentRole('admin');
             return;
           }
-          const matchedGuru = guruList.find(g => {
-            const ge = (g.email || '').trim().toLowerCase();
-            return (ge && ge === authEmailLower) || matchesPersonNameOrHandle(g.nama, authEmailLower);
-          });
+          const matchedGuru = findStrictMatchingGuru(guruList, authEmailLower, authEmailLower);
           if (isMuhamadFaisalIdentifier(authEmailLower) || matchedGuru) {
             setIsLoggedIn(true);
             setCurrentRole(resolveGuruRole(matchedGuru, authEmailLower));
@@ -2166,6 +2158,8 @@ export default function App() {
               absensiGuruList={absensiGuruList}
               setAbsensiGuruList={setAbsensiGuruList}
               currentRole={currentRole}
+              userEmail={userEmail}
+              loginUsername={loginUsername}
               userGoogleToken={userGoogleToken}
               rombelList={rombelList}
               mapelList={mapelList}

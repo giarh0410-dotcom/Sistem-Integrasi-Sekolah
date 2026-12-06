@@ -44,12 +44,13 @@ import {
   Activity,
   Globe,
   Target,
-  Database
+  Database,
+  Library
 } from 'lucide-react';
-import { Role, SubTab, AbsensiSubTab, CbtSubTab, KeuanganSubTab, AdministrasiSubTab, PengaturanSubTab, RaporSubTab, Guru, Staf, Siswa, SchoolSettings } from '../types/school';
+import { Role, SubTab, AbsensiSubTab, CbtSubTab, KeuanganSubTab, AdministrasiSubTab, PengaturanSubTab, RaporSubTab, PerpustakaanSubTab, Guru, Staf, Siswa, SchoolSettings } from '../types/school';
 import { resolveActiveAccountDisplay } from '../lib/guruMapelFilter';
 
-export type TabType = 'dashboard' | 'database' | 'absensi' | 'cbt' | 'administrasi' | 'rapor' | 'keuangan' | 'kasir' | 'supervisi' | 'bimbingan_konseling' | 'pengaturan';
+export type TabType = 'dashboard' | 'database' | 'absensi' | 'cbt' | 'administrasi' | 'rapor' | 'keuangan' | 'kasir' | 'supervisi' | 'bimbingan_konseling' | 'perpustakaan' | 'pengaturan';
 
 interface SidebarProps {
   activeTab: TabType;
@@ -72,6 +73,8 @@ interface SidebarProps {
   setRaporSubTab?: (subTab: RaporSubTab) => void;
   bimbinganSubTab?: 'catatan' | 'janji' | 'pelanggaran' | 'karir';
   setBimbinganSubTab?: (subTab: 'catatan' | 'janji' | 'pelanggaran' | 'karir') => void;
+  perpustakaanSubTab?: PerpustakaanSubTab;
+  setPerpustakaanSubTab?: (subTab: PerpustakaanSubTab) => void;
   siswaCount: number;
   guruCount: number;
   stafCount: number;
@@ -79,6 +82,7 @@ interface SidebarProps {
   mapelCount: number;
   ekskulCount?: number;
   bankSoalCount?: number;
+  bukuCount?: number;
   userEmail?: string;
   loginUsername?: string;
   guruList?: Guru[];
@@ -109,6 +113,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setRaporSubTab,
   bimbinganSubTab = 'catatan',
   setBimbinganSubTab,
+  perpustakaanSubTab = 'katalog',
+  setPerpustakaanSubTab,
   siswaCount,
   guruCount,
   stafCount,
@@ -116,6 +122,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   mapelCount,
   ekskulCount = 0,
   bankSoalCount,
+  bukuCount = 0,
   userEmail = '',
   loginUsername = '',
   guruList = [],
@@ -209,6 +216,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       desc: 'Penjualan & Stok Kasir'
     },
     {
+      id: 'perpustakaan',
+      label: 'Perpustakaan Digital',
+      icon: <Library className="w-5 h-5" />,
+      badge: bukuCount > 0 ? `${bukuCount} Buku` : 'E-Library',
+      desc: 'Katalog, E-Book & Pinjaman'
+    },
+    {
       id: 'pengaturan',
       label: 'Pengaturan Sekolah',
       icon: <Settings className="w-5 h-5" />,
@@ -219,28 +233,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Filter menu items based on role
   const menuItems = allMenuItems.filter((item) => {
     if (currentRole === 'kepsek') {
-      // Kepala Sekolah gets: Persetujuan Izin & Rapor
-      return item.id === 'absensi' || item.id === 'rapor' || item.id === 'supervisi';
+      return item.id === 'absensi' || item.id === 'rapor' || item.id === 'supervisi' || item.id === 'perpustakaan';
     }
     if (currentRole === 'guru') {
-      // Guru gets: absensi kelas, administrasi guru, cbt ujian, rapor sekolah
-      return item.id === 'absensi' || item.id === 'administrasi' || item.id === 'cbt' || item.id === 'rapor';
+      return item.id === 'absensi' || item.id === 'administrasi' || item.id === 'cbt' || item.id === 'rapor' || item.id === 'perpustakaan';
     }
     if (currentRole === 'guru_bk') {
-      return item.id === 'bimbingan_konseling';
+      return item.id === 'bimbingan_konseling' || item.id === 'perpustakaan';
     }
     if (currentRole === 'guru_quran') {
-      // Guru Al-Qur'an hanya menampilkan: Rapor Tahfidz, Pengajuan Izin, Perangkat Pembelajaran & Jurnal Guru
-      return item.id === 'rapor' || item.id === 'absensi' || item.id === 'administrasi';
+      return item.id === 'rapor' || item.id === 'absensi' || item.id === 'administrasi' || item.id === 'perpustakaan';
     }
     if (currentRole === 'petugas_absensi') {
       return item.id === 'absensi';
     }
     if (currentRole === 'staf') {
-      return item.id === 'dashboard' || item.id === 'database' || item.id === 'keuangan';
+      return item.id === 'dashboard' || item.id === 'database' || item.id === 'keuangan' || item.id === 'perpustakaan';
     }
     if (currentRole === 'siswa') {
-      return item.id === 'cbt' || item.id === 'rapor';
+      return item.id === 'cbt' || item.id === 'rapor' || item.id === 'perpustakaan';
     }
     // Admin gets all
     return true;
@@ -1628,6 +1639,116 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <span>Bimbingan Karir & Studi Lanjut</span>
                         </div>
                       </button>
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            if (item.id === 'perpustakaan') {
+              return (
+                <div key={item.id} className="space-y-1">
+                  <button
+                    onClick={() => {
+                      setActiveTab('perpustakaan');
+                    }}
+                    className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
+                      isActive
+                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
+                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={`${isActive ? 'text-amber-300' : 'text-slate-500 group-hover:text-slate-300'}`}>
+                        {item.icon}
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold leading-none">{item.label}</div>
+                        <div className={`text-[10px] mt-1 ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
+                          {item.desc}
+                        </div>
+                      </div>
+                    </div>
+
+                    <ChevronDown className={`w-4 h-4 text-slate-500 group-hover:text-slate-300 transition-transform duration-300 ${isActive ? 'transform rotate-180' : ''}`} />
+                  </button>
+
+                  {isActive && (
+                    <div className="pl-3 pr-1 py-1 space-y-1 border-l border-slate-800 ml-6 mt-1 transition-all">
+                      <button
+                        onClick={() => {
+                          setActiveTab('perpustakaan');
+                          if (setPerpustakaanSubTab) setPerpustakaanSubTab('katalog');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          perpustakaanSubTab === 'katalog'
+                            ? 'bg-amber-600/15 text-amber-300 border border-amber-500/25 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+                          <span>Katalog &amp; E-Book</span>
+                        </div>
+                        {bukuCount > 0 && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">
+                            {bukuCount}
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setActiveTab('perpustakaan');
+                          if (setPerpustakaanSubTab) setPerpustakaanSubTab('sirkulasi');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          perpustakaanSubTab === 'sirkulasi'
+                            ? 'bg-amber-600/15 text-amber-300 border border-amber-500/25 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Clock className="w-3.5 h-3.5 text-sky-400" />
+                          <span>{currentRole === 'siswa' ? 'Peminjaman Saya' : 'Sirkulasi & Peminjaman'}</span>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setActiveTab('perpustakaan');
+                          if (setPerpustakaanSubTab) setPerpustakaanSubTab('anggota');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          perpustakaanSubTab === 'anggota'
+                            ? 'bg-amber-600/15 text-amber-300 border border-amber-500/25 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <CreditCard className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>{currentRole === 'siswa' ? 'Kartu Anggota' : 'Anggota & Kartu'}</span>
+                        </div>
+                      </button>
+
+                      {(currentRole === 'admin' || currentRole === 'staf' || currentRole === 'kepsek') && (
+                        <button
+                          onClick={() => {
+                            setActiveTab('perpustakaan');
+                            if (setPerpustakaanSubTab) setPerpustakaanSubTab('statistik');
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                            perpustakaanSubTab === 'statistik'
+                              ? 'bg-amber-600/15 text-amber-300 border border-amber-500/25 shadow-sm'
+                              : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <BarChart3 className="w-3.5 h-3.5 text-indigo-400" />
+                            <span>Statistik &amp; Laporan</span>
+                          </div>
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

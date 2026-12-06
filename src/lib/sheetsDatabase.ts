@@ -31,6 +31,8 @@ export const ALL_DB_COLLECTIONS = [
   'edu_raporTahfidzList',
   'edu_tujuanPembelajaranList',
   'edu_kokurikulerList',
+  'edu_perpustakaanBukuList',
+  'edu_perpustakaanPeminjamanList',
   'edu_schoolSettings',
 ] as const;
 

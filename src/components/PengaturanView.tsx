@@ -74,7 +74,9 @@ import {
   RaporSiswa,
   RaporTahfidzSiswa,
   TujuanPembelajaranRapor,
-  KokurikulerItem
+  KokurikulerItem,
+  BukuPerpustakaan,
+  PeminjamanBuku
 } from '../types/school';
 import {
   FIREBASE_AUTHORIZED_DOMAINS_URL,
@@ -153,6 +155,8 @@ interface PengaturanViewProps {
   raporTahfidzList?: RaporTahfidzSiswa[];
   tujuanPembelajaranList?: TujuanPembelajaranRapor[];
   kokurikulerList?: KokurikulerItem[];
+  bukuPerpustakaanList?: BukuPerpustakaan[];
+  peminjamanBukuList?: PeminjamanBuku[];
   onHydrateFromSpreadsheet?: (collections: Record<string, any[]>) => void;
   activeSubTab: PengaturanSubTab;
   setActiveSubTab: (tab: PengaturanSubTab) => void;
@@ -189,6 +193,8 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   raporTahfidzList,
   tujuanPembelajaranList,
   kokurikulerList,
+  bukuPerpustakaanList,
+  peminjamanBukuList,
   onHydrateFromSpreadsheet,
   activeSubTab,
   setActiveSubTab,
@@ -1672,6 +1678,8 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             edu_raporTahfidzList: raporTahfidzList,
             edu_tujuanPembelajaranList: tujuanPembelajaranList,
             edu_kokurikulerList: kokurikulerList,
+            edu_perpustakaanBukuList: bukuPerpustakaanList,
+            edu_perpustakaanPeminjamanList: peminjamanBukuList,
           };
 
           const colList = includeExtended ? ALL_SERVER_SYNC_COLLECTIONS : ALL_DB_COLLECTIONS;

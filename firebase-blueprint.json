@@ -724,6 +724,66 @@
         "required": ["id", "judul", "tanggal"]
       },
       "description": "Academic calendar events"
+    },
+    "edu_perpustakaanBukuList": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "kodeBuku": { "type": "string" },
+          "isbn": { "type": "string" },
+          "judul": { "type": "string" },
+          "penulis": { "type": "string" },
+          "penerbit": { "type": "string" },
+          "tahunTerbit": { "type": "string" },
+          "kategori": { "type": "string" },
+          "tingkatKelas": { "type": "string" },
+          "bahasa": { "type": "string" },
+          "halaman": { "type": "number" },
+          "lokasiRak": { "type": "string" },
+          "stokTotal": { "type": "number" },
+          "stokTersedia": { "type": "number" },
+          "format": { "type": "string", "enum": ["Digital (E-Book)", "Cetak & Digital", "Cetak Fisik"] },
+          "coverUrl": { "type": "string" },
+          "fileUrl": { "type": "string" },
+          "fileName": { "type": "string" },
+          "kontenBacaan": { "type": "string" },
+          "deskripsi": { "type": "string" },
+          "jumlahDibaca": { "type": "number" },
+          "jumlahDipinjam": { "type": "number" },
+          "dibuatOleh": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        },
+        "required": ["id", "kodeBuku", "judul", "penulis", "kategori", "stokTotal", "stokTersedia", "format", "deskripsi"]
+      },
+      "description": "Digital & physical school library book catalog"
+    },
+    "edu_perpustakaanPeminjamanList": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "kodePeminjaman": { "type": "string" },
+          "bukuId": { "type": "string" },
+          "kodeBuku": { "type": "string" },
+          "judulBuku": { "type": "string" },
+          "peminjamId": { "type": "string" },
+          "peminjamNama": { "type": "string" },
+          "peminjamTipe": { "type": "string", "enum": ["Siswa", "Guru", "Staf"] },
+          "peminjamKelasOrBagian": { "type": "string" },
+          "telepon": { "type": "string" },
+          "tanggalPinjam": { "type": "string" },
+          "jatuhTempo": { "type": "string" },
+          "tanggalKembali": { "type": "string" },
+          "status": { "type": "string", "enum": ["Menunggu Persetujuan", "Dipinjam", "Dikembalikan", "Terlambat", "Ditolak"] },
+          "denda": { "type": "number" },
+          "catatan": { "type": "string" },
+          "petugasNama": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        },
+        "required": ["id", "kodePeminjaman", "bukuId", "judulBuku", "peminjamId", "peminjamNama", "peminjamTipe", "tanggalPinjam", "jatuhTempo", "status"]
+      },
+      "description": "Digital library book circulation and loan records"
     }
   }
 }

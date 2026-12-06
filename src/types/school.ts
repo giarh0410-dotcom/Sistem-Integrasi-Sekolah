@@ -21,6 +21,7 @@ export type KeuanganSubTab = 'pembayaran' | 'pengaturan_biaya' | 'rekap' | 'reda
 export type AdministrasiSubTab = 'modul_ajar' | 'cp' | 'atp' | 'kktp' | 'prota' | 'prosem' | 'jadwal' | 'kalender' | 'jurnal_guru' | 'database_engine';
 export type PengaturanSubTab = 'identitas' | 'logo' | 'fonnte' | 'jadwal' | 'database_sheets' | 'sistem';
 export type RaporSubTab = 'cetak_rapor' | 'rapor_bilingual' | 'rapor_tahfidz' | 'tujuan_pembelajaran' | 'data_kokurikuler' | 'input_nilai' | 'nilai_ekskul' | 'leger_nilai' | 'pengaturan_rapor';
+export type PerpustakaanSubTab = 'katalog' | 'sirkulasi' | 'anggota' | 'statistik';
 
 export interface TarifBiaya {
   id: string;
@@ -980,3 +981,72 @@ export function getPredikatKeterangan(predikat: string): string {
   }
 }
 
+// ==========================================
+// PERPUSTAKAAN DIGITAL
+// ==========================================
+
+export type KategoriBukuPerpustakaan =
+  | 'Buku Pelajaran'
+  | "Al-Qur'an & Tafsir"
+  | 'Fiksi & Sastra'
+  | 'Referensi & Ensiklopedia'
+  | 'Sains & Teknologi'
+  | 'Karya Guru & Modul'
+  | 'Majalah & Jurnal';
+
+export type FormatBukuPerpustakaan = 'Digital (E-Book)' | 'Cetak & Digital' | 'Cetak Fisik';
+
+export interface BukuPerpustakaan {
+  id: string;
+  kodeBuku: string;
+  isbn?: string;
+  judul: string;
+  penulis: string;
+  penerbit: string;
+  tahunTerbit: string;
+  kategori: KategoriBukuPerpustakaan;
+  tingkatKelas: string;
+  bahasa: string;
+  halaman?: number;
+  lokasiRak: string;
+  stokTotal: number;
+  stokTersedia: number;
+  format: FormatBukuPerpustakaan;
+  coverUrl?: string;
+  fileUrl?: string;
+  fileName?: string;
+  kontenBacaan?: string;
+  deskripsi: string;
+  jumlahDibaca?: number;
+  jumlahDipinjam?: number;
+  dibuatOleh?: string;
+  updatedAt?: string;
+}
+
+export type StatusPeminjamanBuku =
+  | 'Menunggu Persetujuan'
+  | 'Dipinjam'
+  | 'Dikembalikan'
+  | 'Terlambat'
+  | 'Ditolak';
+
+export interface PeminjamanBuku {
+  id: string;
+  kodePeminjaman: string;
+  bukuId: string;
+  kodeBuku: string;
+  judulBuku: string;
+  peminjamId: string;
+  peminjamNama: string;
+  peminjamTipe: 'Siswa' | 'Guru' | 'Staf';
+  peminjamKelasOrBagian: string;
+  telepon?: string;
+  tanggalPinjam: string;
+  jatuhTempo: string;
+  tanggalKembali?: string;
+  status: StatusPeminjamanBuku;
+  denda?: number;
+  catatan?: string;
+  petugasNama?: string;
+  updatedAt?: string;
+}

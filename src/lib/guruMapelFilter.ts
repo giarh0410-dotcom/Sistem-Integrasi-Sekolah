@@ -1,4 +1,108 @@
 import { BankSoal, Guru, Role, SchoolSettings, Siswa, Staf } from '../types/school';
+import { TEACHER_MAPPINGS } from '../types/scheduleData';
+
+const PERSON_TITLE_TOKENS = new Set([
+  's', 'pd', 'spd', 'ssi', 'si', 'sos', 'ssos', 'se', 'sh', 'skm', 'kom', 'skom',
+  'mpd', 'msi', 'mm', 'mh', 'mt', 'ma', 'med', 'mkom', 'msos', 'mba',
+  'dr', 'drs', 'dra', 'prof', 'ir', 'h', 'hj', 'kh', 'ust', 'ustadz', 'ustadzah',
+  'phd', 'sag', 'spdi', 'mpdi', 'st', 'hum', 'mhum', 'psi', 'spsi', 'mpsi',
+  'gr', 'amd', 'apt', 'ns', 'kep', 'skep', 'ners', 'lc'
+]);
+
+const GENERIC_PERSON_TOKENS = new Set([
+  'guru', 'admin', 'administrator', 'staf', 'siswa', 'kepsek', 'petugas',
+  'muhammad', 'ahmad', 'abdul', 'nur', 'siti', 'bapak', 'ibu', 'pak', 'bu'
+]);
+
+export const isProtectedAdminOwner = (raw?: string | null): boolean => {
+  const val = String(raw || '').trim().toLowerCase();
+  if (!val) return false;
+  return (
+    val === 'admin' ||
+    val === 'giarh0410' ||
+    val === 'giarh0410@gmail.com' ||
+    val.startsWith('giarh0410@')
+  );
+};
+
+export const normalizePersonIdentifier = (raw?: string | null): string => {
+  const str = String(raw || '').trim();
+  if (!str) return '';
+  const beforeAt = str.includes('@') ? str.split('@')[0] : str;
+  const beforeComma = beforeAt.split(',')[0] || beforeAt;
+  const ascii = beforeComma
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .trim();
+
+  if (!ascii) return '';
+
+  const rawTokens = ascii.split(/\s+/).filter(Boolean);
+  const withoutTitles = rawTokens.filter(t => !PERSON_TITLE_TOKENS.has(t));
+  const effective = withoutTitles.length > 0 ? withoutTitles : rawTokens;
+
+  return effective
+    .map(token => {
+      if (/^(muham+ad|moham+ad|mucham+ad|mocham+ad|muh|moh)$/.test(token)) {
+        return 'muhammad';
+      }
+      if (/^(achmad|akhmad)$/.test(token)) {
+        return 'ahmad';
+      }
+      if (/^(rachmat|rakhmat)$/.test(token)) {
+        return 'rahmat';
+      }
+      return token;
+    })
+    .join(' ')
+    .trim();
+};
+
+export const isMuhamadFaisalIdentifier = (raw?: string | null): boolean => {
+  const rawLower = String(raw || '').trim().toLowerCase();
+  if (!rawLower || isProtectedAdminOwner(rawLower)) return false;
+
+  const localPart = rawLower.includes('@') ? rawLower.split('@')[0] : rawLower;
+  const compact = localPart.replace(/[^a-z0-9]/g, '');
+  if (
+    compact === 'muhamadfaisal' ||
+    compact === 'muhammadfaisal' ||
+    compact === 'mfaisal' ||
+    compact === 'faisal'
+  ) {
+    return true;
+  }
+
+  const normalized = normalizePersonIdentifier(localPart);
+  if (!normalized) return false;
+  const tokens = normalized.split(/\s+/).filter(Boolean);
+  if (tokens.includes('faisal') && (tokens.length === 1 || tokens.includes('muhammad') || tokens.includes('m'))) {
+    return true;
+  }
+  return false;
+};
+
+export const matchesPersonNameOrHandle = (personName?: string | null, rawInput?: string | null): boolean => {
+  const normName = normalizePersonIdentifier(personName);
+  const normInput = normalizePersonIdentifier(rawInput);
+  if (!normName || !normInput) return false;
+
+  if (normName === normInput) return true;
+  if (normName.replace(/\s+/g, '') === normInput.replace(/\s+/g, '')) return true;
+
+  const nameTokens = normName.split(/\s+/).filter(Boolean);
+  const inputTokens = normInput.split(/\s+/).filter(Boolean);
+  if (inputTokens.length === 0) return false;
+
+  const allInputMatch = inputTokens.every(t => nameTokens.includes(t));
+  if (!allInputMatch) return false;
+
+  if (inputTokens.length >= 2) return true;
+  const single = inputTokens[0];
+  return single.length >= 4 && !GENERIC_PERSON_TOKENS.has(single);
+};
 
 const normalizeMapelText = (raw?: string): string => {
   return (raw || '')
@@ -147,6 +251,70 @@ export const isBkGuruRecord = (g?: Partial<Guru> | null): boolean =>
       )
   );
 
+export const resolveGuruRole = (
+  guru?: Partial<Guru> | null,
+  rawIdentifier?: string | null
+): Role => {
+  if (isBkGuruRecord(guru)) return 'guru_bk';
+  if (
+    isMuhamadFaisalIdentifier(guru?.nama) ||
+    isMuhamadFaisalIdentifier(guru?.username) ||
+    isMuhamadFaisalIdentifier(guru?.email) ||
+    isMuhamadFaisalIdentifier(rawIdentifier)
+  ) {
+    return 'guru';
+  }
+  if (isQuranGuruRecord(guru)) return 'guru_quran';
+  return 'guru';
+};
+
+export const sanitizeAdminEmails = (
+  adminEmails: unknown,
+  guruList: Guru[] = [],
+  stafList: Staf[] = [],
+  siswaList: Siswa[] = []
+): string[] => {
+  const rawList = Array.isArray(adminEmails) ? adminEmails : [];
+  const cleaned = rawList
+    .map(item => String(item || '').trim().toLowerCase())
+    .filter(email => {
+      if (!email) return false;
+      if (isProtectedAdminOwner(email)) return true;
+      if (isMuhamadFaisalIdentifier(email)) return false;
+
+      const belongsToGuru = guruList.some(g => {
+        const ge = (g.email || '').trim().toLowerCase();
+        const gu = (g.username || '').trim().toLowerCase();
+        return (ge && ge === email) || (gu && gu === email) || matchesPersonNameOrHandle(g.nama, email);
+      });
+      if (belongsToGuru) return false;
+
+      const belongsToStaf = stafList.some(st => {
+        const se = (st.email || '').trim().toLowerCase();
+        const su = (st.username || '').trim().toLowerCase();
+        return (se && se === email) || (su && su === email);
+      });
+      if (belongsToStaf) return false;
+
+      const belongsToSiswa = siswaList.some(s => {
+        const se = (s.email || '').trim().toLowerCase();
+        const su = (s.username || '').trim().toLowerCase();
+        return (se && se === email) || (su && su === email);
+      });
+      if (belongsToSiswa) return false;
+
+      return true;
+    });
+
+  const normalized = cleaned.map(e =>
+    e.includes('belajar.id') || e.includes('giar.hermawan4') ? 'giarh0410@gmail.com' : e
+  );
+  if (!normalized.includes('giarh0410@gmail.com')) {
+    normalized.unshift('giarh0410@gmail.com');
+  }
+  return Array.from(new Set(normalized));
+};
+
 export const findActiveGuruByEmail = (
   guruList: Guru[] = [],
   userEmail?: string,
@@ -186,8 +354,8 @@ export const findActiveGuruByEmail = (
   const byEmail = matchByKey(emailLower) || matchByKey(emailPrefix);
   if (byEmail) return byEmail;
 
-  // 3. Partial substring match (minimum 3 chars to avoid false positives)
-  const byPartial = guruList.find(g => {
+  // 3. Partial substring or normalized name match (handles e.g. "muhamad faisal" -> "Muhammad Faisal, S.Sos")
+  const byPartialOrName = guruList.find(g => {
     const gEmail = g.email?.toLowerCase().trim() || '';
     const gUsername = g.username?.toLowerCase().trim() || '';
     return (
@@ -196,12 +364,35 @@ export const findActiveGuruByEmail = (
           (gEmail.length >= 3 && emailLower.includes(gEmail)))) ||
       (usernameLower.length >= 3 &&
         gUsername.length >= 3 &&
-        usernameLower.includes(gUsername))
+        usernameLower.includes(gUsername)) ||
+      (usernameLower && matchesPersonNameOrHandle(g.nama, usernameLower)) ||
+      (emailPrefix && matchesPersonNameOrHandle(g.nama, emailPrefix))
     );
   });
-  if (byPartial) return byPartial;
+  if (byPartialOrName) return byPartialOrName;
 
-  // 4. Role-aware fallback
+  // 4. Fallback to TEACHER_MAPPINGS (e.g. Muhammad Faisal, S.Sos before remote guruList sync completes)
+  const mappedTeacher = TEACHER_MAPPINGS.find(
+    tm =>
+      (usernameLower && matchesPersonNameOrHandle(tm.name, usernameLower)) ||
+      (emailPrefix && matchesPersonNameOrHandle(tm.name, emailPrefix))
+  );
+  if (mappedTeacher) {
+    const slug = normalizePersonIdentifier(mappedTeacher.name).replace(/\s+/g, '.') || `guru.${mappedTeacher.code}`;
+    return {
+      id: `mapped-${mappedTeacher.code}`,
+      nip: '',
+      nama: mappedTeacher.name,
+      mataPelajaran: mappedTeacher.subject,
+      jabatan: 'Guru Mata Pelajaran',
+      email: `${slug}@guru.sch.id`,
+      username: slug,
+      telepon: '',
+      status: 'GTY',
+    };
+  }
+
+  // 5. Role-aware fallback
   if (currentRole === 'guru_quran') {
     return guruList.find(isQuranGuruRecord) || guruList[0];
   }
@@ -257,7 +448,7 @@ export const resolveActiveAccountDisplay = (params: {
     }
     const readableFromHandle = fallbackHandle
       ? fallbackHandle
-          .split(/[._-]+/)
+          .split(/[._\s-]+/)
           .filter(Boolean)
           .map(w => w.charAt(0).toUpperCase() + w.slice(1))
           .join(' ')

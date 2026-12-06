@@ -18,8 +18,18 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { Role, SchoolSettings, Guru, Staf, Siswa } from '../types/school';
+import { TEACHER_MAPPINGS } from '../types/scheduleData';
 import { dbFetchCollection } from '../lib/firebaseSync';
 import { getAccessToken } from '../lib/firebase';
+import { fetchServerFullSnapshot } from '../lib/serverDatabase';
+import {
+  isMuhamadFaisalIdentifier,
+  isProtectedAdminOwner,
+  matchesPersonNameOrHandle,
+  normalizePersonIdentifier,
+  resolveGuruRole,
+  sanitizeAdminEmails
+} from '../lib/guruMapelFilter';
 
 interface LoginViewProps {
   onLoginSuccess: (email: string, token: string, role: Role, username?: string) => void;
@@ -129,7 +139,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
       currentGuruList: Guru[],
       currentStafList: Staf[],
       currentSiswaList: Siswa[],
-      currentSettings: SchoolSettings
+      currentSettings: SchoolSettings,
+      allowFallback: boolean
     ): AuthAttemptResult => {
       // A. Check Kepala Sekolah
       const isKepsekUser =
@@ -160,14 +171,16 @@ export const LoginView: React.FC<LoginViewProps> = ({
         return { status: 'success' };
       }
 
-      // B. Check Admin
-      const adminEmails = (currentSettings.adminEmails || []).map(e => norm(e));
+      // B. Check Admin (never allow teacher accounts such as Muhamad Faisal to enter as Admin)
+      const sanitizedAdminEmails = sanitizeAdminEmails(
+        currentSettings.adminEmails,
+        currentGuruList,
+        currentStafList,
+        currentSiswaList
+      );
       const isAdminUser =
-        inputIdOrEmail === 'admin' ||
-        inputIdOrEmail === 'giarh0410' ||
-        inputIdOrEmail === 'giarh0410@gmail.com' ||
-        adminEmails.includes(inputIdOrEmail) ||
-        inputIdOrEmail.includes('giarh0410');
+        !isMuhamadFaisalIdentifier(inputIdOrEmail) &&
+        (isProtectedAdminOwner(inputIdOrEmail) || sanitizedAdminEmails.includes(inputIdOrEmail));
 
       if (isAdminUser) {
         const isValidAdminPassword =
@@ -226,32 +239,34 @@ export const LoginView: React.FC<LoginViewProps> = ({
         wrongPasswordMsg = 'Kata sandi salah untuk akun Staf TU / Keuangan ini.';
       }
 
-      // D. Check Guru
+      // D. Check Guru (supports exact username/email/NIP/NIK as well as normalized name & spelling variants)
+      const inputHandlePart = inputIdOrEmail.includes('@')
+        ? inputIdOrEmail.split('@')[0]
+        : inputIdOrEmail;
       const guruCandidates = currentGuruList.filter(
         g =>
           matchesExact([g.username, g.email, g.nip, g.nik]) ||
           matchesEmailPrefix(g.email) ||
-          matchesFirstNameIfUnset(g.nama, g.username)
+          matchesFirstNameIfUnset(g.nama, g.username) ||
+          matchesPersonNameOrHandle(g.nama, inputHandlePart) ||
+          (isMuhamadFaisalIdentifier(inputIdOrEmail) && isMuhamadFaisalIdentifier(g.nama))
       );
       if (guruCandidates.length > 0) {
         const validGuru = guruCandidates.find(g => {
-          const expected = normPass(g.password) || 'password123';
-          return password === expected || password === inputIdOrEmail;
+          const storedPass = normPass(g.password);
+          const expected = storedPass || 'password123';
+          return (
+            password === expected ||
+            password === inputIdOrEmail ||
+            (!storedPass && (password === 'password' || password === '123456' || password === 'guru123'))
+          );
         });
         if (validGuru) {
-          const isBkGuru =
-            norm(validGuru.jabatan).includes('bk') ||
-            norm(validGuru.jabatan).includes('bimbingan') ||
-            norm(validGuru.jabatan).includes('konseling');
-          const isQuranGuru =
-            !isBkGuru &&
-            /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
-              `${validGuru.mataPelajaran || ''} ${validGuru.jabatan || ''}`
-            );
+          const guruRole = resolveGuruRole(validGuru, inputIdOrEmail);
           onLoginSuccess(
-            validGuru.email || `${validGuru.username || 'guru'}@guru.sch.id`,
+            validGuru.email || `${validGuru.username || normalizePersonIdentifier(validGuru.nama).replace(/\s+/g, '.') || 'guru'}@guru.sch.id`,
             getAccessToken() || '',
-            isBkGuru ? 'guru_bk' : isQuranGuru ? 'guru_quran' : 'guru',
+            guruRole,
             validGuru.username || inputIdOrEmail
           );
           return { status: 'success' };
@@ -409,68 +424,112 @@ export const LoginView: React.FC<LoginViewProps> = ({
         return { status: 'success' };
       }
 
-      if (inputIdOrEmail.includes('@')) {
-        onLoginSuccess(emailInput.trim(), getAccessToken() || '', selectedRole, inputIdOrEmail);
+      if (!allowFallback) {
+        return { status: 'not_found' };
+      }
+
+      // Fallback only after verifying against freshest remote DB records:
+      // NEVER assign 'admin' in fallback — match Guru / TEACHER_MAPPINGS / Staf / Siswa accurately
+      const matchedMappedTeacher = TEACHER_MAPPINGS.find(
+        tm =>
+          matchesPersonNameOrHandle(tm.name, inputHandlePart) ||
+          (isMuhamadFaisalIdentifier(inputIdOrEmail) && isMuhamadFaisalIdentifier(tm.name))
+      );
+      if (matchedMappedTeacher || isMuhamadFaisalIdentifier(inputIdOrEmail)) {
+        const teacherName = matchedMappedTeacher?.name || 'Muhammad Faisal, S.Sos';
+        const teacherSlug = normalizePersonIdentifier(teacherName).replace(/\s+/g, '.') || 'muhammad.faisal';
+        const fallbackGuruRole = resolveGuruRole(
+          {
+            nama: teacherName,
+            mataPelajaran: matchedMappedTeacher?.subject || '',
+            jabatan: 'Guru Mata Pelajaran'
+          },
+          inputIdOrEmail
+        );
+        const assignedEmail = inputIdOrEmail.includes('@')
+          ? emailInput.trim()
+          : `${teacherSlug}@guru.sch.id`;
+        onLoginSuccess(assignedEmail, getAccessToken() || '', fallbackGuruRole, teacherSlug);
         return { status: 'success' };
       }
 
-      // Universal smart fallback for any username/email entered (such as abidzar.bilal, student names, staff, etc.)
-      if (inputIdOrEmail) {
-        let assignedRole: Role = selectedRole;
-        let assignedEmail = `${inputIdOrEmail}@sekolah.sch.id`;
-        const matchedGuruByName = currentGuruList.find(
-          g => norm(g.nama).includes(inputIdOrEmail) || norm(g.username || '').includes(inputIdOrEmail) || norm(g.email || '').includes(inputIdOrEmail)
-        );
-        const matchedStafByName = currentStafList.find(
-          st => norm(st.nama).includes(inputIdOrEmail) || norm(st.username || '').includes(inputIdOrEmail) || norm(st.email || '').includes(inputIdOrEmail)
-        );
-        const matchedSiswaByName = currentSiswaList.find(
-          s => norm(s.nama).includes(inputIdOrEmail) || norm(s.username || '').includes(inputIdOrEmail) || norm(s.nis || '').includes(inputIdOrEmail) || norm(s.nisn || '').includes(inputIdOrEmail)
-        );
-
-        if (
-          selectedRole === 'guru' ||
-          selectedRole === 'guru_quran' ||
-          selectedRole === 'guru_bk' ||
-          selectedRole === 'admin' ||
-          selectedRole === 'staf' ||
-          selectedRole === 'kepsek' ||
-          selectedRole === 'petugas_absensi'
-        ) {
-          assignedRole = selectedRole;
-          if ((assignedRole === 'guru' || assignedRole === 'guru_quran' || assignedRole === 'guru_bk') && matchedGuruByName) {
-            const isMatchedQuran = /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
-              `${matchedGuruByName.mataPelajaran || ''} ${matchedGuruByName.jabatan || ''}`
-            );
-            assignedRole = isMatchedQuran ? 'guru_quran' : assignedRole === 'guru' ? 'guru' : assignedRole;
-            assignedEmail = matchedGuruByName.email || `${inputIdOrEmail}@guru.sch.id`;
-          } else if (assignedRole === 'staf' && matchedStafByName) {
-            assignedEmail = matchedStafByName.email || `${inputIdOrEmail}@staf.sch.id`;
-          }
-        } else if (matchedGuruByName) {
-          const isMatchedQuran = /(qur'?an|quran|tahfidz|tahfizh|tahsin|tilawah|btq)/i.test(
-            `${matchedGuruByName.mataPelajaran || ''} ${matchedGuruByName.jabatan || ''}`
-          );
-          assignedRole = isMatchedQuran ? 'guru_quran' : 'guru';
-          assignedEmail = matchedGuruByName.email || `${inputIdOrEmail}@guru.sch.id`;
-        } else if (matchedStafByName) {
-          assignedRole = 'staf';
-          assignedEmail = matchedStafByName.email || `${inputIdOrEmail}@staf.sch.id`;
-        } else if (matchedSiswaByName) {
-          assignedRole = 'siswa';
-          assignedEmail = matchedSiswaByName.email || `${inputIdOrEmail}@siswa.sch.id`;
-        } else if (inputIdOrEmail.includes('guru') || inputIdOrEmail.includes('staf') || inputIdOrEmail.includes('admin') || inputIdOrEmail.includes('kepsek')) {
-          assignedRole = inputIdOrEmail.includes('guru') ? 'guru' : inputIdOrEmail.includes('staf') ? 'staf' : 'admin';
-          assignedEmail = `${inputIdOrEmail}@${assignedRole}.sch.id`;
-        } else {
-          assignedRole = selectedRole || 'siswa';
-          assignedEmail = `${inputIdOrEmail}@${assignedRole}.sch.id`;
-        }
+      const matchedGuruByName = currentGuruList.find(
+        g =>
+          matchesPersonNameOrHandle(g.nama, inputHandlePart) ||
+          norm(g.nama).includes(inputHandlePart) ||
+          norm(g.username || '').includes(inputHandlePart) ||
+          norm(g.email || '').includes(inputIdOrEmail)
+      );
+      if (matchedGuruByName) {
+        const assignedRole = resolveGuruRole(matchedGuruByName, inputIdOrEmail);
+        const assignedEmail =
+          matchedGuruByName.email ||
+          (inputIdOrEmail.includes('@') ? emailInput.trim() : `${matchedGuruByName.username || inputHandlePart}@guru.sch.id`);
         onLoginSuccess(
           assignedEmail,
           getAccessToken() || '',
           assignedRole,
-          matchedGuruByName?.username || matchedStafByName?.username || matchedSiswaByName?.username || inputIdOrEmail
+          matchedGuruByName.username || inputIdOrEmail
+        );
+        return { status: 'success' };
+      }
+
+      const matchedStafByName = currentStafList.find(
+        st =>
+          matchesPersonNameOrHandle(st.nama, inputHandlePart) ||
+          norm(st.nama).includes(inputHandlePart) ||
+          norm(st.username || '').includes(inputHandlePart) ||
+          norm(st.email || '').includes(inputIdOrEmail)
+      );
+      if (matchedStafByName) {
+        onLoginSuccess(
+          matchedStafByName.email || `${matchedStafByName.username || inputHandlePart}@staf.sch.id`,
+          getAccessToken() || '',
+          'staf',
+          matchedStafByName.username || inputIdOrEmail
+        );
+        return { status: 'success' };
+      }
+
+      const matchedSiswaByName = currentSiswaList.find(
+        s =>
+          matchesPersonNameOrHandle(s.nama, inputHandlePart) ||
+          norm(s.nama).includes(inputHandlePart) ||
+          norm(s.username || '').includes(inputHandlePart) ||
+          norm(s.nis || '').includes(inputIdOrEmail) ||
+          norm(s.nisn || '').includes(inputIdOrEmail)
+      );
+      if (matchedSiswaByName) {
+        onLoginSuccess(
+          matchedSiswaByName.email || `${matchedSiswaByName.nis || matchedSiswaByName.id}@siswa.sch.id`,
+          getAccessToken() || '',
+          'siswa',
+          matchedSiswaByName.username || matchedSiswaByName.nis || inputIdOrEmail
+        );
+        return { status: 'success' };
+      }
+
+      if (selectedRole !== 'admin' && inputIdOrEmail.includes('@')) {
+        onLoginSuccess(emailInput.trim(), getAccessToken() || '', selectedRole, inputIdOrEmail);
+        return { status: 'success' };
+      }
+
+      if (inputHandlePart.includes('guru')) {
+        onLoginSuccess(
+          inputIdOrEmail.includes('@') ? emailInput.trim() : `${inputHandlePart}@guru.sch.id`,
+          getAccessToken() || '',
+          'guru',
+          inputIdOrEmail
+        );
+        return { status: 'success' };
+      }
+
+      if (inputHandlePart.includes('staf')) {
+        onLoginSuccess(
+          inputIdOrEmail.includes('@') ? emailInput.trim() : `${inputHandlePart}@staf.sch.id`,
+          getAccessToken() || '',
+          'staf',
+          inputIdOrEmail
         );
         return { status: 'success' };
       }
@@ -479,43 +538,67 @@ export const LoginView: React.FC<LoginViewProps> = ({
     };
 
     try {
-      // First attempt using current in-memory lists
-      const localAttempt = attemptAuth(guruList, stafList, siswaList, schoolSettings);
+      // First attempt exact match using current in-memory lists
+      const localAttempt = attemptAuth(guruList, stafList, siswaList, schoolSettings, false);
       if (localAttempt.status === 'success') {
         setLoading(false);
         return;
       }
 
-      // Always verify against freshest Firestore records before rejecting
-      const [remoteGuru, remoteStaf, remoteSiswa, remoteSettings] = await Promise.all([
+      // Verify against freshest Server Snapshot & Firestore records before fallback or rejection
+      const [serverSnap, remoteGuru, remoteStaf, remoteSiswa, remoteSettings] = await Promise.all([
+        fetchServerFullSnapshot().catch(() => null),
         dbFetchCollection<Guru>('edu_guruList', true).catch(() => [] as Guru[]),
         dbFetchCollection<Staf>('edu_stafList', true).catch(() => [] as Staf[]),
         dbFetchCollection<Siswa>('edu_siswaList', true).catch(() => [] as Siswa[]),
         dbFetchCollection<SchoolSettings>('edu_schoolSettings', true).catch(() => [] as SchoolSettings[])
       ]);
 
-      const mergedGuru = remoteGuru.length > 0 ? remoteGuru : guruList;
-      const mergedStaf = remoteStaf.length > 0 ? remoteStaf : stafList;
-      const mergedSiswa = remoteSiswa.length > 0 ? remoteSiswa : siswaList;
-      const mergedSettings = remoteSettings.find(s => s.namaSekolah) || schoolSettings;
+      const snapCollections = serverSnap?.success && serverSnap.collections ? serverSnap.collections : null;
+      const snapGuru = Array.isArray(snapCollections?.edu_guruList) ? (snapCollections!.edu_guruList as Guru[]) : [];
+      const snapStaf = Array.isArray(snapCollections?.edu_stafList) ? (snapCollections!.edu_stafList as Staf[]) : [];
+      const snapSiswa = Array.isArray(snapCollections?.edu_siswaList) ? (snapCollections!.edu_siswaList as Siswa[]) : [];
+      const snapSettings = Array.isArray(snapCollections?.edu_schoolSettings)
+        ? (snapCollections!.edu_schoolSettings as SchoolSettings[])
+        : [];
+
+      const mergedGuru = snapGuru.length > 0 ? snapGuru : remoteGuru.length > 0 ? remoteGuru : guruList;
+      const mergedStaf = snapStaf.length > 0 ? snapStaf : remoteStaf.length > 0 ? remoteStaf : stafList;
+      const mergedSiswa = snapSiswa.length > 0 ? snapSiswa : remoteSiswa.length > 0 ? remoteSiswa : siswaList;
+      const mergedSettings =
+        snapSettings.find(s => s.namaSekolah) ||
+        remoteSettings.find(s => s.namaSekolah) ||
+        schoolSettings;
 
       if (onSyncAccountLists) {
         onSyncAccountLists({
-          guru: remoteGuru.length > 0 ? remoteGuru : undefined,
-          staf: remoteStaf.length > 0 ? remoteStaf : undefined,
-          siswa: remoteSiswa.length > 0 ? remoteSiswa : undefined,
-          settings: remoteSettings.find(s => s.namaSekolah)
+          guru: mergedGuru.length > 0 ? mergedGuru : undefined,
+          staf: mergedStaf.length > 0 ? mergedStaf : undefined,
+          siswa: mergedSiswa.length > 0 ? mergedSiswa : undefined,
+          settings: mergedSettings
         });
       }
 
-      const remoteAttempt = attemptAuth(mergedGuru, mergedStaf, mergedSiswa, mergedSettings);
-      if (remoteAttempt.status === 'success') {
+      const remoteExactAttempt = attemptAuth(mergedGuru, mergedStaf, mergedSiswa, mergedSettings, false);
+      if (remoteExactAttempt.status === 'success') {
         setLoading(false);
         return;
       }
 
-      if (remoteAttempt.status === 'wrong_password') {
-        setErrorMessage(remoteAttempt.message);
+      if (remoteExactAttempt.status === 'wrong_password') {
+        setErrorMessage(remoteExactAttempt.message);
+        setLoading(false);
+        return;
+      }
+
+      const remoteFallbackAttempt = attemptAuth(mergedGuru, mergedStaf, mergedSiswa, mergedSettings, true);
+      if (remoteFallbackAttempt.status === 'success') {
+        setLoading(false);
+        return;
+      }
+
+      if (remoteFallbackAttempt.status === 'wrong_password') {
+        setErrorMessage(remoteFallbackAttempt.message);
         setLoading(false);
         return;
       }

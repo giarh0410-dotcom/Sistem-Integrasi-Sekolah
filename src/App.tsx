@@ -1,6 +1,14 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { LoginView } from './components/LoginView';
-import { findActiveGuruByEmail, filterBankSoalForGuru } from './lib/guruMapelFilter';
+import {
+  findActiveGuruByEmail,
+  filterBankSoalForGuru,
+  isMuhamadFaisalIdentifier,
+  isProtectedAdminOwner,
+  matchesPersonNameOrHandle,
+  resolveGuruRole,
+  sanitizeAdminEmails
+} from './lib/guruMapelFilter';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   importer: () => Promise<{ default: T }>
@@ -436,12 +444,14 @@ export default function App() {
     const syncEmail = typeof rawSyncEmail === 'string' && (rawSyncEmail.includes('belajar.id') || rawSyncEmail.includes('giar.hermawan4')) 
       ? 'giarh0410@gmail.com' 
       : (typeof rawSyncEmail === 'string' ? rawSyncEmail : 'giarh0410@gmail.com');
-    const admins = saved && Array.isArray(saved.adminEmails) && saved.adminEmails.length > 0 
-      ? saved.adminEmails.map((e: unknown) => {
-          const emailStr = typeof e === 'string' ? e : String(e || '');
-          return emailStr.includes('belajar.id') || emailStr.includes('giar.hermawan4') ? 'giarh0410@gmail.com' : emailStr;
-        })
-      : ['giarh0410@gmail.com'];
+    const admins = sanitizeAdminEmails(
+      saved && Array.isArray(saved.adminEmails) && saved.adminEmails.length > 0
+        ? saved.adminEmails
+        : ['giarh0410@gmail.com'],
+      guruList,
+      stafList,
+      siswaList
+    );
 
     const normalizedSettings = {
       ...INITIAL_SCHOOL_SETTINGS,
@@ -497,7 +507,8 @@ export default function App() {
         const isSiswaForceCleared = localStorage.getItem('edu_siswa_force_clear') === 'true' || isSystemReset;
         if (isSystemReset) return;
 
-        const [guruData, stafData, siswaData, settingsData] = await Promise.all([
+        const [serverSnap, guruData, stafData, siswaData, settingsData] = await Promise.all([
+          fetchServerFullSnapshot().catch(() => null),
           dbFetchCollection<Guru>('edu_guruList', true).catch(() => []),
           dbFetchCollection<Staf>('edu_stafList', true).catch(() => []),
           isSiswaForceCleared ? Promise.resolve([] as Siswa[]) : dbFetchCollection<Siswa>('edu_siswaList', true).catch(() => []),
@@ -505,12 +516,37 @@ export default function App() {
         ]);
 
         if (!active) return;
-        if (guruData.length > 0) setGuruList(guruData);
-        if (stafData.length > 0) setStafList(stafData);
-        if (!isSiswaForceCleared && siswaData.length > 0) setSiswaList(siswaData);
-        if (settingsData.length > 0) {
-          const foundSetting = settingsData.find(s => s.namaSekolah);
-          if (foundSetting) setSchoolSettings(prev => ({ ...prev, ...foundSetting }));
+        const snapCols = serverSnap?.success && serverSnap.collections ? serverSnap.collections : null;
+        const resolvedGuru = Array.isArray(snapCols?.edu_guruList) && snapCols!.edu_guruList.length > 0
+          ? (snapCols!.edu_guruList as Guru[])
+          : guruData;
+        const resolvedStaf = Array.isArray(snapCols?.edu_stafList) && snapCols!.edu_stafList.length > 0
+          ? (snapCols!.edu_stafList as Staf[])
+          : stafData;
+        const resolvedSiswa = isSiswaForceCleared
+          ? []
+          : Array.isArray(snapCols?.edu_siswaList) && snapCols!.edu_siswaList.length > 0
+          ? (snapCols!.edu_siswaList as Siswa[])
+          : siswaData;
+        const snapSettings = Array.isArray(snapCols?.edu_schoolSettings)
+          ? (snapCols!.edu_schoolSettings as SchoolSettings[])
+          : [];
+        const foundSetting = snapSettings.find(s => s.namaSekolah) || settingsData.find(s => s.namaSekolah);
+
+        if (resolvedGuru.length > 0) setGuruList(resolvedGuru);
+        if (resolvedStaf.length > 0) setStafList(resolvedStaf);
+        if (!isSiswaForceCleared && resolvedSiswa.length > 0) setSiswaList(resolvedSiswa);
+        if (foundSetting) {
+          setSchoolSettings(prev => ({
+            ...prev,
+            ...foundSetting,
+            adminEmails: sanitizeAdminEmails(
+              foundSetting.adminEmails,
+              resolvedGuru.length > 0 ? resolvedGuru : guruList,
+              resolvedStaf.length > 0 ? resolvedStaf : stafList,
+              resolvedSiswa.length > 0 ? resolvedSiswa : siswaList
+            )
+          }));
         }
       } catch {
         // Fallback silently to localStorage/initial lists
@@ -720,8 +756,17 @@ export default function App() {
             if (settingsRes.data.length > 0) {
               const foundSetting = settingsRes.data.find(s => s.namaSekolah);
               if (foundSetting) {
-                remoteSettingsHashRef.current = canonicalStringify(foundSetting);
-                setSchoolSettings(foundSetting);
+                const sanitizedFound: SchoolSettings = {
+                  ...foundSetting,
+                  adminEmails: sanitizeAdminEmails(
+                    foundSetting.adminEmails,
+                    guruRes.data.length > 0 ? guruRes.data : guruList,
+                    stafList,
+                    siswaRes.data.length > 0 ? siswaRes.data : siswaList
+                  )
+                };
+                remoteSettingsHashRef.current = canonicalStringify(sanitizedFound);
+                setSchoolSettings(sanitizedFound);
               }
             }
 
@@ -968,8 +1013,17 @@ export default function App() {
           if (settingsRes.ok && settingsRes.data.length > 0) {
             const foundSetting = settingsRes.data.find(s => s.namaSekolah);
             if (foundSetting) {
-              remoteSettingsHashRef.current = canonicalStringify({ id: 'current', ...foundSetting });
-              setSchoolSettings(foundSetting);
+              const sanitizedFound: SchoolSettings = {
+                ...foundSetting,
+                adminEmails: sanitizeAdminEmails(
+                  foundSetting.adminEmails,
+                  guruRes.data.length > 0 ? guruRes.data : guruList,
+                  stafRes.data.length > 0 ? stafRes.data : stafList,
+                  siswaRes.data.length > 0 ? siswaRes.data : siswaList
+                )
+              };
+              remoteSettingsHashRef.current = canonicalStringify({ id: 'current', ...sanitizedFound });
+              setSchoolSettings(sanitizedFound);
             }
           } else if (settingsRes.ok) {
             const payload = { id: 'current', ...schoolSettings };
@@ -1386,11 +1440,15 @@ export default function App() {
         'current',
         (data) => {
           if (data) {
-            const incomingHash = canonicalStringify({ id: 'current', ...data });
+            const sanitizedData: SchoolSettings = {
+              ...data,
+              adminEmails: sanitizeAdminEmails(data.adminEmails, guruList, stafList, siswaList)
+            };
+            const incomingHash = canonicalStringify({ id: 'current', ...sanitizedData });
             remoteSettingsHashRef.current = incomingHash;
             setSchoolSettings((prev) => {
               if (canonicalStringify({ id: 'current', ...prev }) !== incomingHash) {
-                return data;
+                return sanitizedData;
               }
               return prev;
             });
@@ -1552,6 +1610,29 @@ export default function App() {
     safeSetStorageItem('edu_loginUsername', loginUsername || '');
   }, [isLoggedIn, currentRole, userEmail, loginUsername]);
 
+  // Ensure teacher accounts (especially Muhamad Faisal) are never stuck in admin role from stale sessions
+  useEffect(() => {
+    if (!isLoggedIn || currentRole !== 'admin') return;
+    if (isProtectedAdminOwner(userEmail) || isProtectedAdminOwner(loginUsername)) return;
+
+    const identifier = loginUsername || userEmail;
+    const isFaisal = isMuhamadFaisalIdentifier(loginUsername) || isMuhamadFaisalIdentifier(userEmail);
+    const matchedGuru = guruList.find(g => {
+      const ge = (g.email || '').trim().toLowerCase();
+      const gu = (g.username || '').trim().toLowerCase();
+      const uLower = (userEmail || '').trim().toLowerCase();
+      const lLower = (loginUsername || '').trim().toLowerCase();
+      return (
+        (lLower && (gu === lLower || ge === lLower || matchesPersonNameOrHandle(g.nama, lLower))) ||
+        (uLower && (ge === uLower || gu === uLower || matchesPersonNameOrHandle(g.nama, uLower)))
+      );
+    });
+
+    if (isFaisal || matchedGuru) {
+      setCurrentRole(resolveGuruRole(matchedGuru, identifier));
+    }
+  }, [isLoggedIn, currentRole, userEmail, loginUsername, guruList]);
+
   // Auto initialize Google OAuth listener
   useEffect(() => {
     initAuth(
@@ -1565,12 +1646,46 @@ export default function App() {
         if (savedLoggedIn && savedRole !== 'admin') {
           return;
         }
-        if (user.email) {
-          setUserEmail(user.email);
+        const authEmail = (user.email || '').trim();
+        if (authEmail) {
+          setUserEmail(authEmail);
         }
         if (!savedLoggedIn) {
+          const authEmailLower = authEmail.toLowerCase();
+          const sanitizedAdmins = sanitizeAdminEmails(
+            schoolSettings.adminEmails,
+            guruList,
+            stafList,
+            siswaList
+          );
+          if (isProtectedAdminOwner(authEmailLower) || (!isMuhamadFaisalIdentifier(authEmailLower) && sanitizedAdmins.includes(authEmailLower))) {
+            setIsLoggedIn(true);
+            setCurrentRole('admin');
+            return;
+          }
+          const matchedGuru = guruList.find(g => {
+            const ge = (g.email || '').trim().toLowerCase();
+            return (ge && ge === authEmailLower) || matchesPersonNameOrHandle(g.nama, authEmailLower);
+          });
+          if (isMuhamadFaisalIdentifier(authEmailLower) || matchedGuru) {
+            setIsLoggedIn(true);
+            setCurrentRole(resolveGuruRole(matchedGuru, authEmailLower));
+            return;
+          }
+          const matchedStaf = stafList.find(st => (st.email || '').trim().toLowerCase() === authEmailLower);
+          if (matchedStaf) {
+            setIsLoggedIn(true);
+            setCurrentRole('staf');
+            return;
+          }
+          const matchedSiswa = siswaList.find(s => (s.email || '').trim().toLowerCase() === authEmailLower);
+          if (matchedSiswa) {
+            setIsLoggedIn(true);
+            setCurrentRole('siswa');
+            return;
+          }
           setIsLoggedIn(true);
-          setCurrentRole('admin');
+          setCurrentRole('guru');
         }
       },
       () => {
@@ -1653,8 +1768,15 @@ export default function App() {
     if (Array.isArray(collections['edu_schoolSettings']) && collections['edu_schoolSettings'].length > 0) {
       const loadedSetting = collections['edu_schoolSettings'][0] as SchoolSettings;
       if (loadedSetting) {
-        remoteSettingsHashRef.current = canonicalStringify({ id: 'current', ...loadedSetting });
-        setSchoolSettings(prev => ({ ...prev, ...loadedSetting }));
+        const nextGuru = Array.isArray(collections['edu_guruList']) ? (collections['edu_guruList'] as Guru[]) : guruList;
+        const nextStaf = Array.isArray(collections['edu_stafList']) ? (collections['edu_stafList'] as Staf[]) : stafList;
+        const nextSiswa = Array.isArray(collections['edu_siswaList']) ? (collections['edu_siswaList'] as Siswa[]) : siswaList;
+        const sanitizedSetting: SchoolSettings = {
+          ...loadedSetting,
+          adminEmails: sanitizeAdminEmails(loadedSetting.adminEmails, nextGuru, nextStaf, nextSiswa)
+        };
+        remoteSettingsHashRef.current = canonicalStringify({ id: 'current', ...sanitizedSetting });
+        setSchoolSettings(prev => ({ ...prev, ...sanitizedSetting }));
       }
     }
   };
@@ -1834,7 +1956,18 @@ export default function App() {
           if (guru && guru.length > 0) setGuruList(guru);
           if (staf && staf.length > 0) setStafList(staf);
           if (siswa && siswa.length > 0) setSiswaList(siswa);
-          if (settings) setSchoolSettings(prev => ({ ...prev, ...settings }));
+          if (settings) {
+            setSchoolSettings(prev => ({
+              ...prev,
+              ...settings,
+              adminEmails: sanitizeAdminEmails(
+                settings.adminEmails,
+                guru && guru.length > 0 ? guru : guruList,
+                staf && staf.length > 0 ? staf : stafList,
+                siswa && siswa.length > 0 ? siswa : siswaList
+              )
+            }));
+          }
         }}
       />
     );

@@ -45,7 +45,8 @@ import {
   Globe,
   Target,
   Database,
-  Library
+  Library,
+  KeyRound
 } from 'lucide-react';
 import { Role, SubTab, AbsensiSubTab, CbtSubTab, KeuanganSubTab, AdministrasiSubTab, PengaturanSubTab, RaporSubTab, PerpustakaanSubTab, Guru, Staf, Siswa, SchoolSettings } from '../types/school';
 import { resolveActiveAccountDisplay } from '../lib/guruMapelFilter';
@@ -1852,6 +1853,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <Clock className="w-3.5 h-3.5 text-amber-400" />
                           <span>Jadwal Masuk/Pulang</span>
                         </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setActiveTab('pengaturan');
+                          if (setPengaturanSubTab) setPengaturanSubTab('keamanan');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          pengaturanSubTab === 'keamanan'
+                            ? 'bg-sky-600/15 text-sky-300 border border-sky-500/30 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <KeyRound className="w-3.5 h-3.5 text-sky-400" />
+                          <span>Password Admin</span>
+                        </div>
+                        <span className="text-[9px] bg-sky-500/20 text-sky-300 border border-sky-500/30 px-1 py-0.5 rounded font-bold">
+                          Keamanan
+                        </span>
                       </button>
 
 

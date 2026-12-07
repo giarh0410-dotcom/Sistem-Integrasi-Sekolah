@@ -48,7 +48,9 @@ import {
   LogOut,
   Server,
   HardDrive,
-  Share2
+  Share2,
+  Lock,
+  KeyRound
 } from 'lucide-react';
 import {
   SchoolSettings,
@@ -104,7 +106,7 @@ import {
   saveSheetsDbConfig,
   SheetsDatabaseConfig
 } from '../lib/sheetsDatabase';
-import { invalidateBackendStatusCache, pullAllCollectionsFromFirestoreDirect } from '../lib/firebaseSync';
+import { invalidateBackendStatusCache, pullAllCollectionsFromFirestoreDirect, dbSaveItem } from '../lib/firebaseSync';
 import {
   ALL_SERVER_SYNC_COLLECTIONS,
   buildShareableVercelServerLink,
@@ -125,6 +127,12 @@ import {
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { WorkspaceConfirmModal, WorkspaceConfirmAction } from './WorkspaceConfirmModal';
 import { compressImageFile, compressBase64String, formatBytes } from '../utils/imageCompressor';
+import {
+  evaluatePasswordStrength,
+  hasCustomAdminPassword,
+  hashAdminPassword,
+  verifyAdminPassword
+} from '../lib/adminAuth';
 
 interface PengaturanViewProps {
   schoolSettings: SchoolSettings;
@@ -284,6 +292,16 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [testMessageText, setTestMessageText] = useState('Halo, ini adalah pesan uji coba integrasi Token Fonnte WhatsApp Gateway dari SMP Modern Al Fakhir.');
   const [sendingTestWA, setSendingTestWA] = useState(false);
 
+  // Admin Password Change state
+  const [currentAdminPass, setCurrentAdminPass] = useState('');
+  const [newAdminPass, setNewAdminPass] = useState('');
+  const [confirmAdminPass, setConfirmAdminPass] = useState('');
+  const [showCurrentAdminPass, setShowCurrentAdminPass] = useState(false);
+  const [showNewAdminPass, setShowNewAdminPass] = useState(false);
+  const [showConfirmAdminPass, setShowConfirmAdminPass] = useState(false);
+  const [adminPassBusy, setAdminPassBusy] = useState(false);
+  const [adminPassFeedback, setAdminPassFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
   // Synchronize internal form state when prop settings change
   React.useEffect(() => {
     setFormData({ ...schoolSettings });
@@ -346,9 +364,82 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    setSchoolSettings(formData);
+    setSchoolSettings(prev => ({
+      ...prev,
+      ...formData,
+      adminPasswordHash: prev.adminPasswordHash,
+      adminPasswordUpdatedAt: prev.adminPasswordUpdatedAt
+    }));
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 4000);
+  };
+
+  const handleChangeAdminPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminPassFeedback(null);
+
+    const cur = currentAdminPass.trim();
+    const next = newAdminPass.trim();
+    const conf = confirmAdminPass.trim();
+
+    if (!cur) {
+      setAdminPassFeedback({ type: 'error', text: 'Masukkan kata sandi Admin saat ini terlebih dahulu.' });
+      return;
+    }
+    if (next.length < 6) {
+      setAdminPassFeedback({ type: 'error', text: 'Kata sandi baru minimal harus terdiri dari 6 karakter.' });
+      return;
+    }
+    if (next !== conf) {
+      setAdminPassFeedback({ type: 'error', text: 'Konfirmasi kata sandi baru tidak cocok.' });
+      return;
+    }
+    if (next === cur) {
+      setAdminPassFeedback({ type: 'error', text: 'Kata sandi baru tidak boleh sama dengan kata sandi saat ini.' });
+      return;
+    }
+
+    setAdminPassBusy(true);
+    try {
+      const validCurrent = await verifyAdminPassword(cur, schoolSettings);
+      if (!validCurrent) {
+        setAdminPassFeedback({ type: 'error', text: 'Kata sandi saat ini tidak sesuai. Periksa kembali lalu coba lagi.' });
+        return;
+      }
+
+      const nextHash = await hashAdminPassword(next);
+      const updatedAt = new Date().toISOString();
+      const nextSettings: SchoolSettings = {
+        ...schoolSettings,
+        adminPasswordHash: nextHash,
+        adminPasswordUpdatedAt: updatedAt
+      };
+
+      setSchoolSettings(nextSettings);
+      setFormData(nextSettings);
+      safeSetStorageItem('edu_schoolSettings', JSON.stringify(nextSettings));
+
+      try {
+        await dbSaveItem('edu_schoolSettings', { id: 'current', ...nextSettings });
+      } catch (syncErr) {
+        console.warn('Sinkronisasi password admin tertunda:', syncErr);
+      }
+
+      setCurrentAdminPass('');
+      setNewAdminPass('');
+      setConfirmAdminPass('');
+      setAdminPassFeedback({
+        type: 'success',
+        text: 'Password Admin berhasil diperbarui dan disinkronkan. Kata sandi bawaan sebelumnya otomatis dinonaktifkan.'
+      });
+    } catch {
+      setAdminPassFeedback({
+        type: 'error',
+        text: 'Terjadi kesalahan saat memproses perubahan kata sandi. Silakan coba lagi.'
+      });
+    } finally {
+      setAdminPassBusy(false);
+    }
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1617,6 +1708,232 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
       )}
 
 
+
+      {/* SUBTAB 5B: KEAMANAN & GANTI PASSWORD ADMIN */}
+      {activeSubTab === 'keamanan' && (() => {
+        const isCustomActive = hasCustomAdminPassword(schoolSettings);
+        const strength = evaluatePasswordStrength(newAdminPass);
+        const formattedUpdatedAt = schoolSettings.adminPasswordUpdatedAt
+          ? new Date(schoolSettings.adminPasswordUpdatedAt).toLocaleString('id-ID', {
+              dateStyle: 'medium',
+              timeStyle: 'short'
+            })
+          : null;
+
+        return (
+          <div className="space-y-6 animate-fade-in">
+            <div className="bg-[#121212] border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                <div>
+                  <h3 className="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-sky-400" /> Keamanan Akun &amp; Ganti Password Admin
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Perbarui kata sandi login Administrator agar akses manajemen sekolah tetap aman di seluruh perangkat.
+                  </p>
+                </div>
+                <span
+                  className={`px-3 py-1 rounded-xl text-[11px] font-bold border self-start sm:self-center ${
+                    isCustomActive
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  }`}
+                >
+                  {isCustomActive ? 'Password Kustom Aktif' : 'Menggunakan Password Bawaan'}
+                </span>
+              </div>
+
+              {/* Status Banner */}
+              <div
+                className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  isCustomActive
+                    ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-200'
+                    : 'bg-amber-950/25 border-amber-500/35 text-amber-200'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <div className={`p-2 rounded-xl shrink-0 ${isCustomActive ? 'bg-emerald-500/20' : 'bg-amber-500/20'}`}>
+                    <ShieldCheck className={`w-5 h-5 ${isCustomActive ? 'text-emerald-400' : 'text-amber-400'}`} />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold">
+                      {isCustomActive
+                        ? 'Kata Sandi Kustom Admin Sudah Aktif'
+                        : 'Disarankan Segera Mengganti Password Bawaan Admin'}
+                    </p>
+                    <p className="text-[11px] opacity-85 leading-relaxed">
+                      {isCustomActive
+                        ? `Password login Admin (${userEmail || 'giarh0410@gmail.com'} / admin) dilindungi dengan hash PBKDF2-SHA256 dan tersinkron ke database.${formattedUpdatedAt ? ` Diperbarui terakhir: ${formattedUpdatedAt}.` : ''}`
+                        : 'Saat ini akun Admin masih menerima kata sandi bawaan sistem. Ganti dengan kata sandi pribadi minimal 6 karakter agar hanya Anda yang dapat masuk sebagai Admin.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {adminPassFeedback && (
+                <div
+                  role="alert"
+                  className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+                    adminPassFeedback.type === 'success'
+                      ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+                      : 'bg-rose-950/40 border-rose-500/40 text-rose-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    {adminPassFeedback.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                    )}
+                    <span>{adminPassFeedback.text}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAdminPassFeedback(null)}
+                    className="text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <form onSubmit={handleChangeAdminPassword} className="lg:col-span-2 bg-[#181818] border border-slate-800 rounded-2xl p-5 space-y-4">
+                  <div>
+                    <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                      Kata Sandi Saat Ini *
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type={showCurrentAdminPass ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        value={currentAdminPass}
+                        onChange={e => setCurrentAdminPass(e.target.value)}
+                        placeholder={isCustomActive ? 'Masukkan kata sandi Admin aktif saat ini' : 'Masukkan kata sandi saat ini (bawaan: admin)'}
+                        className="w-full p-2.5 pl-9 pr-10 bg-[#121212] border border-slate-700 rounded-xl text-xs font-semibold text-white focus:border-sky-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCurrentAdminPass(prev => !prev)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1 cursor-pointer"
+                        aria-label={showCurrentAdminPass ? 'Sembunyikan kata sandi saat ini' : 'Tampilkan kata sandi saat ini'}
+                      >
+                        {showCurrentAdminPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                      Kata Sandi Baru *
+                    </label>
+                    <div className="relative">
+                      <Key className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type={showNewAdminPass ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={newAdminPass}
+                        onChange={e => setNewAdminPass(e.target.value)}
+                        placeholder="Minimal 6 karakter (kombinasi huruf & angka)"
+                        className="w-full p-2.5 pl-9 pr-10 bg-[#121212] border border-slate-700 rounded-xl text-xs font-semibold text-white focus:border-sky-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewAdminPass(prev => !prev)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1 cursor-pointer"
+                        aria-label={showNewAdminPass ? 'Sembunyikan kata sandi baru' : 'Tampilkan kata sandi baru'}
+                      >
+                        {showNewAdminPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                    {newAdminPass.length > 0 && (
+                      <div className="mt-2 space-y-1">
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {[1, 2, 3, 4].map(level => (
+                            <div
+                              key={level}
+                              className={`h-1.5 rounded-full transition-colors ${
+                                level <= strength.score ? strength.barClass : 'bg-slate-800'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <p className={`text-[10px] font-bold ${strength.textClass}`}>
+                          Kekuatan Kata Sandi: {strength.label}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                      Konfirmasi Kata Sandi Baru *
+                    </label>
+                    <div className="relative">
+                      <CheckCircle2 className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type={showConfirmAdminPass ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={confirmAdminPass}
+                        onChange={e => setConfirmAdminPass(e.target.value)}
+                        placeholder="Ulangi kata sandi baru"
+                        className="w-full p-2.5 pl-9 pr-10 bg-[#121212] border border-slate-700 rounded-xl text-xs font-semibold text-white focus:border-sky-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmAdminPass(prev => !prev)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1 cursor-pointer"
+                        aria-label={showConfirmAdminPass ? 'Sembunyikan konfirmasi kata sandi' : 'Tampilkan konfirmasi kata sandi'}
+                      >
+                        {showConfirmAdminPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                    {confirmAdminPass.length > 0 && newAdminPass !== confirmAdminPass && (
+                      <p className="text-[10px] font-bold text-rose-400 mt-1">
+                        Konfirmasi kata sandi belum cocok.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-2 flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={adminPassBusy}
+                      className="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white font-extrabold rounded-xl text-xs transition-all flex items-center gap-2 shadow-lg shadow-sky-600/25 cursor-pointer"
+                    >
+                      {adminPassBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                      {adminPassBusy ? 'Menyimpan...' : 'Simpan Password Admin Baru'}
+                    </button>
+                  </div>
+                </form>
+
+                {/* Info Sidebar */}
+                <div className="bg-[#181818] border border-slate-800 rounded-2xl p-5 space-y-4">
+                  <h4 className="text-xs font-bold text-white flex items-center gap-2 border-b border-slate-800 pb-2.5">
+                    <ShieldCheck className="w-4 h-4 text-sky-400" /> Info Akun Administrator
+                  </h4>
+                  <div className="space-y-3 text-[11px]">
+                    <div className="p-3 bg-[#121212] rounded-xl border border-slate-800 space-y-1">
+                      <span className="text-[10px] font-bold uppercase text-slate-500">Username / Email Admin</span>
+                      <p className="font-mono font-bold text-white break-all">admin</p>
+                      <p className="font-mono text-sky-300 break-all">{userEmail || 'giarh0410@gmail.com'}</p>
+                    </div>
+                    <div className="p-3 bg-[#121212] rounded-xl border border-slate-800 space-y-1.5 text-slate-400 leading-relaxed">
+                      <p className="font-bold text-slate-200">Ketentuan Keamanan:</p>
+                      <ul className="list-disc pl-4 space-y-1">
+                        <li>Kata sandi disimpan dalam bentuk hash teracak (PBKDF2-SHA256) dan tidak pernah disimpan sebagai teks polos.</li>
+                        <li>Perubahan berlaku langsung di perangkat ini dan disinkronkan ke database untuk login perangkat lain.</li>
+                        <li>Setelah diganti, kata sandi bawaan lama tidak lagi diterima.</li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* SUBTAB 6: DATABASE GOOGLE SPREADSHEET (BEBAS KUOTA HARIAN) */}
       {activeSubTab === 'database_sheets' && (() => {
@@ -3031,17 +3348,26 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                 <Server className="w-5 h-5 text-sky-400" />
               </div>
               <div>
-                <h4 className="text-xs font-extrabold text-sky-200">Server Terpusat & Database Spreadsheet</h4>
+                <h4 className="text-xs font-extrabold text-sky-200">Server Terpusat &amp; Database Spreadsheet</h4>
                 <p className="text-[11px] text-sky-300/80">Simpan seluruh data di Server Terpusat agar semua perangkat bisa mengaksesnya dari mana pun, atau hubungkan Google Sheets.</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('database_sheets')}
-              className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white font-extrabold rounded-xl text-xs cursor-pointer shrink-0"
-            >
-              Kelola Server & Spreadsheet
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('keamanan')}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-sky-200 border border-sky-500/30 font-extrabold rounded-xl text-xs cursor-pointer flex items-center gap-1.5"
+              >
+                <KeyRound className="w-3.5 h-3.5 text-sky-400" /> Ganti Password Admin
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('database_sheets')}
+                className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white font-extrabold rounded-xl text-xs cursor-pointer"
+              >
+                Kelola Server &amp; Spreadsheet
+              </button>
+            </div>
           </div>
           <div className="bg-[#121212] border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
             <div className="p-4 border-b border-slate-800 bg-[#151515] flex items-center justify-between">

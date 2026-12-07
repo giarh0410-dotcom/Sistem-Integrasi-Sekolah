@@ -30,6 +30,7 @@ import {
   resolveGuruRole,
   sanitizeAdminEmails
 } from '../lib/guruMapelFilter';
+import { verifyAdminPassword } from '../lib/adminAuth';
 
 interface LoginViewProps {
   onLoginSuccess: (email: string, token: string, role: Role, username?: string) => void;
@@ -135,13 +136,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
       | { status: 'wrong_password'; message: string }
       | { status: 'not_found' };
 
-    const attemptAuth = (
+    const attemptAuth = async (
       currentGuruList: Guru[],
       currentStafList: Staf[],
       currentSiswaList: Siswa[],
       currentSettings: SchoolSettings,
       allowFallback: boolean
-    ): AuthAttemptResult => {
+    ): Promise<AuthAttemptResult> => {
       // A. Check Kepala Sekolah
       const isKepsekUser =
         inputIdOrEmail === 'kepsek' ||
@@ -183,12 +184,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         (isProtectedAdminOwner(inputIdOrEmail) || sanitizedAdminEmails.includes(inputIdOrEmail));
 
       if (isAdminUser) {
-        const isValidAdminPassword =
-          password === 'admin' ||
-          password === 'admin123' ||
-          password === 'password' ||
-          password === 'password123' ||
-          password === '123456';
+        const isValidAdminPassword = await verifyAdminPassword(password, currentSettings);
 
         if (!isValidAdminPassword) {
           return { status: 'wrong_password', message: 'Kata sandi salah untuk akun Admin Sekolah ini.' };
@@ -538,11 +534,23 @@ export const LoginView: React.FC<LoginViewProps> = ({
     };
 
     try {
-      // First attempt exact match using current in-memory lists
-      const localAttempt = attemptAuth(guruList, stafList, siswaList, schoolSettings, false);
-      if (localAttempt.status === 'success') {
-        setLoading(false);
-        return;
+      const sanitizedLocalAdmins = sanitizeAdminEmails(
+        schoolSettings.adminEmails,
+        guruList,
+        stafList,
+        siswaList
+      );
+      const isLikelyAdminInput =
+        !isMuhamadFaisalIdentifier(inputIdOrEmail) &&
+        (isProtectedAdminOwner(inputIdOrEmail) || sanitizedLocalAdmins.includes(inputIdOrEmail));
+
+      // Non-admin logins can fast-path with in-memory lists; admin logins always check freshest remote settings first
+      if (!isLikelyAdminInput) {
+        const localAttempt = await attemptAuth(guruList, stafList, siswaList, schoolSettings, false);
+        if (localAttempt.status === 'success') {
+          setLoading(false);
+          return;
+        }
       }
 
       // Verify against freshest Server Snapshot & Firestore records before fallback or rejection
@@ -565,10 +573,23 @@ export const LoginView: React.FC<LoginViewProps> = ({
       const mergedGuru = snapGuru.length > 0 ? snapGuru : remoteGuru.length > 0 ? remoteGuru : guruList;
       const mergedStaf = snapStaf.length > 0 ? snapStaf : remoteStaf.length > 0 ? remoteStaf : stafList;
       const mergedSiswa = snapSiswa.length > 0 ? snapSiswa : remoteSiswa.length > 0 ? remoteSiswa : siswaList;
-      const mergedSettings =
-        snapSettings.find(s => s.namaSekolah) ||
-        remoteSettings.find(s => s.namaSekolah) ||
-        schoolSettings;
+
+      const snapSetting = snapSettings.find(s => s.namaSekolah || s.adminPasswordHash);
+      const remoteSetting = remoteSettings.find(s => s.namaSekolah || s.adminPasswordHash);
+      const baseSettings = snapSetting || remoteSetting || schoolSettings;
+      const latestPasswordOwner = [snapSetting, remoteSetting, schoolSettings]
+        .filter((s): s is SchoolSettings => Boolean(s && s.adminPasswordHash))
+        .sort((a, b) =>
+          String(b.adminPasswordUpdatedAt || '').localeCompare(String(a.adminPasswordUpdatedAt || ''))
+        )[0];
+
+      const mergedSettings: SchoolSettings = latestPasswordOwner
+        ? {
+            ...baseSettings,
+            adminPasswordHash: latestPasswordOwner.adminPasswordHash,
+            adminPasswordUpdatedAt: latestPasswordOwner.adminPasswordUpdatedAt,
+          }
+        : baseSettings;
 
       if (onSyncAccountLists) {
         onSyncAccountLists({
@@ -579,7 +600,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         });
       }
 
-      const remoteExactAttempt = attemptAuth(mergedGuru, mergedStaf, mergedSiswa, mergedSettings, false);
+      const remoteExactAttempt = await attemptAuth(mergedGuru, mergedStaf, mergedSiswa, mergedSettings, false);
       if (remoteExactAttempt.status === 'success') {
         setLoading(false);
         return;
@@ -591,7 +612,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         return;
       }
 
-      const remoteFallbackAttempt = attemptAuth(mergedGuru, mergedStaf, mergedSiswa, mergedSettings, true);
+      const remoteFallbackAttempt = await attemptAuth(mergedGuru, mergedStaf, mergedSiswa, mergedSettings, true);
       if (remoteFallbackAttempt.status === 'success') {
         setLoading(false);
         return;

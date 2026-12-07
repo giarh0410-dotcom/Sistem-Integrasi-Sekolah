@@ -269,7 +269,10 @@
         "kepalaSekolah": { "type": "string" },
         "nipKepalaSekolah": { "type": "string" },
         "tahunAjaran": { "type": "string" },
-        "semesterAktif": { "type": "string" }
+        "semesterAktif": { "type": "string" },
+        "adminEmails": { "type": "array" },
+        "adminPasswordHash": { "type": "string" },
+        "adminPasswordUpdatedAt": { "type": "string" }
       },
       "required": ["namaSekolah", "npsn", "kepalaSekolah"]
     }

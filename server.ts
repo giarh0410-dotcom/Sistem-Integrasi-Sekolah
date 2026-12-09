@@ -1166,8 +1166,9 @@ app.delete('/api/db/:collection/:id', async (req, res) => {
   }
 });
 
-// Live CBT Monitoring Session Relay (in-memory + /tmp persistence for cross-browser resilience)
+// Live CBT Monitoring Session Relay (shared via MongoDB / RTDB / Firestore REST + disk fallback for Vercel serverless)
 const CBT_RELAY_FILE = '/tmp/cbt_live_sessions.json';
+const CBT_LIVE_COLLECTION = 'edu_cbtSesiAktifList';
 const liveCbtSessionsMap = new Map<string, any>();
 
 try {
@@ -1194,31 +1195,286 @@ const persistLiveRelayToDisk = () => {
   }
 };
 
-app.get('/api/cbt/live-sessions', (_req, res) => {
+let cachedAppletFirebaseConfig: { projectId: string; apiKey: string; firestoreDatabaseId: string } | null | undefined;
+function getAppletFirebaseConfig(): { projectId: string; apiKey: string; firestoreDatabaseId: string } | null {
+  if (cachedAppletFirebaseConfig !== undefined) return cachedAppletFirebaseConfig;
+  const candidatePaths = [
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    path.resolve(__dirname || process.cwd(), 'firebase-applet-config.json'),
+  ];
+  for (const cfgPath of candidatePaths) {
+    try {
+      if (fs.existsSync(cfgPath)) {
+        const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf-8'));
+        if (parsed?.projectId && parsed?.apiKey) {
+          cachedAppletFirebaseConfig = {
+            projectId: String(parsed.projectId),
+            apiKey: String(parsed.apiKey),
+            firestoreDatabaseId: String(parsed.firestoreDatabaseId || '(default)'),
+          };
+          return cachedAppletFirebaseConfig;
+        }
+      }
+    } catch {
+      // try next path
+    }
+  }
+  cachedAppletFirebaseConfig = null;
+  return null;
+}
+
+function serverToFirestoreValue(val: unknown): Record<string, any> {
+  if (val === null || val === undefined) return { nullValue: null };
+  if (typeof val === 'boolean') return { booleanValue: val };
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return { integerValue: '0' };
+    return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+  }
+  if (typeof val === 'string') return { stringValue: val };
+  if (Array.isArray(val)) {
+    return val.length > 0
+      ? { arrayValue: { values: val.map(serverToFirestoreValue) } }
+      : { arrayValue: {} };
+  }
+  if (typeof val === 'object') {
+    const fields: Record<string, any> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (v !== undefined) fields[k] = serverToFirestoreValue(v);
+    }
+    return Object.keys(fields).length > 0 ? { mapValue: { fields } } : { mapValue: {} };
+  }
+  return { stringValue: String(val) };
+}
+
+function serverFromFirestoreValue(fv: any): unknown {
+  if (!fv || typeof fv !== 'object') return null;
+  if ('nullValue' in fv) return null;
+  if ('booleanValue' in fv) return Boolean(fv.booleanValue);
+  if ('integerValue' in fv) return Number(fv.integerValue);
+  if ('doubleValue' in fv) return Number(fv.doubleValue);
+  if ('stringValue' in fv) return String(fv.stringValue);
+  if ('timestampValue' in fv) return String(fv.timestampValue);
+  if ('arrayValue' in fv) {
+    const vals = Array.isArray(fv.arrayValue?.values) ? fv.arrayValue.values : [];
+    return vals.map(serverFromFirestoreValue);
+  }
+  if ('mapValue' in fv) {
+    const fields = fv.mapValue?.fields || {};
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(fields)) {
+      out[k] = serverFromFirestoreValue(v);
+    }
+    return out;
+  }
+  return null;
+}
+
+async function fetchLiveSessionsFirestoreRest(): Promise<any[] | null> {
+  const cfg = getAppletFirebaseConfig();
+  if (!cfg) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const url = `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/${cfg.firestoreDatabaseId}/documents:runQuery?key=${encodeURIComponent(cfg.apiKey)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: CBT_LIVE_COLLECTION }],
+          limit: 300,
+        },
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{ document?: { name?: string; fields?: Record<string, any> } }>;
+    if (!Array.isArray(rows)) return [];
+    const docs: any[] = [];
+    for (const row of rows) {
+      const docItem = row?.document;
+      if (!docItem?.name) continue;
+      const docId = docItem.name.split('/').pop() || '';
+      const fields = docItem.fields || {};
+      const parsed: Record<string, any> = {};
+      for (const [k, v] of Object.entries(fields)) {
+        parsed[k] = serverFromFirestoreValue(v);
+      }
+      docs.push({ ...parsed, id: String(parsed.id || docId) });
+    }
+    return docs;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function upsertLiveSessionFirestoreRest(payload: Record<string, any>): Promise<boolean> {
+  const cfg = getAppletFirebaseConfig();
+  if (!cfg || !payload?.id) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const fields: Record<string, any> = {};
+    for (const [k, v] of Object.entries(payload)) {
+      if (v !== undefined) fields[k] = serverToFirestoreValue(v);
+    }
+    const url = `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/${cfg.firestoreDatabaseId}/documents/${encodeURIComponent(CBT_LIVE_COLLECTION)}/${encodeURIComponent(String(payload.id))}?key=${encodeURIComponent(cfg.apiKey)}`;
+    const res = await fetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields }),
+      signal: controller.signal,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function deleteLiveSessionFirestoreRest(docId: string): Promise<boolean> {
+  const cfg = getAppletFirebaseConfig();
+  if (!cfg || !docId) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const url = `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/${cfg.firestoreDatabaseId}/documents/${encodeURIComponent(CBT_LIVE_COLLECTION)}/${encodeURIComponent(docId)}?key=${encodeURIComponent(cfg.apiKey)}`;
+    const res = await fetch(url, { method: 'DELETE', signal: controller.signal });
+    return res.ok || res.status === 404;
+  } catch {
+    return false;
+  }
+}
+
+function mergeServerRelaySessions(lists: any[][]): any[] {
+  const byId = new Map<string, any>();
+  for (const list of lists) {
+    for (const item of list) {
+      if (!item || typeof item.id !== 'string' || !item.id.trim()) continue;
+      const existing = byId.get(item.id);
+      if (!existing) {
+        byId.set(item.id, item);
+        continue;
+      }
+      const tExisting = new Date(existing.updatedAt || existing.lastHeartbeat || 0).getTime();
+      const tIncoming = new Date(item.updatedAt || item.lastHeartbeat || 0).getTime();
+      if (tIncoming >= tExisting) {
+        byId.set(item.id, item);
+      }
+    }
+  }
+  return Array.from(byId.values());
+}
+
+app.get('/api/cbt/live-sessions', async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ sessions: Array.from(liveCbtSessionsMap.values()) });
+  const localItems = Array.from(liveCbtSessionsMap.values());
+  const diskItems = Array.from((serverDiskStore.get(CBT_LIVE_COLLECTION) || new Map()).values());
+  let sharedItems: any[] = [];
+
+  try {
+    const { db } = await tryGetMongoDb();
+    if (db) {
+      const docs = await db.collection<MongoStoredDoc>(CBT_LIVE_COLLECTION).find({}).toArray();
+      sharedItems = docs.map(normalizeMongoDocOut);
+    } else {
+      const rtdb = getNormalizedRtdbConfig();
+      if (rtdb) {
+        const raw = await rtdbFetchJson(rtdb, encodeURIComponent(CBT_LIVE_COLLECTION), { method: 'GET' });
+        sharedItems = normalizeRtdbCollectionOut(raw);
+      } else {
+        const fsItems = await fetchLiveSessionsFirestoreRest();
+        if (fsItems) sharedItems = fsItems;
+      }
+    }
+  } catch {
+    // fallback cleanly to local/disk mirror
+  }
+
+  const merged = mergeServerRelaySessions([localItems, diskItems, sharedItems]);
+  res.json({ sessions: merged });
 });
 
-app.post('/api/cbt/live-sessions', (req, res) => {
+app.post('/api/cbt/live-sessions', async (req, res) => {
   const payload = req.body;
   if (!payload || typeof payload.id !== 'string' || !payload.id.trim()) {
     return res.status(400).json({ error: 'Invalid session payload' });
   }
+  const cleanPayload = sanitizeMongoPayload(payload);
   const existing = liveCbtSessionsMap.get(payload.id);
   const existingTs = existing ? new Date(existing.updatedAt || existing.lastHeartbeat || 0).getTime() : 0;
   const incomingTs = new Date(payload.updatedAt || payload.lastHeartbeat || Date.now()).getTime();
   if (!existing || Number.isNaN(existingTs) || incomingTs >= existingTs) {
-    liveCbtSessionsMap.set(payload.id, payload);
+    liveCbtSessionsMap.set(payload.id, cleanPayload);
     persistLiveRelayToDisk();
+    const colMap = getOrCreateDiskCollection(CBT_LIVE_COLLECTION);
+    colMap.set(payload.id, { ...cleanPayload, id: payload.id });
+    if (!serverStorageLoc.ephemeral) {
+      void flushServerDiskStore();
+    }
   }
+
+  try {
+    const { db } = await tryGetMongoDb();
+    if (db) {
+      await db.collection<MongoStoredDoc>(CBT_LIVE_COLLECTION).replaceOne(
+        { _id: payload.id },
+        { ...cleanPayload, _id: payload.id, id: payload.id },
+        { upsert: true }
+      );
+    } else {
+      const rtdb = getNormalizedRtdbConfig();
+      if (rtdb) {
+        await rtdbFetchJson(
+          rtdb,
+          `${encodeURIComponent(CBT_LIVE_COLLECTION)}/${encodeRtdbKey(payload.id)}`,
+          { method: 'PUT', body: JSON.stringify({ ...cleanPayload, id: payload.id }) }
+        );
+      } else {
+        await upsertLiveSessionFirestoreRest({ ...cleanPayload, id: payload.id });
+      }
+    }
+  } catch {
+    // non-fatal; disk/memory relay still succeeded
+  }
+
   res.json({ success: true, session: liveCbtSessionsMap.get(payload.id) });
 });
 
-app.delete('/api/cbt/live-sessions/:id', (req, res) => {
+app.delete('/api/cbt/live-sessions/:id', async (req, res) => {
   const id = String(req.params.id || '');
   if (id) {
     liveCbtSessionsMap.delete(id);
     persistLiveRelayToDisk();
+    const colMap = serverDiskStore.get(CBT_LIVE_COLLECTION);
+    if (colMap) {
+      colMap.delete(id);
+      if (!serverStorageLoc.ephemeral) {
+        void flushServerDiskStore();
+      }
+    }
+    try {
+      const { db } = await tryGetMongoDb();
+      if (db) {
+        await db.collection<MongoStoredDoc>(CBT_LIVE_COLLECTION).deleteOne({ _id: id });
+      } else {
+        const rtdb = getNormalizedRtdbConfig();
+        if (rtdb) {
+          await rtdbFetchJson(
+            rtdb,
+            `${encodeURIComponent(CBT_LIVE_COLLECTION)}/${encodeRtdbKey(id)}`,
+            { method: 'DELETE' }
+          );
+        } else {
+          await deleteLiveSessionFirestoreRest(id);
+        }
+      }
+    } catch {
+      // non-fatal
+    }
   }
   res.json({ success: true });
 });

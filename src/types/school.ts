@@ -466,6 +466,7 @@ export interface HasilUjian {
 }
 
 export type StatusSesiCbt =
+  | 'Login / Siap Ujian'
   | 'Mengerjakan'
   | 'Peringatan Pelanggaran'
   | 'Dikunci Pengawas'

@@ -43,19 +43,22 @@ import {
 } from '../../types/school';
 import { isFirestoreQuotaError } from '../../lib/firebase';
 import {
-  dbDeleteItem,
   dbFetchCollection,
-  dbSaveItem,
-  dbSubscribeCollection,
-  saveLiveSesiServerRelay,
-  fetchLiveSesiServerRelay,
-  deleteLiveSesiServerRelay
+  dbSubscribeCollection
 } from '../../lib/firebaseSync';
+import {
+  CBT_MONITOR_CHANNEL_NAME,
+  CBT_SESI_AKTIF_STORAGE_KEY,
+  deleteCbtLiveSessionRecord,
+  fetchAllCbtLiveSessions,
+  mergeCbtSesiLists,
+  publishCbtLiveSessionRecord,
+  readLocalCbtSesiList
+} from '../../lib/cbtLiveSync';
 import { safeSetStorageJson } from '../../utils/safeStorage';
 import type { DenahRuangItem } from './DenahRuangUjian';
 
-export const CBT_SESI_AKTIF_STORAGE_KEY = 'edu_cbtSesiAktifList';
-export const CBT_MONITOR_CHANNEL_NAME = 'edu_cbt_live_monitor';
+export { CBT_SESI_AKTIF_STORAGE_KEY, CBT_MONITOR_CHANNEL_NAME };
 
 interface MonitoringUjianCbtProps {
   siswaList: Siswa[];
@@ -71,37 +74,10 @@ interface MonitoringUjianCbtProps {
 
 type ViewMode = 'tabel' | 'grid' | 'belum_mulai';
 
-function readLocalSesiList(): CbtSesiAktif[] {
-  try {
-    const raw = localStorage.getItem(CBT_SESI_AKTIF_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function mergeSesiLists(primary: CbtSesiAktif[], secondary: CbtSesiAktif[]): CbtSesiAktif[] {
-  const byId = new Map<string, CbtSesiAktif>();
-  [...secondary, ...primary].forEach(item => {
-    if (!item?.id) return;
-    const existing = byId.get(item.id);
-    if (!existing) {
-      byId.set(item.id, item);
-      return;
-    }
-    const tExisting = new Date(existing.updatedAt || existing.lastHeartbeat || 0).getTime();
-    const tIncoming = new Date(item.updatedAt || item.lastHeartbeat || 0).getTime();
-    if (tIncoming >= tExisting) {
-      byId.set(item.id, item);
-    }
-  });
-  return Array.from(byId.values()).sort((a, b) => {
-    const tA = new Date(a.updatedAt || a.lastHeartbeat || 0).getTime();
-    const tB = new Date(b.updatedAt || b.lastHeartbeat || 0).getTime();
-    return tB - tA;
-  });
+function getSessionTimestampMs(sesi?: Partial<CbtSesiAktif> | null): number {
+  if (!sesi) return 0;
+  const ts = new Date(sesi.updatedAt || sesi.lastHeartbeat || 0).getTime();
+  return Number.isNaN(ts) ? 0 : ts;
 }
 
 function formatRemainingTime(seconds: number): string {
@@ -140,7 +116,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
   onNavigateSubTab,
   onOpenKoreksiHasil
 }) => {
-  const [sesiList, setSesiList] = useState<CbtSesiAktif[]>(() => readLocalSesiList());
+  const [sesiList, setSesiList] = useState<CbtSesiAktif[]>(() => readLocalCbtSesiList());
   const [denahRuangList, setDenahRuangList] = useState<DenahRuangItem[]>(() => {
     try {
       const raw = localStorage.getItem('edu_denahRuangList');
@@ -203,7 +179,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
     };
   }, []);
 
-  // Subscribe to real-time Firestore collection + BroadcastChannel + StorageEvent + 15s fallback poll
+  // Subscribe to real-time Firestore collection + BroadcastChannel + StorageEvent + 6s multi-source poll
   useEffect(() => {
     const applyRemoteSessions = (remoteItems: CbtSesiAktif[]) => {
       const cleanRemote = remoteItems.filter(r => r?.id && !deletedIdsRef.current.has(r.id));
@@ -211,13 +187,12 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
       const cutoff = Date.now() - 20_000;
 
       setSesiList(prev => {
-        // Keep local sessions created/updated in the last 20s that are still in flight to Firestore
         const recentInFlight = prev.filter(p => {
           if (!p?.id || deletedIdsRef.current.has(p.id) || remoteIds.has(p.id)) return false;
-          const ts = new Date(p.updatedAt || p.lastHeartbeat || 0).getTime();
-          return !Number.isNaN(ts) && ts >= cutoff;
+          const ts = getSessionTimestampMs(p);
+          return ts > 0 && ts >= cutoff;
         });
-        const merged = mergeSesiLists(cleanRemote, recentInFlight);
+        const merged = mergeCbtSesiLists(cleanRemote, recentInFlight);
         safeSetStorageJson(CBT_SESI_AKTIF_STORAGE_KEY, merged);
         return merged;
       });
@@ -226,27 +201,16 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
     };
 
     const fetchServerNow = async () => {
-      const [fsRes, relayRes] = await Promise.allSettled([
-        dbFetchCollection<CbtSesiAktif>('edu_cbtSesiAktifList', true),
-        fetchLiveSesiServerRelay<CbtSesiAktif>()
-      ]);
-
-      const fsOk = fsRes.status === 'fulfilled' && Array.isArray(fsRes.value);
-      const relayOk = relayRes.status === 'fulfilled' && relayRes.value.ok;
-      const fsItems = fsOk ? fsRes.value : [];
-      const relayItems = relayOk ? relayRes.value.items : [];
-
-      if (fsOk || relayOk) {
-        const mergedRemote = mergeSesiLists(fsItems, relayItems);
-        applyRemoteSessions(mergedRemote);
+      const result = await fetchAllCbtLiveSessions();
+      if (result.ok) {
+        applyRemoteSessions(result.items);
         return;
       }
 
-      const err = fsRes.status === 'rejected' ? fsRes.reason : null;
-      if (isFirestoreQuotaError(err)) {
+      if (isFirestoreQuotaError(result.quotaError)) {
         setSyncWarning('Kuota baca/tulis Firestore tercapai hari ini.');
       } else {
-        setSyncWarning('Koneksi real-time ke server Firestore terganggu, mencoba ulang...');
+        setSyncWarning('Koneksi real-time ke server terganggu, mencoba ulang...');
       }
     };
 
@@ -263,7 +227,10 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
     );
 
     fetchServerNow();
-    const pollTimer = setInterval(fetchServerNow, 12_000);
+    const pollTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      fetchServerNow();
+    }, 6_000);
 
     let bc: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== 'undefined') {
@@ -275,7 +242,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
           const incoming = data.payload as CbtSesiAktif;
           deletedIdsRef.current.delete(incoming.id);
           setSesiList(prev => {
-            const merged = mergeSesiLists([incoming], prev);
+            const merged = mergeCbtSesiLists([incoming], prev);
             safeSetStorageJson(CBT_SESI_AKTIF_STORAGE_KEY, merged);
             return merged;
           });
@@ -293,7 +260,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
 
     const onStorage = (e: StorageEvent) => {
       if (e.key === CBT_SESI_AKTIF_STORAGE_KEY) {
-        setSesiList(readLocalSesiList());
+        setSesiList(readLocalCbtSesiList());
       }
     };
     window.addEventListener('storage', onStorage);
@@ -309,23 +276,17 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
     try {
-      const [fsRes, relayRes] = await Promise.allSettled([
-        dbFetchCollection<CbtSesiAktif>('edu_cbtSesiAktifList', true),
-        fetchLiveSesiServerRelay<CbtSesiAktif>()
-      ]);
-      const fsItems = fsRes.status === 'fulfilled' ? fsRes.value : [];
-      const relayItems = relayRes.status === 'fulfilled' && relayRes.value.ok ? relayRes.value.items : [];
-      const combined = mergeSesiLists(fsItems, relayItems);
-      const cleanRemote = combined.filter(r => r?.id && !deletedIdsRef.current.has(r.id));
-      const local = readLocalSesiList().filter(l => l?.id && !deletedIdsRef.current.has(l.id));
-      const merged = cleanRemote.length > 0 ? mergeSesiLists(cleanRemote, local) : local;
+      const result = await fetchAllCbtLiveSessions();
+      const cleanRemote = result.items.filter(r => r?.id && !deletedIdsRef.current.has(r.id));
+      const local = readLocalCbtSesiList().filter(l => l?.id && !deletedIdsRef.current.has(l.id));
+      const merged = cleanRemote.length > 0 ? mergeCbtSesiLists(cleanRemote, local) : local;
       setSesiList(merged);
       safeSetStorageJson(CBT_SESI_AKTIF_STORAGE_KEY, merged);
       setSyncWarning(null);
       setLastSyncedAt(new Date().toISOString());
       showToast('Data monitoring live berhasil disinkronkan.');
     } catch {
-      setSyncWarning('Gagal menyegarkan data dari server Firestore.');
+      setSyncWarning('Gagal menyegarkan data dari server.');
       showToast('Gagal menyegarkan data monitoring.', 'error');
     } finally {
       setIsRefreshing(false);
@@ -375,44 +336,70 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
     if (sesi.status === 'Selesai') return false;
     const hbTime = new Date(sesi.lastHeartbeat || sesi.updatedAt || 0).getTime();
     if (Number.isNaN(hbTime) || hbTime <= 0) return true;
-    return nowMs - hbTime > 45000;
+    return nowMs - hbTime > 65000;
   };
+
+  // Deduplicate standby login rows when the same student already has an active exam session (or a newer Selesai session)
+  const visibleSesiList = useMemo(() => {
+    const activeExamStudents = new Set<string>();
+    const latestFinishedByStudent = new Map<string, number>();
+
+    sesiList.forEach(s => {
+      if (!s?.siswaId) return;
+      if (s.status === 'Mengerjakan' || s.status === 'Peringatan Pelanggaran' || s.status === 'Dikunci Pengawas') {
+        activeExamStudents.add(s.siswaId);
+      } else if (s.status === 'Selesai') {
+        const ts = getSessionTimestampMs(s);
+        const prevTs = latestFinishedByStudent.get(s.siswaId) || 0;
+        if (ts > prevTs) latestFinishedByStudent.set(s.siswaId, ts);
+      }
+    });
+
+    return sesiList.filter(s => {
+      if (s.status !== 'Login / Siap Ujian') return true;
+      if (activeExamStudents.has(s.siswaId)) return false;
+      const finishedTs = latestFinishedByStudent.get(s.siswaId) || 0;
+      const loginTs = getSessionTimestampMs(s);
+      if (finishedTs > loginTs) return false;
+      return true;
+    });
+  }, [sesiList]);
 
   const ruangOptions = useMemo(() => {
     const set = new Set<string>();
     denahRuangList.forEach(r => {
       if (r.namaRuang) set.add(r.namaRuang);
     });
-    sesiList.forEach(s => {
+    visibleSesiList.forEach(s => {
       const r = resolveRuang(s);
       if (r && r !== '-') set.add(r);
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
-  }, [denahRuangList, sesiList, studentRoomMap]);
+  }, [denahRuangList, visibleSesiList, studentRoomMap]);
 
   const mapelOptions = useMemo(() => {
     const set = new Set<string>(availableMapelList);
-    sesiList.forEach(s => {
-      if (s.mataPelajaran) set.add(s.mataPelajaran);
+    visibleSesiList.forEach(s => {
+      if (s.mataPelajaran && s.mataPelajaran !== 'Siap Ujian') set.add(s.mataPelajaran);
     });
     return Array.from(set).filter(Boolean).sort();
-  }, [availableMapelList, sesiList]);
+  }, [availableMapelList, visibleSesiList]);
 
   const kelasOptions = useMemo(() => {
     const set = new Set<string>(availableKelasList);
-    sesiList.forEach(s => {
+    visibleSesiList.forEach(s => {
       if (s.kelas && s.kelas !== '-') set.add(s.kelas);
     });
     return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
-  }, [availableKelasList, sesiList]);
+  }, [availableKelasList, visibleSesiList]);
 
   const paketOptions = useMemo(() => {
     const byId = new Map<string, { id: string; judul: string; mataPelajaran: string }>();
     bankSoalList.forEach(b => {
       byId.set(b.id, { id: b.id, judul: b.judul, mataPelajaran: b.mataPelajaran });
     });
-    sesiList.forEach(s => {
-      if (s.ujianId && !byId.has(s.ujianId)) {
+    visibleSesiList.forEach(s => {
+      if (s.ujianId && s.ujianId !== 'lobby_login' && !byId.has(s.ujianId)) {
         byId.set(s.ujianId, {
           id: s.ujianId,
           judul: s.judulUjian || s.ujianId,
@@ -423,12 +410,12 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
     return Array.from(byId.values()).filter(
       b => filterMapel === 'Semua' || b.mataPelajaran === filterMapel
     );
-  }, [bankSoalList, sesiList, filterMapel]);
+  }, [bankSoalList, visibleSesiList, filterMapel]);
 
   // Scoped sesiList (search + mapel + paket + kelas + ruang), shared by BOTH KPI cards and table/grid
   const scopedSesiList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return sesiList.filter(s => {
+    return visibleSesiList.filter(s => {
       const ruang = resolveRuang(s);
       if (filterMapel !== 'Semua' && s.mataPelajaran !== filterMapel) return false;
       if (filterPaketId !== 'Semua' && s.ujianId !== filterPaketId) return false;
@@ -440,7 +427,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
       }
       return true;
     });
-  }, [sesiList, searchQuery, filterMapel, filterPaketId, filterKelas, filterRuang, studentRoomMap]);
+  }, [visibleSesiList, searchQuery, filterMapel, filterPaketId, filterKelas, filterRuang, studentRoomMap]);
 
   // Enrich with status filter (keeping Peringatan Pelanggaran synchronized with KPI card logic)
   const filteredSesiList = useMemo(() => {
@@ -454,7 +441,8 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
   // Lookup matching HasilUjian by ujianId + siswaId or NIS for Koreksi shortcut
   const matchingHasilBySesiId = useMemo(() => {
     const map = new Map<string, HasilUjian>();
-    sesiList.forEach(sesi => {
+    visibleSesiList.forEach(sesi => {
+      if (sesi.status === 'Login / Siap Ujian') return;
       const match = hasilUjianList.find(
         h =>
           h.ujianId === sesi.ujianId &&
@@ -464,13 +452,13 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
       if (match) map.set(sesi.id, match);
     });
     return map;
-  }, [sesiList, hasilUjianList]);
+  }, [visibleSesiList, hasilUjianList]);
 
-  // Students who have NOT started (checked against active sessions & submitted HasilUjian)
+  // Students who have NOT logged in / started (checked against active sessions & submitted HasilUjian)
   const belumMulaiSiswaList = useMemo(() => {
     const activeIds = new Set<string>();
     const activeNis = new Set<string>();
-    sesiList.forEach(s => {
+    visibleSesiList.forEach(s => {
       if (filterPaketId !== 'Semua' && s.ujianId !== filterPaketId) return;
       if (filterMapel !== 'Semua' && s.mataPelajaran !== filterMapel) return;
       if (s.siswaId) activeIds.add(s.siswaId);
@@ -499,10 +487,11 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
       }
       return true;
     });
-  }, [siswaList, sesiList, hasilUjianList, filterPaketId, filterMapel, filterKelas, filterRuang, searchQuery, studentRoomMap]);
+  }, [siswaList, visibleSesiList, hasilUjianList, filterPaketId, filterMapel, filterKelas, filterRuang, searchQuery, studentRoomMap]);
 
   // KPI summary (now respects ALL active filters including Ruang & Search!)
   const kpiStats = useMemo(() => {
+    const loginSiap = scopedSesiList.filter(s => s.status === 'Login / Siap Ujian').length;
     const sedangMengerjakan = scopedSesiList.filter(
       s => s.status === 'Mengerjakan' || s.status === 'Peringatan Pelanggaran'
     ).length;
@@ -510,6 +499,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
     const dikunci = scopedSesiList.filter(s => s.status === 'Dikunci Pengawas').length;
     const selesai = scopedSesiList.filter(s => s.status === 'Selesai').length;
     return {
+      loginSiap,
       sedangMengerjakan,
       peringatan,
       dikunci,
@@ -519,11 +509,11 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
   }, [scopedSesiList, belumMulaiSiswaList]);
 
   const selectedSesi = useMemo(
-    () => sesiList.find(s => s.id === selectedSesiId) || null,
-    [sesiList, selectedSesiId]
+    () => visibleSesiList.find(s => s.id === selectedSesiId) || null,
+    [visibleSesiList, selectedSesiId]
   );
 
-  // Publish proctor command to Firestore + BroadcastChannel + localStorage
+  // Publish proctor command to Firestore + Direct Firestore + Server Relay + BroadcastChannel + localStorage
   const sendProctorCommand = async (
     sesi: CbtSesiAktif,
     patch: Partial<CbtSesiAktif>,
@@ -538,31 +528,18 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
 
     deletedIdsRef.current.delete(updated.id);
     setSesiList(prev => {
-      const next = mergeSesiLists([updated], prev);
+      const next = mergeCbtSesiLists([updated], prev);
       safeSetStorageJson(CBT_SESI_AKTIF_STORAGE_KEY, next);
       return next;
     });
 
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        const bc = new BroadcastChannel(CBT_MONITOR_CHANNEL_NAME);
-        bc.postMessage({ type: 'SESI_UPSERT', payload: updated });
-        bc.close();
-      } catch {
-        // ignore
-      }
-    }
-
-    const [fsRes, relayRes] = await Promise.allSettled([
-      dbSaveItem('edu_cbtSesiAktifList', updated, { rethrowOnQuota: true }),
-      saveLiveSesiServerRelay(updated)
-    ]);
-    const fsOk = fsRes.status === 'fulfilled';
-    const relayOk = relayRes.status === 'fulfilled' && relayRes.value === true;
-    const quotaHit = fsRes.status === 'rejected' && isFirestoreQuotaError(fsRes.reason);
+    const pubRes = await publishCbtLiveSessionRecord(updated, {
+      forceCloudSync: true,
+      writePrimaryDb: true
+    });
 
     setConfirmAction(null);
-    if (!fsOk && !relayOk && quotaHit) {
+    if (!pubRes.ok && pubRes.quotaHit) {
       setSyncWarning('Kuota tulis harian Firebase habis; instruksi hanya tersimpan lokal.');
       showToast('Kuota tulis harian Firebase tercapai; gagal mengirim kontrol lintas perangkat.', 'error');
       return;
@@ -607,20 +584,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
     });
     if (selectedSesiId === sesiId) setSelectedSesiId(null);
 
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        const bc = new BroadcastChannel(CBT_MONITOR_CHANNEL_NAME);
-        bc.postMessage({ type: 'SESI_DELETE', sesiId });
-        bc.close();
-      } catch {
-        // ignore
-      }
-    }
-
-    await Promise.allSettled([
-      dbDeleteItem('edu_cbtSesiAktifList', sesiId, { rethrowOnQuota: true }),
-      deleteLiveSesiServerRelay(sesiId)
-    ]);
+    await deleteCbtLiveSessionRecord(sesiId);
     setConfirmAction(null);
     showToast('Log sesi peserta dihapus dari monitoring (siswa dapat memulai ulang).');
   };
@@ -632,7 +596,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
     try {
       if (actionType === 'kunci_semua') {
         const targets = scopedSesiList.filter(
-          s => s.status !== 'Selesai' && s.status !== 'Dikunci Pengawas'
+          s => s.status === 'Mengerjakan' || s.status === 'Peringatan Pelanggaran'
         );
         for (const s of targets) {
           await sendProctorCommand(
@@ -664,19 +628,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
         const targets = scopedSesiList.filter(s => s.status === 'Selesai');
         for (const s of targets) {
           deletedIdsRef.current.add(s.id);
-          if (typeof BroadcastChannel !== 'undefined') {
-            try {
-              const bc = new BroadcastChannel(CBT_MONITOR_CHANNEL_NAME);
-              bc.postMessage({ type: 'SESI_DELETE', sesiId: s.id });
-              bc.close();
-            } catch {
-              // ignore
-            }
-          }
-          await Promise.allSettled([
-            dbDeleteItem('edu_cbtSesiAktifList', s.id),
-            deleteLiveSesiServerRelay(s.id)
-          ]);
+          await deleteCbtLiveSessionRecord(s.id);
         }
         const removeIds = new Set(targets.map(t => t.id));
         setSesiList(prev => {
@@ -797,6 +749,18 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
   };
 
   const getStatusBadge = (sesi: CbtSesiAktif, compact = false) => {
+    if (sesi.status === 'Login / Siap Ujian') {
+      return (
+        <span
+          className={`inline-flex items-center gap-1 rounded-md font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/35 whitespace-nowrap ${
+            compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px] gap-1.5'
+          }`}
+          title="Siswa sudah login ke portal CBT dan siap memulai ujian"
+        >
+          <UserCheck className="w-3 h-3 shrink-0" /> {compact ? 'Login CBT' : 'Login / Siap Ujian'}
+        </span>
+      );
+    }
     if (sesi.status === 'Dikunci Pengawas') {
       return (
         <span
@@ -863,7 +827,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
   };
 
   const activeUnlockedCount = scopedSesiList.filter(
-    s => s.status !== 'Selesai' && s.status !== 'Dikunci Pengawas'
+    s => s.status === 'Mengerjakan' || s.status === 'Peringatan Pelanggaran'
   ).length;
   const activeLockedCount = scopedSesiList.filter(s => s.status === 'Dikunci Pengawas').length;
   const finishedCount = scopedSesiList.filter(s => s.status === 'Selesai').length;
@@ -946,7 +910,27 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
       )}
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            setViewMode('tabel');
+            setFilterStatus(prev => (prev === 'Login / Siap Ujian' ? 'Semua' : 'Login / Siap Ujian'));
+          }}
+          className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
+            viewMode !== 'belum_mulai' && filterStatus === 'Login / Siap Ujian'
+              ? 'bg-indigo-950/50 border-indigo-500/60 shadow-md shadow-indigo-950/30'
+              : 'bg-[#121212] border-slate-800 hover:border-indigo-500/40'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Siswa Login</span>
+            <UserCheck className="w-4 h-4 text-indigo-400" />
+          </div>
+          <div className="text-2xl font-black text-indigo-300 mt-2">{kpiStats.loginSiap}</div>
+          <div className="text-[11px] text-indigo-300/80 font-semibold mt-0.5">Siap mulai ujian</div>
+        </button>
+
         <button
           type="button"
           onClick={() => {
@@ -1041,7 +1025,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
             <UserX className="w-4 h-4 text-slate-400" />
           </div>
           <div className="text-2xl font-black text-slate-200 mt-2">{kpiStats.belumMulai}</div>
-          <div className="text-[11px] text-slate-400 font-semibold mt-0.5">Belum masuk ujian</div>
+          <div className="text-[11px] text-slate-400 font-semibold mt-0.5">Belum login / masuk ujian</div>
         </button>
       </div>
 
@@ -1114,7 +1098,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
             <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1 mr-0.5">
               <Filter className="w-3.5 h-3.5" /> Status:
             </span>
-            {(['Semua', 'Mengerjakan', 'Peringatan Pelanggaran', 'Dikunci Pengawas', 'Selesai'] as const).map(st => (
+            {(['Semua', 'Login / Siap Ujian', 'Mengerjakan', 'Peringatan Pelanggaran', 'Dikunci Pengawas', 'Selesai'] as const).map(st => (
               <button
                 key={st}
                 type="button"
@@ -1390,16 +1374,16 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
             <Activity className="w-7 h-7" />
           </div>
           <h4 className="text-base font-extrabold text-white">
-            {sesiList.length === 0
-              ? 'Belum Ada Siswa yang Sedang Mengerjakan CBT'
+            {visibleSesiList.length === 0
+              ? 'Belum Ada Siswa yang Login atau Mengerjakan CBT'
               : 'Tidak Ada Sesi Ujian yang Cocok dengan Filter'}
           </h4>
           <p className="text-xs text-slate-400 max-w-lg mx-auto leading-relaxed">
-            {sesiList.length === 0
-              ? <>Saat siswa menekan tombol <span className="text-white font-semibold">&quot;Mulai Kerjakan Soal Sekarang&quot;</span> pada menu Simulasi CBT Anti-Cheat, progres soal, sisa waktu, status ragu-ragu, dan peringatan anti-cheat akan langsung tampil secara real-time di layar ini.</>
+            {visibleSesiList.length === 0
+              ? <>Saat siswa login ke portal CBT atau menekan tombol <span className="text-white font-semibold">&quot;Mulai Kerjakan Soal Sekarang&quot;</span> pada menu Simulasi CBT Anti-Cheat, status login, progres soal, sisa waktu, dan peringatan anti-cheat akan langsung tampil secara real-time di layar ini.</>
               : 'Coba ubah filter status, mata pelajaran, kelas, atau kata kunci pencarian untuk menampilkan sesi peserta.'}
           </p>
-          {sesiList.length > 0 && hasActiveFilter && (
+          {visibleSesiList.length > 0 && hasActiveFilter && (
             <button
               type="button"
               onClick={handleResetFilters}
@@ -1457,7 +1441,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
                                 stale ? (
                                   <span
                                     className="inline-flex items-center gap-0.5 text-amber-400 font-sans font-semibold shrink-0"
-                                    title="Tidak ada detak koneksi >45 detik"
+                                    title="Tidak ada detak koneksi >65 detik"
                                   >
                                     <WifiOff className="w-3 h-3" /> Offline
                                   </span>
@@ -1492,37 +1476,58 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
                       </td>
 
                       <td className="px-2 py-2.5 w-[122px]">
-                        <div className="flex items-center justify-between text-[10px] mb-1 gap-1">
-                          <span className="font-bold text-slate-200 whitespace-nowrap">
-                            No.{sesi.soalAktifNo} • {sesi.terjawabCount}/{sesi.totalSoal}
-                          </span>
-                          <span className="font-mono font-bold text-cyan-400">{pct}%</span>
-                        </div>
-                        <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full transition-all duration-500 ${
-                              sesi.status === 'Selesai'
-                                ? 'bg-emerald-500'
-                                : sesi.status === 'Dikunci Pengawas'
-                                ? 'bg-rose-500'
-                                : 'bg-cyan-500'
-                            }`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        {sesi.raguCount > 0 && (
-                          <div className="text-[10px] text-amber-400 font-semibold mt-1 flex items-center gap-1 whitespace-nowrap">
-                            <HelpCircle className="w-3 h-3 shrink-0" /> {sesi.raguCount} ragu
+                        {sesi.status === 'Login / Siap Ujian' ? (
+                          <div className="space-y-0.5">
+                            <div className="text-[10px] font-bold text-indigo-300 whitespace-nowrap">
+                              Siap Ujian
+                            </div>
+                            <div className="text-[10px] text-slate-400 whitespace-nowrap">
+                              Menunggu mulai soal
+                            </div>
                           </div>
+                        ) : (
+                          <>
+                            <div className="flex items-center justify-between text-[10px] mb-1 gap-1">
+                              <span className="font-bold text-slate-200 whitespace-nowrap">
+                                No.{sesi.soalAktifNo} • {sesi.terjawabCount}/{sesi.totalSoal}
+                              </span>
+                              <span className="font-mono font-bold text-cyan-400">{pct}%</span>
+                            </div>
+                            <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full transition-all duration-500 ${
+                                  sesi.status === 'Selesai'
+                                    ? 'bg-emerald-500'
+                                    : sesi.status === 'Dikunci Pengawas'
+                                    ? 'bg-rose-500'
+                                    : 'bg-cyan-500'
+                                }`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            {sesi.raguCount > 0 && (
+                              <div className="text-[10px] text-amber-400 font-semibold mt-1 flex items-center gap-1 whitespace-nowrap">
+                                <HelpCircle className="w-3 h-3 shrink-0" /> {sesi.raguCount} ragu
+                              </div>
+                            )}
+                          </>
                         )}
                       </td>
 
                       <td className="px-2 py-2.5 whitespace-nowrap">
                         <div className={`font-mono font-bold text-[11px] flex items-center gap-1 ${
-                          liveSeconds <= 300 && sesi.status !== 'Selesai' ? 'text-rose-400' : 'text-amber-300'
+                          sesi.status === 'Login / Siap Ujian'
+                            ? 'text-indigo-300'
+                            : liveSeconds <= 300 && sesi.status !== 'Selesai'
+                            ? 'text-rose-400'
+                            : 'text-amber-300'
                         }`}>
                           <Clock className="w-3 h-3 shrink-0" />
-                          {sesi.status === 'Selesai' ? 'Selesai' : formatRemainingTime(liveSeconds)}
+                          {sesi.status === 'Selesai'
+                            ? 'Selesai'
+                            : sesi.status === 'Login / Siap Ujian'
+                            ? 'Siap Mulai'
+                            : formatRemainingTime(liveSeconds)}
                         </div>
                         <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
                           {formatClock(sesi.lastHeartbeat)}
@@ -1549,7 +1554,35 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
                             <Eye className="w-3 h-3 text-cyan-400 shrink-0" /> Detail
                           </button>
 
-                          {sesi.status === 'Selesai' ? (
+                          {sesi.status === 'Login / Siap Ujian' ? (
+                            confirmAction?.sesiId === sesi.id && confirmAction.type === 'hapus' ? (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteSession(sesi.id)}
+                                  className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold cursor-pointer whitespace-nowrap"
+                                >
+                                  Ya
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmAction(null)}
+                                  className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px] font-bold cursor-pointer whitespace-nowrap"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmAction({ sesiId: sesi.id, type: 'hapus' })}
+                                className="px-2 py-1 rounded-lg bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border border-rose-500/35 text-[10px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                title="Hapus status login siswa dari monitoring"
+                              >
+                                <Trash2 className="w-3 h-3 shrink-0" /> Hapus
+                              </button>
+                            )
+                          ) : sesi.status === 'Selesai' ? (
                             <>
                               {matchedHasil && onOpenKoreksiHasil && (
                                 <button
@@ -1684,7 +1717,9 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
               <div
                 key={sesi.id}
                 className={`bg-[#121212] rounded-2xl p-4 border space-y-3 shadow-md transition-all ${
-                  sesi.status === 'Dikunci Pengawas'
+                  sesi.status === 'Login / Siap Ujian'
+                    ? 'border-indigo-500/40'
+                    : sesi.status === 'Dikunci Pengawas'
                     ? 'border-rose-500/50'
                     : hasActiveWarning(sesi)
                     ? 'border-amber-500/50'
@@ -1703,31 +1738,41 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
                   {getStatusBadge(sesi)}
                 </div>
 
-                <div className="bg-slate-900/70 rounded-xl p-3 border border-slate-800/80 space-y-2">
-                  <div className="flex items-center justify-between text-[11px] gap-2">
-                    <span className="text-slate-300 font-bold truncate">{sesi.mataPelajaran}</span>
-                    <span className="font-mono font-bold text-amber-300 shrink-0">
-                      {sesi.status === 'Selesai' ? 'Selesai' : formatRemainingTime(liveSeconds)}
-                    </span>
+                {sesi.status === 'Login / Siap Ujian' ? (
+                  <div className="bg-slate-900/70 rounded-xl p-3 border border-indigo-500/20 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] gap-2">
+                      <span className="text-indigo-200 font-bold truncate">{sesi.mataPelajaran}</span>
+                      <span className="font-mono font-bold text-indigo-300 shrink-0">Siap Mulai</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 truncate">{sesi.judulUjian}</p>
                   </div>
-                  <div className="text-[11px] text-slate-400 flex items-center justify-between">
-                    <span>Aktif: Soal No.{sesi.soalAktifNo}</span>
-                    <span className="text-cyan-400 font-bold">{sesi.terjawabCount}/{sesi.totalSoal} ({pct}%)</span>
+                ) : (
+                  <div className="bg-slate-900/70 rounded-xl p-3 border border-slate-800/80 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] gap-2">
+                      <span className="text-slate-300 font-bold truncate">{sesi.mataPelajaran}</span>
+                      <span className="font-mono font-bold text-amber-300 shrink-0">
+                        {sesi.status === 'Selesai' ? 'Selesai' : formatRemainingTime(liveSeconds)}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 flex items-center justify-between">
+                      <span>Aktif: Soal No.{sesi.soalAktifNo}</span>
+                      <span className="text-cyan-400 font-bold">{sesi.terjawabCount}/{sesi.totalSoal} ({pct}%)</span>
+                    </div>
+                    <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full transition-all ${
+                          sesi.status === 'Selesai' ? 'bg-emerald-500' : 'bg-cyan-500'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full transition-all ${
-                        sesi.status === 'Selesai' ? 'bg-emerald-500' : 'bg-cyan-500'
-                      }`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
+                )}
 
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <span className="text-[10px] text-slate-500 flex items-center gap-1">
                     {sesi.status !== 'Selesai' && stale && (
-                      <span className="text-amber-400 font-semibold">Offline &gt;45d •</span>
+                      <span className="text-amber-400 font-semibold">Offline &gt;65d •</span>
                     )}
                     Update: {formatClock(sesi.lastHeartbeat)}
                   </span>
@@ -1750,7 +1795,7 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
                       >
                         <Unlock className="w-3.5 h-3.5" /> Buka
                       </button>
-                    ) : sesi.status !== 'Selesai' ? (
+                    ) : sesi.status !== 'Selesai' && sesi.status !== 'Login / Siap Ujian' ? (
                       <button
                         type="button"
                         onClick={() =>
@@ -1959,7 +2004,11 @@ export const MonitoringUjianCbt: React.FC<MonitoringUjianCbtProps> = ({
                 </button>
               )}
 
-              {selectedSesi.status === 'Selesai' ? (
+              {selectedSesi.status === 'Login / Siap Ujian' ? (
+                <span className="text-[11px] text-indigo-300 font-semibold">
+                  Siswa berada di portal CBT dan siap memulai ujian.
+                </span>
+              ) : selectedSesi.status === 'Selesai' ? (
                 matchingHasilBySesiId.get(selectedSesi.id) && onOpenKoreksiHasil ? (
                   <button
                     type="button"

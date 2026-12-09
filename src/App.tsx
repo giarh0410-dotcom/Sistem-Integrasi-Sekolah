@@ -94,7 +94,8 @@ import {
   KokurikulerItem,
   PerpustakaanSubTab,
   BukuPerpustakaan,
-  PeminjamanBuku
+  PeminjamanBuku,
+  CbtSesiAktif
 } from './types/school';
 import {
   INITIAL_BUKU_PERPUSTAKAAN,
@@ -155,6 +156,14 @@ import {
 } from './lib/serverDatabase';
 import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { safeGetNormalizedString, safeGetStorageItem, safeSetStorageItem, safeSetStorageJson, unwrapStoredString } from './utils/safeStorage';
+import {
+  buildLoginStandbySessionId,
+  deleteCbtLiveSessionRecord,
+  publishCbtLiveSessionRecord,
+  readLocalCbtSesiList,
+  resolveActiveSiswaAccount,
+  resolveStudentRuangFromStorage
+} from './lib/cbtLiveSync';
 
 const VALID_ROLES: Role[] = ['admin', 'guru', 'siswa', 'staf', 'kepsek', 'petugas_absensi', 'guru_bk', 'guru_quran'];
 
@@ -1953,7 +1962,104 @@ export default function App() {
     }
   }, [currentRole, userEmail, activeTab, cbtSubTab, absensiSubTab, administrasiSubTab, raporSubTab]);
 
+  const studentLoginStartedAtRef = useRef<string>('');
+  const activeStandbySessionIdRef = useRef<string>('');
+
+  // Publish & maintain live CBT presence as soon as a student logs in
+  useEffect(() => {
+    if (!isLoggedIn || currentRole !== 'siswa') {
+      if (activeStandbySessionIdRef.current) {
+        const prevId = activeStandbySessionIdRef.current;
+        activeStandbySessionIdRef.current = '';
+        studentLoginStartedAtRef.current = '';
+        void deleteCbtLiveSessionRecord(prevId);
+      }
+      return;
+    }
+
+    const activeStudent = resolveActiveSiswaAccount(siswaList, userEmail, loginUsername);
+    if (!activeStudent?.id) return;
+
+    const standbyId = buildLoginStandbySessionId(activeStudent.id);
+    if (activeStandbySessionIdRef.current && activeStandbySessionIdRef.current !== standbyId) {
+      void deleteCbtLiveSessionRecord(activeStandbySessionIdRef.current);
+    }
+    activeStandbySessionIdRef.current = standbyId;
+    if (!studentLoginStartedAtRef.current) {
+      studentLoginStartedAtRef.current = new Date().toISOString();
+    }
+
+    let lastPrimaryWriteAt = 0;
+
+    const syncLoginPresence = (forceCloudSync: boolean) => {
+      try {
+        if (sessionStorage.getItem('edu_cbt_active_exam_siswa') === activeStudent.id) {
+          return;
+        }
+      } catch {
+        // ignore sessionStorage errors
+      }
+
+      const existing = readLocalCbtSesiList().find(item => item.id === standbyId);
+      const nowIso = new Date().toISOString();
+      const nowMs = Date.now();
+      const writePrimaryDb = forceCloudSync || nowMs - lastPrimaryWriteAt >= 35_000;
+      if (writePrimaryDb) {
+        lastPrimaryWriteAt = nowMs;
+      }
+
+      const payload: CbtSesiAktif = {
+        id: standbyId,
+        ujianId: existing?.ujianId || 'lobby_login',
+        judulUjian: existing?.judulUjian || 'Login Portal CBT (Belum Mulai Soal)',
+        mataPelajaran: existing?.mataPelajaran || 'Siap Ujian',
+        siswaId: activeStudent.id,
+        siswaNama: activeStudent.nama,
+        nis: activeStudent.nis || activeStudent.nisn || '-',
+        kelas: activeStudent.kelas || activeStudent.rombel || '-',
+        ruang: resolveStudentRuangFromStorage(activeStudent.id, activeStudent.nama),
+        status: 'Login / Siap Ujian',
+        soalAktifNo: 0,
+        totalSoal: existing?.totalSoal || 0,
+        terjawabCount: 0,
+        raguCount: 0,
+        pelanggaranCount: 0,
+        logKecurangan: [],
+        sisaDetik: existing?.sisaDetik || 0,
+        durasiMenit: existing?.durasiMenit || 0,
+        waktuMulai: studentLoginStartedAtRef.current,
+        lastHeartbeat: nowIso,
+        updatedAt: nowIso
+      };
+
+      void publishCbtLiveSessionRecord(payload, { forceCloudSync, writePrimaryDb });
+    };
+
+    syncLoginPresence(true);
+    const heartbeatTimer = setInterval(() => {
+      syncLoginPresence(false);
+    }, 25_000);
+
+    return () => {
+      clearInterval(heartbeatTimer);
+    };
+  }, [isLoggedIn, currentRole, userEmail, loginUsername, siswaList]);
+
   const handleLogout = async () => {
+    if (currentRole === 'siswa') {
+      const activeStudent = resolveActiveSiswaAccount(siswaList, userEmail, loginUsername);
+      const standbyId = activeStandbySessionIdRef.current || (activeStudent?.id ? buildLoginStandbySessionId(activeStudent.id) : '');
+      activeStandbySessionIdRef.current = '';
+      studentLoginStartedAtRef.current = '';
+      try {
+        sessionStorage.removeItem('edu_cbt_active_exam_siswa');
+      } catch {
+        // ignore
+      }
+      if (standbyId) {
+        void deleteCbtLiveSessionRecord(standbyId);
+      }
+    }
     try {
       await googleSignOut();
     } catch (e) {
@@ -2133,7 +2239,7 @@ export default function App() {
               />
             </>
           )}
-          {(needsSheetsAuth || (isSheetsDatabaseConfigured() && !isSheetsDatabaseActive())) && (
+          {currentRole !== 'siswa' && (needsSheetsAuth || (isSheetsDatabaseConfigured() && !isSheetsDatabaseActive())) && (
             <div className="mb-4 p-4 rounded-xl border border-amber-500/40 bg-amber-950/40 text-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <p className="text-xs font-extrabold text-amber-200">

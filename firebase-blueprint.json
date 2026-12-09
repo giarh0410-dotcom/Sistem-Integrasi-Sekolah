@@ -589,7 +589,7 @@
           "nis": { "type": "string" },
           "kelas": { "type": "string" },
           "ruang": { "type": "string" },
-          "status": { "type": "string", "enum": ["Mengerjakan", "Peringatan Pelanggaran", "Dikunci Pengawas", "Selesai"] },
+          "status": { "type": "string", "enum": ["Login / Siap Ujian", "Mengerjakan", "Peringatan Pelanggaran", "Dikunci Pengawas", "Selesai"] },
           "soalAktifNo": { "type": "number" },
           "totalSoal": { "type": "number" },
           "terjawabCount": { "type": "number" },

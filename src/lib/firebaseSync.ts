@@ -77,6 +77,10 @@ export async function isMongoBackendActive(forceRefresh = false): Promise<boolea
       }
       const enabled = Boolean(status.enabled);
       const connected = Boolean(status.connected);
+      const isEphemeralVercelDisk =
+        status.mode === 'server-disk' &&
+        status.ephemeral === true &&
+        Boolean(status.isVercel);
       const isEmptyEphemeralDisk =
         status.mode === 'server-disk' &&
         status.ephemeral === true &&
@@ -84,7 +88,7 @@ export async function isMongoBackendActive(forceRefresh = false): Promise<boolea
       const active =
         enabled &&
         connected &&
-        (override === 'server' || !isEmptyEphemeralDisk);
+        (override === 'server' || (!isEmptyEphemeralDisk && !isEphemeralVercelDisk));
       const transientFailure = enabled && !connected;
       mongoBackendCache = { checkedAt: Date.now(), active, enabled, transientFailure };
       return active;
@@ -2029,5 +2033,122 @@ export async function deleteLiveSesiServerRelay(sesiId: string): Promise<boolean
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Direct Firestore helpers for live CBT telemetry (bypass Sheets OAuth or ephemeral server disk)
+ */
+export async function dbSaveItemDirectFirestore<T extends { id: string }>(
+  collectionName: string,
+  item: T
+): Promise<boolean> {
+  if (isWriteQuotaExhausted()) return false;
+  try {
+    const cleaned = cleanObject(item) as { id: string } & Record<string, any>;
+    const docRef = doc(db, collectionName, cleaned.id);
+    if (isSdkDegraded()) {
+      await firestoreRestUpsert(collectionName, cleaned.id, cleaned);
+    } else {
+      try {
+        await withTimeout(setDoc(docRef, cleaned), FIRESTORE_OP_TIMEOUT_MS, `directSetDoc(${collectionName}/${cleaned.id})`);
+      } catch (sdkErr) {
+        if (isTransportOrTimeoutError(sdkErr)) {
+          markSdkDegraded();
+          await firestoreRestUpsert(collectionName, cleaned.id, cleaned);
+        } else {
+          throw sdkErr;
+        }
+      }
+    }
+    return true;
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) markWriteQuotaExhausted();
+    return false;
+  }
+}
+
+export async function dbDeleteItemDirectFirestore(
+  collectionName: string,
+  id: string
+): Promise<boolean> {
+  if (isWriteQuotaExhausted()) return false;
+  try {
+    const docRef = doc(db, collectionName, id);
+    if (isSdkDegraded()) {
+      await firestoreRestDelete(collectionName, id);
+    } else {
+      try {
+        await withTimeout(deleteDoc(docRef), FIRESTORE_OP_TIMEOUT_MS, `directDeleteDoc(${collectionName}/${id})`);
+      } catch (sdkErr) {
+        if (isTransportOrTimeoutError(sdkErr)) {
+          markSdkDegraded();
+          await firestoreRestDelete(collectionName, id);
+        } else {
+          throw sdkErr;
+        }
+      }
+    }
+    return true;
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) markWriteQuotaExhausted();
+    return false;
+  }
+}
+
+export async function dbFetchCollectionDirectFirestore<T>(
+  collectionName: string
+): Promise<{ ok: boolean; items: T[] }> {
+  if (isReadQuotaExhausted()) return { ok: false, items: [] };
+  try {
+    const rawDocs = isSdkDegraded()
+      ? await firestoreRestQueryCollection(collectionName)
+      : await (async () => {
+          try {
+            const snap = await withTimeout(
+              getDocsFromServer(collection(db, collectionName)),
+              FIRESTORE_OP_TIMEOUT_MS,
+              `directGetDocs(${collectionName})`
+            );
+            const docs: Array<{ id: string } & Record<string, any>> = [];
+            snap.forEach((d) => {
+              docs.push({ ...d.data(), id: d.id } as { id: string } & Record<string, any>);
+            });
+            return docs;
+          } catch (sdkErr) {
+            if (isTransportOrTimeoutError(sdkErr)) markSdkDegraded();
+            return await firestoreRestQueryCollection(collectionName);
+          }
+        })();
+    return { ok: true, items: reassembleDocsFromFirestore<T>(rawDocs) };
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) markReadQuotaExhausted();
+    return { ok: false, items: [] };
+  }
+}
+
+export async function dbFetchItemDirectFirestore<T>(
+  collectionName: string,
+  docId: string
+): Promise<T | null> {
+  if (isReadQuotaExhausted()) return null;
+  try {
+    if (isSdkDegraded()) {
+      return (await firestoreRestGetDoc(collectionName, docId)) as T | null;
+    }
+    try {
+      const snap = await withTimeout(
+        getDocFromServer(doc(db, collectionName, docId)),
+        FIRESTORE_OP_TIMEOUT_MS,
+        `directGetDoc(${collectionName}/${docId})`
+      );
+      return snap.exists() ? ({ ...snap.data(), id: snap.id } as T) : null;
+    } catch (sdkErr) {
+      if (isTransportOrTimeoutError(sdkErr)) markSdkDegraded();
+      return (await firestoreRestGetDoc(collectionName, docId)) as T | null;
+    }
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) markReadQuotaExhausted();
+    return null;
   }
 }

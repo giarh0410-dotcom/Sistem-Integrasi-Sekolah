@@ -73,14 +73,22 @@ import { isFirestoreQuotaError } from '../lib/firebase';
 import {
   dbFetchCollection,
   dbFetchItem,
+  dbFetchItemDirectFirestore,
   dbSaveCollection,
   dbSaveItem,
+  dbSaveItemDirectFirestore,
   dbSubscribeCollection,
-  saveLiveSesiServerRelay,
-  fetchLiveSesiServerRelay,
-  isWriteQuotaExhausted,
-  resetWriteQuotaCooldown
+  fetchLiveSesiServerRelay
 } from '../lib/firebaseSync';
+import {
+  CBT_MONITOR_CHANNEL_NAME,
+  buildExamSessionId,
+  buildLoginStandbySessionId,
+  deleteCbtLiveSessionRecord,
+  publishCbtLiveSessionRecord,
+  resolveActiveSiswaAccount,
+  resolveStudentRuangFromStorage
+} from '../lib/cbtLiveSync';
 import { safeSetStorageJson } from '../utils/safeStorage';
 import { INITIAL_JADWAL_UJIAN, INITIAL_UJIAN } from '../data/mockData';
 import { findActiveGuruByEmail, filterBankSoalForGuru } from '../lib/guruMapelFilter';
@@ -96,8 +104,6 @@ const KoreksiSoalCbt = React.lazy(() => import('./cbt/KoreksiSoalCbt').then(m =>
 const NilaiCbtSection = React.lazy(() => import('./cbt/NilaiCbtSection').then(m => ({ default: m.NilaiCbtSection })));
 const MonitoringUjianCbt = React.lazy(() => import('./cbt/MonitoringUjianCbt').then(m => ({ default: m.MonitoringUjianCbt })));
 import type { NilaiCbtMode } from './cbt/NilaiCbtSection';
-const CBT_SESI_AKTIF_STORAGE_KEY = 'edu_cbtSesiAktifList';
-const CBT_MONITOR_CHANNEL_NAME = 'edu_cbt_live_monitor';
 import {
   KartuPesertaCard,
   KartuPesertaBatchModal,
@@ -2622,100 +2628,13 @@ export const CbtView: React.FC<CbtViewProps> = ({
 
   // Ambil data siswa aktif secara dinamis & akurat sesuai akun login atau pilihan simulasi
   const activeSiswa = useMemo(() => {
-    // 1. Jika admin/guru secara manual memilih siswa dari dropdown simulasi, gunakan pilihan tersebut
-    if (currentRole !== 'siswa' && selectedSiswaId) {
-      const found = (siswaList || []).find(s => s.id === selectedSiswaId);
-      if (found) return found;
-    }
-
-    const emailLower = userEmail?.toLowerCase().trim() || '';
-    const emailPrefix = emailLower.split('@')[0];
-
-    // 2. Cari siswa yang emailnya cocok atau username / NIS cocok dengan userEmail / emailPrefix
-    const foundSiswa = (siswaList || []).find(s => {
-      const sEmail = s.email?.toLowerCase().trim() || '';
-      const sUsername = s.username?.toLowerCase().trim() || '';
-      const sId = s.id?.toLowerCase().trim() || '';
-      const sNis = s.nis?.toLowerCase().trim() || '';
-      const sNisn = s.nisn?.toLowerCase().trim() || '';
-
-      // Match criteria - Ensure none of the comparison fields are empty strings to avoid false positive matches
-      return (
-        (sEmail && sEmail === emailLower) ||
-        (sUsername && sUsername === emailLower) ||
-        (sId && sId === emailLower) ||
-        (sNis && sNis === emailLower) ||
-        (sNisn && sNisn === emailLower) ||
-        (emailPrefix && (
-          (sEmail && sEmail === emailPrefix) ||
-          (sUsername && sUsername === emailPrefix) ||
-          (sId && sId === emailPrefix) ||
-          (sNis && sNis === emailPrefix) ||
-          (sNisn && sNisn === emailPrefix)
-        )) ||
-        (emailLower.length > 0 && (
-          (sUsername && emailLower.startsWith(sUsername)) ||
-          (sNis && emailLower.startsWith(sNis)) ||
-          (sId && emailLower.startsWith(sId)) ||
-          (sUsername && emailLower.includes(sUsername)) ||
-          (sNis && emailLower.includes(sNis))
-        ))
-      );
-    });
-
-    if (foundSiswa) return foundSiswa;
-
-    // 3. Jika login sebagai siswa tapi tidak ditemukan di database dengan email itu,
-    // coba cari siswa pertama yang namanya mengandung bagian dari email prefix
-    if (emailPrefix && emailPrefix.length > 2) {
-      const matchingByName = (siswaList || []).find(s => {
-        const sNama = s.nama?.toLowerCase() || '';
-        return sNama.includes(emailPrefix) || emailPrefix.includes(sNama);
-      });
-      if (matchingByName) return matchingByName;
-    }
-
-    // 4. Jika tidak ada kecocokan email tapi ada daftar siswa, berikan rekomendasi otomatis
-    // Sesuai permintaan user, prioritaskan "Azahra", "Alya Salsabila" atau "Syahira"
-    if (siswaList && siswaList.length > 0) {
-      if (emailLower.includes('azahra') || emailLower.includes('zahra') || emailLower.includes('kamilah')) {
-        const azahra = siswaList.find(s => s.nama.toLowerCase().includes('azahra') || s.nama.toLowerCase().includes('zahra'));
-        if (azahra) return azahra;
-      }
-      if (emailLower.includes('alya')) {
-        const alya = siswaList.find(s => s.nama.toLowerCase().includes('alya'));
-        if (alya) return alya;
-      }
-      if (emailLower.includes('syahira')) {
-        const syahira = siswaList.find(s => s.nama.toLowerCase().includes('syahira'));
-        if (syahira) return syahira;
-      }
-      
-      // Default fallback demo: cari siswa bernama "Azahra" (untuk visual demo terbaik sesuai screenshot user)
-      const defaultAzahra = siswaList.find(s => s.nama.toLowerCase().includes('azahra') || s.nama.toLowerCase().includes('zahra'));
-      if (defaultAzahra) return defaultAzahra;
-
-      const defaultAlya = siswaList.find(s => s.nama.toLowerCase().includes('alya'));
-      if (defaultAlya) return defaultAlya;
-
-      // Jika tidak ada "Alya" di database, cari "Syahira"
-      const defaultSyahira = siswaList.find(s => s.nama.toLowerCase().includes('syahira'));
-      if (defaultSyahira) return defaultSyahira;
-
-      return siswaList[0];
-    }
-
-    // 5. Fallback final jika list kosong
-    return {
-      id: 'sis-002',
-      nisn: '122600683',
-      nis: '10209',
-      nama: 'Alya Salsabila Amani',
-      kelas: 'IX - Utsman bin Affan',
-      jenisKelamin: 'P',
-      fotoUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80'
-    };
-  }, [siswaList, currentRole, userEmail, selectedSiswaId]);
+    return resolveActiveSiswaAccount(
+      siswaList,
+      userEmail,
+      loginUsername,
+      currentRole !== 'siswa' ? selectedSiswaId : ''
+    );
+  }, [siswaList, currentRole, userEmail, loginUsername, selectedSiswaId]);
 
   const activeSiswaSeatInfo = useMemo(() => {
     return findStudentRoomAndSeat(activeSiswa);
@@ -3040,7 +2959,9 @@ export const CbtView: React.FC<CbtViewProps> = ({
       ? 'Peringatan Pelanggaran'
       : 'Mengerjakan';
 
-    const safeSessionId = `${currentExam.id}__${activeSiswa.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeSessionId = buildExamSessionId(currentExam.id, activeSiswa.id);
+    const resolvedRuang =
+      activeSiswaSeatInfo?.ruang || resolveStudentRuangFromStorage(activeSiswa.id, activeSiswa.nama);
 
     return {
       id: safeSessionId,
@@ -3051,6 +2972,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
       siswaNama: activeSiswa.nama,
       nis: activeSiswa.nis || activeSiswa.nisn || '-',
       kelas: activeSiswa.kelas || '-',
+      ruang: resolvedRuang,
       status: computedStatus,
       soalAktifNo: Math.min(Math.max(1, soalIndex + 1), Math.max(1, soalList.length)),
       totalSoal: soalList.length,
@@ -3079,31 +3001,6 @@ export const CbtView: React.FC<CbtViewProps> = ({
     lastPublishSignatureRef.current = signature;
     lastPublishAtRef.current = now;
 
-    try {
-      const raw = localStorage.getItem(CBT_SESI_AKTIF_STORAGE_KEY);
-      const parsed: CbtSesiAktif[] = raw ? JSON.parse(raw) : [];
-      const list = Array.isArray(parsed) ? parsed : [];
-      const idx = list.findIndex(item => item.id === payload.id);
-      if (idx >= 0) {
-        list[idx] = { ...list[idx], ...payload };
-      } else {
-        list.unshift(payload);
-      }
-      safeSetStorageJson(CBT_SESI_AKTIF_STORAGE_KEY, list);
-    } catch {
-      // ignore storage errors
-    }
-
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        const bc = new BroadcastChannel(CBT_MONITOR_CHANNEL_NAME);
-        bc.postMessage({ type: 'SESI_UPSERT', payload });
-        bc.close();
-      } catch {
-        // ignore
-      }
-    }
-
     const isCriticalChange =
       forceCloudSync ||
       payload.status === 'Selesai' ||
@@ -3113,76 +3010,50 @@ export const CbtView: React.FC<CbtViewProps> = ({
       lastFirestorePublishAtRef.current === 0 ||
       now - lastFirestorePublishAtRef.current >= 25_000;
 
-    if (forceCloudSync) {
-      resetWriteQuotaCooldown();
-    }
-
     setLiveSyncState(prev => (prev === 'synced' ? 'synced' : 'syncing'));
 
-    const shouldWriteFirestore = isCriticalChange && (forceCloudSync || !isWriteQuotaExhausted());
-    const [fsRes, relayRes] = await Promise.allSettled([
-      shouldWriteFirestore
-        ? dbSaveItem('edu_cbtSesiAktifList', payload, { rethrowOnQuota: true })
-        : Promise.reject(new Error(isWriteQuotaExhausted() ? 'QUOTA_EXCEEDED_COOLDOWN' : 'THROTTLED_SKIP')),
-      saveLiveSesiServerRelay(payload)
-    ]);
+    const res = await publishCbtLiveSessionRecord(payload, {
+      forceCloudSync,
+      writePrimaryDb: isCriticalChange
+    });
 
-    const fsOk = fsRes.status === 'fulfilled';
-    const relayOk = relayRes.status === 'fulfilled' && relayRes.value === true;
-
-    if (fsOk) {
+    if (res.fsWritten) {
       lastFirestorePublishAtRef.current = now;
       lastFirestoreStatusRef.current = `${payload.status}|${payload.pelanggaranCount}`;
     }
 
-    if (fsOk || relayOk) {
+    if (res.ok) {
       setLiveSyncState('synced');
       return;
     }
 
-    const fsReason = fsRes.status === 'rejected' ? fsRes.reason : null;
-    const reasonMsg = String((fsReason as any)?.message || fsReason || '');
-
-    // If routine Firestore write was throttled intentionally, preserve previous synced/quota state cleanly
-    if (reasonMsg.includes('THROTTLED_SKIP')) {
+    if (!isCriticalChange) {
       setLiveSyncState(prev => (prev === 'synced' || prev === 'quota' ? prev : 'synced'));
       return;
     }
 
-    if (reasonMsg.includes('QUOTA_EXCEEDED') || isFirestoreQuotaError(fsReason)) {
+    if (res.quotaHit) {
       setLiveSyncState('quota');
       return;
     }
 
-    console.warn('Retry live CBT session write after error:', fsReason);
     setLiveSyncState('error');
     setTimeout(async () => {
-      const retryPayload = {
+      const retryPayload: CbtSesiAktif = {
         ...payload,
         lastHeartbeat: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
-      const [retryFs, retryRelay] = await Promise.allSettled([
-        isWriteQuotaExhausted()
-          ? Promise.reject(new Error('QUOTA_EXCEEDED_COOLDOWN'))
-          : dbSaveItem('edu_cbtSesiAktifList', retryPayload, { rethrowOnQuota: true }),
-        saveLiveSesiServerRelay(retryPayload)
-      ]);
-      if (retryFs.status === 'fulfilled') {
+      const retryRes = await publishCbtLiveSessionRecord(retryPayload, {
+        forceCloudSync: true,
+        writePrimaryDb: true
+      });
+      if (retryRes.fsWritten) {
         lastFirestorePublishAtRef.current = Date.now();
         lastFirestoreStatusRef.current = `${retryPayload.status}|${retryPayload.pelanggaranCount}`;
       }
-      if (
-        retryFs.status === 'fulfilled' ||
-        (retryRelay.status === 'fulfilled' && retryRelay.value === true)
-      ) {
+      if (retryRes.ok) {
         setLiveSyncState('synced');
-      } else if (
-        retryFs.status === 'rejected' &&
-        (String((retryFs.reason as any)?.message || '').includes('QUOTA_EXCEEDED') ||
-          isFirestoreQuotaError(retryFs.reason))
-      ) {
-        setLiveSyncState('quota');
       } else {
         setLiveSyncState('quota');
       }
@@ -3191,11 +3062,83 @@ export const CbtView: React.FC<CbtViewProps> = ({
 
   const latestPublishSessionRef = useRef(publishLiveExamSession);
   latestPublishSessionRef.current = publishLiveExamSession;
+  const prevUrgentSigRef = useRef<string>('');
+
+  // Enrich standby login presence with chosen mapel/package while in Simulasi lobby
+  useEffect(() => {
+    if (currentRole !== 'siswa' || subTab !== 'simulasi_ujian') return;
+    if (isExamStarted) {
+      try {
+        sessionStorage.setItem('edu_cbt_active_exam_siswa', activeSiswa.id);
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    try {
+      sessionStorage.removeItem('edu_cbt_active_exam_siswa');
+    } catch {
+      // ignore
+    }
+    if (examFinished || !activeSiswa?.id) return;
+
+    const nowIso = new Date().toISOString();
+    const standbyPayload: CbtSesiAktif = {
+      id: buildLoginStandbySessionId(activeSiswa.id),
+      ujianId: selectedExamBank?.id || 'lobby_login',
+      judulUjian:
+        selectedExamBank?.judul ||
+        (examMapelFilter ? `Memilih Mapel ${examMapelFilter}` : 'Login Portal CBT (Belum Mulai Soal)'),
+      mataPelajaran: selectedExamBank?.mataPelajaran || examMapelFilter || 'Siap Ujian',
+      siswaId: activeSiswa.id,
+      siswaNama: activeSiswa.nama,
+      nis: activeSiswa.nis || activeSiswa.nisn || '-',
+      kelas: activeSiswa.kelas || activeSiswa.rombel || '-',
+      ruang: activeSiswaSeatInfo?.ruang || resolveStudentRuangFromStorage(activeSiswa.id, activeSiswa.nama),
+      status: 'Login / Siap Ujian',
+      soalAktifNo: 0,
+      totalSoal: selectedExamBank?.daftarSoal?.length || 0,
+      terjawabCount: 0,
+      raguCount: 0,
+      pelanggaranCount: 0,
+      logKecurangan: [],
+      sisaDetik: (selectedExamBank?.durasiMenit || 0) * 60,
+      durasiMenit: selectedExamBank?.durasiMenit || 0,
+      waktuMulai: nowIso,
+      lastHeartbeat: nowIso,
+      updatedAt: nowIso
+    };
+    void publishCbtLiveSessionRecord(standbyPayload, { forceCloudSync: false, writePrimaryDb: true });
+  }, [
+    currentRole,
+    subTab,
+    isExamStarted,
+    examFinished,
+    activeSiswa.id,
+    activeSiswa.nama,
+    activeSiswa.nis,
+    activeSiswa.nisn,
+    activeSiswa.kelas,
+    activeSiswa.rombel,
+    activeSiswaSeatInfo?.ruang,
+    selectedExamBank?.id,
+    selectedExamBank?.judul,
+    selectedExamBank?.mataPelajaran,
+    selectedExamBank?.daftarSoal?.length,
+    selectedExamBank?.durasiMenit,
+    examMapelFilter
+  ]);
 
   // Immediate live sync when active question, answers, violation count, or lock state changes
   useEffect(() => {
-    if (subTab !== 'simulasi_ujian' || !isExamStarted || examFinished) return;
-    latestPublishSessionRef.current();
+    if (subTab !== 'simulasi_ujian' || !isExamStarted || examFinished) {
+      prevUrgentSigRef.current = '';
+      return;
+    }
+    const urgentSig = `${cheatCount}|${isLockedByProctor}`;
+    const urgentChanged = prevUrgentSigRef.current !== urgentSig && (cheatCount > 0 || isLockedByProctor);
+    prevUrgentSigRef.current = urgentSig;
+    latestPublishSessionRef.current(undefined, urgentChanged);
   }, [subTab, isExamStarted, examFinished, soalIndex, siswaJawaban, cheatCount, isLockedByProctor]);
 
   // 15-second live heartbeat without recreating interval on every timeLeft tick
@@ -3210,7 +3153,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
   // Remote proctor command listener (lock, unlock, reset violations, force submit, proctor message)
   useEffect(() => {
     if (subTab !== 'simulasi_ujian' || !isExamStarted || examFinished || !currentExam) return;
-    const sessionId = `${currentExam.id}__${activeSiswa.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const sessionId = buildExamSessionId(currentExam.id, activeSiswa.id);
 
     const applyRemoteCommand = (remote: CbtSesiAktif) => {
       if (!remote || remote.id !== sessionId) return;
@@ -3259,11 +3202,15 @@ export const CbtView: React.FC<CbtViewProps> = ({
     const proctorPollInterval = setInterval(() => {
       Promise.allSettled([
         dbFetchItem<CbtSesiAktif>('edu_cbtSesiAktifList', sessionId, true),
+        dbFetchItemDirectFirestore<CbtSesiAktif>('edu_cbtSesiAktifList', sessionId),
         fetchLiveSesiServerRelay<CbtSesiAktif>()
-      ]).then(([fsResult, relayResult]) => {
+      ]).then(([fsResult, directResult, relayResult]) => {
         const candidates: CbtSesiAktif[] = [];
         if (fsResult.status === 'fulfilled' && fsResult.value) {
           candidates.push(fsResult.value);
+        }
+        if (directResult.status === 'fulfilled' && directResult.value) {
+          candidates.push(directResult.value);
         }
         if (relayResult.status === 'fulfilled' && relayResult.value.ok) {
           const match = relayResult.value.items.find(i => i.id === sessionId);
@@ -3274,7 +3221,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
           applyRemoteCommand(candidates[0]);
         }
       });
-    }, 15_000);
+    }, 8_000);
 
     let bc: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== 'undefined') {
@@ -3399,14 +3346,25 @@ export const CbtView: React.FC<CbtViewProps> = ({
       setHasilUjianList(prev => [...prev, newHasil]);
     }
     dbSaveItem('edu_hasilUjianList', newHasil).catch(() => {});
+    dbSaveItemDirectFirestore('edu_hasilUjianList', newHasil).catch(() => {});
 
-    publishLiveExamSession({
-      status: 'Selesai',
-      sisaDetik: 0,
-      waktuSelesai: submittedAt,
-      nilaiSementara: normalizedScore,
-      instruksiPengawas: undefined
-    });
+    try {
+      sessionStorage.removeItem('edu_cbt_active_exam_siswa');
+    } catch {
+      // ignore
+    }
+    void deleteCbtLiveSessionRecord(buildLoginStandbySessionId(activeSiswa.id));
+
+    publishLiveExamSession(
+      {
+        status: 'Selesai',
+        sisaDetik: 0,
+        waktuSelesai: submittedAt,
+        nilaiSementara: normalizedScore,
+        instruksiPengawas: undefined
+      },
+      true
+    );
 
     setIsLockedByProctor(false);
     setFinalScore(normalizedScore);
@@ -4878,29 +4836,42 @@ export const CbtView: React.FC<CbtViewProps> = ({
                         setTimeLeft(initialSeconds);
 
                         if (selectedExamBank) {
-                          const safeSessionId = `${selectedExamBank.id}__${activeSiswa.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
-                          publishLiveExamSession({
-                            id: safeSessionId,
-                            ujianId: selectedExamBank.id,
-                            judulUjian: selectedExamBank.judul,
-                            mataPelajaran: selectedExamBank.mataPelajaran,
-                            siswaId: activeSiswa.id,
-                            siswaNama: activeSiswa.nama,
-                            nis: activeSiswa.nis || activeSiswa.nisn || '-',
-                            kelas: activeSiswa.kelas || '-',
-                            status: 'Mengerjakan',
-                            soalAktifNo: 1,
-                            totalSoal: selectedExamBank.daftarSoal.length,
-                            terjawabCount: 0,
-                            raguCount: 0,
-                            pelanggaranCount: 0,
-                            logKecurangan: [],
-                            sisaDetik: initialSeconds,
-                            durasiMenit: selectedExamBank.durasiMenit || 60,
-                            waktuMulai: nowIso,
-                            lastHeartbeat: nowIso,
-                            updatedAt: nowIso
-                          });
+                          try {
+                            sessionStorage.setItem('edu_cbt_active_exam_siswa', activeSiswa.id);
+                          } catch {
+                            // ignore
+                          }
+                          void deleteCbtLiveSessionRecord(buildLoginStandbySessionId(activeSiswa.id));
+                          const safeSessionId = buildExamSessionId(selectedExamBank.id, activeSiswa.id);
+                          const resolvedRuang =
+                            activeSiswaSeatInfo?.ruang ||
+                            resolveStudentRuangFromStorage(activeSiswa.id, activeSiswa.nama);
+                          publishLiveExamSession(
+                            {
+                              id: safeSessionId,
+                              ujianId: selectedExamBank.id,
+                              judulUjian: selectedExamBank.judul,
+                              mataPelajaran: selectedExamBank.mataPelajaran,
+                              siswaId: activeSiswa.id,
+                              siswaNama: activeSiswa.nama,
+                              nis: activeSiswa.nis || activeSiswa.nisn || '-',
+                              kelas: activeSiswa.kelas || '-',
+                              ruang: resolvedRuang,
+                              status: 'Mengerjakan',
+                              soalAktifNo: 1,
+                              totalSoal: selectedExamBank.daftarSoal.length,
+                              terjawabCount: 0,
+                              raguCount: 0,
+                              pelanggaranCount: 0,
+                              logKecurangan: [],
+                              sisaDetik: initialSeconds,
+                              durasiMenit: selectedExamBank.durasiMenit || 60,
+                              waktuMulai: nowIso,
+                              lastHeartbeat: nowIso,
+                              updatedAt: nowIso
+                            },
+                            true
+                          );
                         }
                       }}
                       className="w-full py-4 bg-blue-600 hover:bg-blue-500 text-white font-black rounded-2xl text-sm transition-all shadow-xl shadow-blue-600/20 disabled:opacity-50 disabled:grayscale disabled:pointer-events-none flex items-center justify-center gap-3 uppercase tracking-widest cursor-pointer group"
@@ -5258,6 +5229,11 @@ export const CbtView: React.FC<CbtViewProps> = ({
 
               <button
                 onClick={() => {
+                  try {
+                    sessionStorage.removeItem('edu_cbt_active_exam_siswa');
+                  } catch {
+                    // ignore
+                  }
                   setExamFinished(false);
                   setIsExamStarted(false);
                   setSelectedExamBank(null);

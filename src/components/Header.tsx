@@ -47,6 +47,7 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
+  currentRole,
   userGoogleToken,
   setUserGoogleToken,
   setUserEmail,
@@ -233,7 +234,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Center/Right Controls */}
         <div className="flex items-center gap-2 sm:gap-3">
 
-          {(needsGoogleSignInForSheets || sheetsAuthNeeded) && (
+          {currentRole !== 'siswa' && (needsGoogleSignInForSheets || sheetsAuthNeeded) && (
             <div className="hidden sm:block">
               <GoogleSignInButton
                 onClick={handleGoogleAuth}
@@ -266,6 +267,8 @@ export const Header: React.FC<HeaderProps> = ({
               isSheetsEnabled
                 ? sheetsConnected
                   ? 'Mode Database Google Spreadsheet Aktif (Tanpa Batas Kuota Harian)'
+                  : currentRole === 'siswa'
+                  ? 'Sistem Ujian & Database Sekolah Aktif'
                   : 'Mode Database Spreadsheet aktif — klik Sign in with Google untuk menghubungkan Drive'
                 : firebaseSyncStatus === 'local'
                 ? 'Kuota tulis harian Firestore sedang penuh. Data disimpan di penyimpanan lokal.'
@@ -300,9 +303,13 @@ export const Header: React.FC<HeaderProps> = ({
               </>
             ) : isSheetsEnabled ? (
               <>
-                <FileSpreadsheet className={`w-3.5 h-3.5 ${sheetsConnected ? 'text-emerald-400' : 'text-amber-400'}`} />
+                <FileSpreadsheet className={`w-3.5 h-3.5 ${sheetsConnected || currentRole === 'siswa' ? 'text-emerald-400' : 'text-amber-400'}`} />
                 <span className="hidden md:inline">
-                  {sheetsConnected ? 'Spreadsheet Aktif' : 'Perlu Login Google'}
+                  {sheetsConnected
+                    ? 'Spreadsheet Aktif'
+                    : currentRole === 'siswa'
+                    ? 'Portal CBT Aktif'
+                    : 'Perlu Login Google'}
                 </span>
               </>
             ) : (

@@ -409,6 +409,9 @@
           "scheduleClasses": { "type": "array" },
           "headerConfig": { "type": "object" },
           "dockItems": { "type": "array" },
+          "piketSchedule": { "type": "array" },
+          "piketMeta": { "type": "object" },
+          "piketDockItems": { "type": "array" },
           "bebanJpConfig": {
             "type": "object",
             "properties": {

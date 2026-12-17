@@ -10,12 +10,17 @@ import {
   TEACHER_MAPPINGS,
   MASTER_SCHEDULE,
   SCHEDULE_CLASSES,
+  PIKET_SCHEDULE,
   ScheduleClassItem,
   ScheduleHeaderConfig,
   DockScheduleCard,
   ScheduleEntry,
   BebanJpConfig,
   DEFAULT_BEBAN_JP_CONFIG,
+  PiketSchedule,
+  PiketMetaConfig,
+  PiketDockItem,
+  DEFAULT_PIKET_META,
 } from '../../types/scheduleData';
 import { handleFirestoreError, OperationType } from '../../lib/firebase';
 import {
@@ -98,6 +103,9 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
     namaSekolah: schoolSettings?.namaSekolah || DEFAULT_SCHEDULE_HEADER.namaSekolah,
   });
   const [bebanJpConfig, setBebanJpConfig] = useState<BebanJpConfig>(DEFAULT_BEBAN_JP_CONFIG);
+  const [piketSchedule, setPiketSchedule] = useState<PiketSchedule[]>(PIKET_SCHEDULE);
+  const [piketMeta, setPiketMeta] = useState<PiketMetaConfig>(DEFAULT_PIKET_META);
+  const [piketDockItems, setPiketDockItems] = useState<PiketDockItem[]>([]);
   const [focusedTeacherCode, setFocusedTeacherCode] = useState<string>('');
   const [dockItems, setDockItems] = useState<DockScheduleCard[]>(() => {
     try {
@@ -162,6 +170,15 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
             } catch {
               // ignore quota errors
             }
+          }
+          if (Array.isArray(data.piketSchedule)) {
+            setPiketSchedule(data.piketSchedule);
+          }
+          if (data.piketMeta && typeof data.piketMeta === 'object') {
+            setPiketMeta({ ...DEFAULT_PIKET_META, ...data.piketMeta });
+          }
+          if (Array.isArray(data.piketDockItems)) {
+            setPiketDockItems(data.piketDockItems);
           }
         }
       },
@@ -351,6 +368,21 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
       // ignore
     }
     await saveGlobalSettingsPatch({ dockItems: nextDock });
+  };
+
+  const handleUpdatePiketSchedule = async (nextPiket: PiketSchedule[]) => {
+    setPiketSchedule(nextPiket);
+    await saveGlobalSettingsPatch({ piketSchedule: nextPiket });
+  };
+
+  const handleUpdatePiketMeta = async (nextMeta: PiketMetaConfig) => {
+    setPiketMeta(nextMeta);
+    await saveGlobalSettingsPatch({ piketMeta: nextMeta });
+  };
+
+  const handleUpdatePiketDockItems = async (nextDock: PiketDockItem[]) => {
+    setPiketDockItems(nextDock);
+    await saveGlobalSettingsPatch({ piketDockItems: nextDock });
   };
 
   const handleResetLayoutDefaults = async () => {
@@ -705,6 +737,9 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
           dockItems={dockItems}
           mapelOptions={displayMapel}
           bebanJpConfig={bebanJpConfig}
+          piketSchedule={piketSchedule}
+          piketMeta={piketMeta}
+          piketDockItems={piketDockItems}
           initialTeacherCode={focusedTeacherCode}
           onOpenBebanJp={() => setActiveTab('beban_jp')}
           canEdit={currentRole === 'admin'}
@@ -716,6 +751,9 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
           onUpdateTimeSlots={handleUpdateTimeSlots}
           onUpdateHeader={handleUpdateHeader}
           onUpdateDockItems={handleUpdateDockItems}
+          onUpdatePiketSchedule={handleUpdatePiketSchedule}
+          onUpdatePiketMeta={handleUpdatePiketMeta}
+          onUpdatePiketDockItems={handleUpdatePiketDockItems}
           onResetLayoutDefaults={handleResetLayoutDefaults}
           onApplyGeneratedSchedule={handleApplyGeneratedSchedule}
           masterSchedule={normalizedMasterSchedule}

@@ -40,11 +40,33 @@ export interface TeacherMapping {
 }
 
 export interface PiketSchedule {
+  id?: string;
   day: string;
   jamKe: string;
   gedungSmp: string;
   gedungSd: string;
 }
+
+export interface PiketMetaConfig {
+  subtitle: string;
+  col1Label: string;
+  col2Label: string;
+  note: string;
+}
+
+export interface PiketDockItem {
+  id: string;
+  teacherName: string;
+  teacherCode?: string;
+  fromLabel?: string;
+}
+
+export const DEFAULT_PIKET_META: PiketMetaConfig = {
+  subtitle: 'Gedung SMP & SD',
+  col1Label: 'GEDUNG SMP',
+  col2Label: 'GEDUNG SD',
+  note: '* Jadwal dapat berubah sewaktu-waktu sesuai kebijakan kepala sekolah.',
+};
 
 export interface TeacherBebanJpOverride {
   targetJp: number;
@@ -166,8 +188,8 @@ export const TIME_SLOTS = [
 export const MASTER_SCHEDULE: ScheduleEntry[] = [];
 
 export const PIKET_SCHEDULE: PiketSchedule[] = [
-  { day: 'SENIN', jamKe: '1-3', gedungSmp: 'Ust Marzuki', gedungSd: 'Halwa Khalisa, S.Pd' },
-  { day: 'SENIN', jamKe: '4-5', gedungSmp: 'Thio Pratama, S.Kom', gedungSd: 'Ust. Dedi Setiadi' },
-  { day: 'SELASA', jamKe: '1-3', gedungSmp: 'Nur Alfiyyah Lail, S.Pd', gedungSd: 'Syarifatu Zahro, S.Pd' },
-  { day: 'SELASA', jamKe: '4-5', gedungSmp: 'Mutiara Indah Pratiwi, S.Pd', gedungSd: 'Nabila, S.Pd' },
+  { id: 'piket-1', day: 'SENIN', jamKe: '1-3', gedungSmp: 'Ust Marzuki', gedungSd: 'Halwa Khalisa, S.Pd' },
+  { id: 'piket-2', day: 'SENIN', jamKe: '4-5', gedungSmp: 'Thio Pratama, S.Kom', gedungSd: 'Ust. Dedi Setiadi' },
+  { id: 'piket-3', day: 'SELASA', jamKe: '1-3', gedungSmp: 'Nur Alfiyyah Lail, S.Pd', gedungSd: 'Syarifatu Zahro, S.Pd' },
+  { id: 'piket-4', day: 'SELASA', jamKe: '4-5', gedungSmp: 'Mutiara Indah Pratiwi, S.Pd', gedungSd: 'Nabila, S.Pd' },
 ];

@@ -46,11 +46,16 @@ import {
   DockScheduleCard,
   BebanJpConfig,
   DEFAULT_BEBAN_JP_CONFIG,
+  PiketSchedule,
+  PiketMetaConfig,
+  PiketDockItem,
+  DEFAULT_PIKET_META,
   calculateSlotJp,
 } from '../../types/scheduleData';
 import {
   downloadMasterJadwalPdf,
   downloadPersonalJadwalPdf,
+  downloadPiketJadwalPdf,
   printJadwalViaIframe,
 } from '../../lib/jadwalPdf';
 import { INITIAL_SCHOOL_SETTINGS } from '../../data/mockData';
@@ -99,12 +104,26 @@ export interface JadwalReviewProps {
   onUpdateTimeSlots?: (nextSlots: string[]) => Promise<void>;
   onUpdateHeader?: (nextHeader: ScheduleHeaderConfig) => Promise<void>;
   onUpdateDockItems?: (nextDock: DockScheduleCard[]) => Promise<void>;
+  piketSchedule?: PiketSchedule[];
+  piketMeta?: PiketMetaConfig;
+  piketDockItems?: PiketDockItem[];
+  onUpdatePiketSchedule?: (nextPiket: PiketSchedule[]) => Promise<void>;
+  onUpdatePiketMeta?: (nextMeta: PiketMetaConfig) => Promise<void>;
+  onUpdatePiketDockItems?: (nextDock: PiketDockItem[]) => Promise<void>;
   onResetLayoutDefaults?: () => Promise<void>;
   onApplyGeneratedSchedule?: (
     items: Omit<JadwalMengajarItem, 'id'>[],
     mode: 'replace_all' | 'fill_empty'
   ) => Promise<void>;
 }
+
+type PiketField = 'gedungSmp' | 'gedungSd';
+
+type PiketDragPayload =
+  | { kind: 'piket-cell'; rowIdx: number; field: PiketField; teacherName: string }
+  | { kind: 'piket-row'; rowIdx: number }
+  | { kind: 'piket-dock'; item: PiketDockItem }
+  | { kind: 'piket-bank'; teacherName: string; teacherCode?: string };
 
 type DragPayload =
   | { kind: 'cell'; coord: CellCoord; entry: ScheduleEntry }
@@ -200,6 +219,9 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
   dockItems = [],
   mapelOptions = [],
   bebanJpConfig = DEFAULT_BEBAN_JP_CONFIG,
+  piketSchedule = PIKET_SCHEDULE,
+  piketMeta = DEFAULT_PIKET_META,
+  piketDockItems = [],
   initialTeacherCode = '',
   onOpenBebanJp,
   canEdit = false,
@@ -211,6 +233,9 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
   onUpdateTimeSlots,
   onUpdateHeader,
   onUpdateDockItems,
+  onUpdatePiketSchedule,
+  onUpdatePiketMeta,
+  onUpdatePiketDockItems,
   onResetLayoutDefaults,
   onApplyGeneratedSchedule,
 }) => {
@@ -296,9 +321,63 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
   const [confirmRemoveSlotIdx, setConfirmRemoveSlotIdx] = useState<number | null>(null);
   const [showGeneratorModal, setShowGeneratorModal] = useState(false);
 
+  // Interactive Bongkar Pasang Piket Guru states
+  const [piketEditMode, setPiketEditMode] = useState<boolean>(canEdit);
+  const [showPiketRack, setShowPiketRack] = useState<boolean>(canEdit);
+  const [piketDragging, setPiketDragging] = useState<PiketDragPayload | null>(null);
+  const [piketHoverCellKey, setPiketHoverCellKey] = useState<string | null>(null);
+  const [piketHoverRowIdx, setPiketHoverRowIdx] = useState<number | null>(null);
+  const [piketHoverRack, setPiketHoverRack] = useState<boolean>(false);
+  const [piketSwapSource, setPiketSwapSource] = useState<{
+    rowIdx: number;
+    field: PiketField;
+    teacherName: string;
+    day: string;
+    jamKe: string;
+  } | null>(null);
+  const [piketBrush, setPiketBrush] = useState<{
+    source: 'bank' | 'dock';
+    dockId?: string;
+    teacherName: string;
+    teacherCode?: string;
+  } | null>(null);
+  const [piketBankSearch, setPiketBankSearch] = useState('');
+  const [piketCustomName, setPiketCustomName] = useState('');
+
+  // Piket Modals
+  const [editingPiketCell, setEditingPiketCell] = useState<{
+    rowIdx: number;
+    field: PiketField;
+    day: string;
+    jamKe: string;
+    currentName: string;
+  } | null>(null);
+  const [piketCellNameInput, setPiketCellNameInput] = useState('');
+
+  const [showPiketRowModal, setShowPiketRowModal] = useState(false);
+  const [editingPiketRowIdx, setEditingPiketRowIdx] = useState<number | null>(null);
+  const [piketRowForm, setPiketRowForm] = useState<PiketSchedule>({
+    day: 'RABU',
+    jamKe: '1-3',
+    gedungSmp: '',
+    gedungSd: '',
+  });
+
+  const [showPiketMetaModal, setShowPiketMetaModal] = useState(false);
+  const [piketMetaForm, setPiketMetaForm] = useState<PiketMetaConfig>(piketMeta);
+
+  const [showPiketAutoModal, setShowPiketAutoModal] = useState(false);
+  const [piketAutoDays, setPiketAutoDays] = useState<'sen_jum' | 'sen_sab'>('sen_jum');
+  const [piketAutoMode, setPiketAutoMode] = useState<'fill_missing' | 'replace_all'>('fill_missing');
+  const [piketAutoShifts, setPiketAutoShifts] = useState<string>('1-3, 4-5');
+
   useEffect(() => {
     setHeaderForm(headerConfig);
   }, [headerConfig]);
+
+  useEffect(() => {
+    setPiketMetaForm(piketMeta);
+  }, [piketMeta]);
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 60000);
@@ -1196,6 +1275,465 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
 
   const handlePrint = () => {
     printJadwalViaIframe(exportParams);
+  };
+
+  // =====================================================================
+  // BONGKAR PASANG JADWAL PIKET GURU HANDLERS
+  // =====================================================================
+  const commitPiketRows = async (
+    nextRows: PiketSchedule[],
+    undoLabel?: string,
+    prevRowsSnapshot?: PiketSchedule[]
+  ) => {
+    if (!onUpdatePiketSchedule) return;
+    const prev = prevRowsSnapshot ?? piketSchedule.map((r) => ({ ...r }));
+    const normalized = nextRows.map((r, i) => ({
+      ...r,
+      id: r.id || `piket-${Date.now()}-${i}`,
+    }));
+    await onUpdatePiketSchedule(normalized);
+    if (undoLabel) {
+      pushUndo(undoLabel, async () => {
+        await onUpdatePiketSchedule(prev);
+      });
+    }
+  };
+
+  const piketDutyCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    const bump = (rawName: string) => {
+      const k = rawName.trim().toLowerCase();
+      if (!k || k === '-') return;
+      map.set(k, (map.get(k) || 0) + 1);
+    };
+    piketSchedule.forEach((row) => {
+      bump(row.gedungSmp);
+      bump(row.gedungSd);
+    });
+    return map;
+  }, [piketSchedule]);
+
+  const getPiketDutyCount = (teacherName: string): number => {
+    const target = teacherName.trim().toLowerCase();
+    if (!target) return 0;
+    let total = piketDutyCounts.get(target) || 0;
+    if (total === 0) {
+      const firstWord = target.split(/[,\s]+/)[0];
+      if (firstWord && firstWord.length >= 4) {
+        piketDutyCounts.forEach((cnt, key) => {
+          if (key.includes(firstWord)) total += cnt;
+        });
+      }
+    }
+    return total;
+  };
+
+  const doesPiketMatchSelectedTeacher = (cellName: string): boolean => {
+    if (!selectedTeacherCode) return false;
+    const t = teacherMappings.find((m) => m.code === selectedTeacherCode);
+    if (!t) return false;
+    const c = cellName.trim().toLowerCase();
+    const tName = t.name.trim().toLowerCase();
+    if (!c) return false;
+    if (c === tName || tName.includes(c) || c.includes(tName)) return true;
+    const baseName = tName.split(',')[0].trim();
+    const tokens = baseName.split(/\s+/).filter((w) => w.length >= 4);
+    return tokens.some((tok) => c.includes(tok));
+  };
+
+  const filteredPiketTeachers = useMemo(() => {
+    const q = piketBankSearch.trim().toLowerCase();
+    if (!q) return teacherMappings;
+    return teacherMappings.filter(
+      (t) => t.name.toLowerCase().includes(q) || t.code.toLowerCase().includes(q)
+    );
+  }, [teacherMappings, piketBankSearch]);
+
+  const detachPiketCellToRack = async (rowIdx: number, field: PiketField) => {
+    if (!canEdit || !onUpdatePiketSchedule || !onUpdatePiketDockItems) return;
+    const row = piketSchedule[rowIdx];
+    if (!row) return;
+    const oldName = (row[field] || '').trim();
+    if (!oldName) return;
+
+    const prevRows = piketSchedule.map((r) => ({ ...r }));
+    const prevDock = [...piketDockItems];
+    const colLabel = field === 'gedungSmp' ? piketMeta.col1Label : piketMeta.col2Label;
+    const dockCard: PiketDockItem = {
+      id: `pdock-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      teacherName: oldName,
+      fromLabel: `${row.day} (${row.jamKe}) • ${colLabel}`,
+    };
+
+    const nextRows = prevRows.map((r, i) => (i === rowIdx ? { ...r, [field]: '' } : r));
+    const nextDock = [dockCard, ...prevDock];
+
+    await onUpdatePiketSchedule(nextRows);
+    await onUpdatePiketDockItems(nextDock);
+    setShowPiketRack(true);
+    pushUndo(`Bongkar Piket ${oldName}`, async () => {
+      await onUpdatePiketSchedule(prevRows);
+      await onUpdatePiketDockItems(prevDock);
+    });
+    showToast(`"${oldName}" dilepas ke Rak Parkir Piket.`, 'info');
+  };
+
+  const placePiketTeacherInCell = async (
+    teacherName: string,
+    targetRowIdx: number,
+    targetField: PiketField,
+    removeFromDockId?: string,
+    teacherCode?: string
+  ) => {
+    if (!canEdit || !onUpdatePiketSchedule) return;
+    const row = piketSchedule[targetRowIdx];
+    if (!row) return;
+    const cleanName = teacherName.trim();
+    if (!cleanName) return;
+
+    const prevRows = piketSchedule.map((r) => ({ ...r }));
+    const prevDock = [...piketDockItems];
+    const oldTargetName = (row[targetField] || '').trim();
+
+    let nextDock = removeFromDockId
+      ? prevDock.filter((d) => d.id !== removeFromDockId)
+      : [...prevDock];
+
+    let displaced: PiketDockItem | null = null;
+    if (oldTargetName && oldTargetName.toLowerCase() !== cleanName.toLowerCase()) {
+      const colLabel = targetField === 'gedungSmp' ? piketMeta.col1Label : piketMeta.col2Label;
+      displaced = {
+        id: `pdock-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        teacherName: oldTargetName,
+        fromLabel: `${row.day} (${row.jamKe}) • ${colLabel}`,
+      };
+      nextDock = [displaced, ...nextDock];
+    }
+
+    const nextRows = prevRows.map((r, i) =>
+      i === targetRowIdx ? { ...r, [targetField]: cleanName } : r
+    );
+
+    await onUpdatePiketSchedule(nextRows);
+    if (onUpdatePiketDockItems && (removeFromDockId || displaced)) {
+      await onUpdatePiketDockItems(nextDock);
+      if (displaced) setShowPiketRack(true);
+    }
+
+    pushUndo(`Pasang Piket ${cleanName}`, async () => {
+      await onUpdatePiketSchedule(prevRows);
+      if (onUpdatePiketDockItems) {
+        await onUpdatePiketDockItems(prevDock);
+      }
+    });
+
+    const otherField: PiketField = targetField === 'gedungSmp' ? 'gedungSd' : 'gedungSmp';
+    const otherName = (row[otherField] || '').trim().toLowerCase();
+    if (otherName && otherName === cleanName.toLowerCase()) {
+      showToast(
+        `Dipasang dengan peringatan: "${cleanName}" juga terjadwal di ${
+          otherField === 'gedungSmp' ? piketMeta.col1Label : piketMeta.col2Label
+        } pada waktu sama.`,
+        'warn'
+      );
+    } else if (displaced) {
+      showToast(
+        `"${cleanName}" dipasang! "${displaced.teacherName}" dipindahkan ke Rak Piket.`,
+        'success'
+      );
+    } else {
+      showToast(
+        `"${teacherCode ? `[${teacherCode}] ` : ''}${cleanName}" dipasang di piket ${row.day} (${row.jamKe}).`,
+        'success'
+      );
+    }
+  };
+
+  const executePiketMoveOrSwap = async (
+    src: { rowIdx: number; field: PiketField },
+    dst: { rowIdx: number; field: PiketField }
+  ) => {
+    if (!canEdit || !onUpdatePiketSchedule) return;
+    if (src.rowIdx === dst.rowIdx && src.field === dst.field) return;
+
+    const prevRows = piketSchedule.map((r) => ({ ...r }));
+    const srcRow = prevRows[src.rowIdx];
+    const dstRow = prevRows[dst.rowIdx];
+    if (!srcRow || !dstRow) return;
+
+    const srcName = (srcRow[src.field] || '').trim();
+    const dstName = (dstRow[dst.field] || '').trim();
+    if (!srcName && !dstName) return;
+
+    const nextRows = prevRows.map((r, idx) => {
+      let updated = { ...r };
+      if (idx === src.rowIdx) {
+        updated = { ...updated, [src.field]: dstName };
+      }
+      if (idx === dst.rowIdx) {
+        updated = { ...updated, [dst.field]: srcName };
+      }
+      return updated;
+    });
+
+    await onUpdatePiketSchedule(nextRows);
+    pushUndo(
+      dstName ? `Tukar Piket ${srcName} ↔ ${dstName}` : `Geser Piket ${srcName}`,
+      async () => {
+        await onUpdatePiketSchedule(prevRows);
+      }
+    );
+    showToast(
+      dstName
+        ? `Piket "${srcName}" ↔ "${dstName}" berhasil ditukar!`
+        : `Piket "${srcName}" dipindahkan ke ${dstRow.day} (${dstRow.jamKe}).`,
+      'success'
+    );
+  };
+
+  const handlePiketCellDrop = async (targetRowIdx: number, targetField: PiketField) => {
+    setPiketHoverCellKey(null);
+    if (!piketDragging || !canEdit || !piketEditMode) return;
+    if (piketDragging.kind === 'piket-cell') {
+      await executePiketMoveOrSwap(
+        { rowIdx: piketDragging.rowIdx, field: piketDragging.field },
+        { rowIdx: targetRowIdx, field: targetField }
+      );
+    } else if (piketDragging.kind === 'piket-dock') {
+      await placePiketTeacherInCell(
+        piketDragging.item.teacherName,
+        targetRowIdx,
+        targetField,
+        piketDragging.item.id,
+        piketDragging.item.teacherCode
+      );
+    } else if (piketDragging.kind === 'piket-bank') {
+      await placePiketTeacherInCell(
+        piketDragging.teacherName,
+        targetRowIdx,
+        targetField,
+        undefined,
+        piketDragging.teacherCode
+      );
+    }
+    setPiketDragging(null);
+  };
+
+  const handlePiketRackDrop = async () => {
+    setPiketHoverRack(false);
+    if (!piketDragging || !canEdit) return;
+    if (piketDragging.kind === 'piket-cell') {
+      await detachPiketCellToRack(piketDragging.rowIdx, piketDragging.field);
+    }
+    setPiketDragging(null);
+  };
+
+  const handlePiketRowReorder = async (targetIdx: number) => {
+    setPiketHoverRowIdx(null);
+    if (!piketDragging || piketDragging.kind !== 'piket-row') return;
+    const fromIdx = piketDragging.rowIdx;
+    setPiketDragging(null);
+    if (fromIdx === targetIdx) return;
+
+    const prev = piketSchedule.map((r) => ({ ...r }));
+    const next = [...prev];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(targetIdx, 0, moved);
+    await commitPiketRows(next, `Geser baris piket ${moved.day} (${moved.jamKe})`, prev);
+    showToast(`Urutan baris piket "${moved.day} (${moved.jamKe})" digeser.`, 'success');
+  };
+
+  const handlePiketCellClick = async (rowIdx: number, field: PiketField) => {
+    if (!canEdit) return;
+    const row = piketSchedule[rowIdx];
+    if (!row) return;
+    const currentName = (row[field] || '').trim();
+
+    if (piketBrush) {
+      await placePiketTeacherInCell(
+        piketBrush.teacherName,
+        rowIdx,
+        field,
+        piketBrush.source === 'dock' ? piketBrush.dockId : undefined,
+        piketBrush.teacherCode
+      );
+      if (piketBrush.source === 'dock') setPiketBrush(null);
+      return;
+    }
+
+    if (piketSwapSource) {
+      if (piketSwapSource.rowIdx === rowIdx && piketSwapSource.field === field) {
+        setPiketSwapSource(null);
+        return;
+      }
+      if (piketSwapSource.rowIdx === -1) {
+        setPiketSwapSource({
+          rowIdx,
+          field,
+          teacherName: currentName,
+          day: row.day,
+          jamKe: row.jamKe,
+        });
+        showToast(
+          `Sumber piket dipilih: ${currentName || 'Slot Kosong'} (${row.day} ${row.jamKe}). Klik sel tujuan untuk bertukar!`
+        );
+        return;
+      }
+      await executePiketMoveOrSwap(
+        { rowIdx: piketSwapSource.rowIdx, field: piketSwapSource.field },
+        { rowIdx, field }
+      );
+      setPiketSwapSource(null);
+      return;
+    }
+
+    setEditingPiketCell({
+      rowIdx,
+      field,
+      day: row.day,
+      jamKe: row.jamKe,
+      currentName,
+    });
+    setPiketCellNameInput(currentName);
+  };
+
+  const handleSavePiketCellModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPiketCell || !onUpdatePiketSchedule) return;
+    const prev = piketSchedule.map((r) => ({ ...r }));
+    const clean = piketCellNameInput.trim();
+    const next = prev.map((r, i) =>
+      i === editingPiketCell.rowIdx ? { ...r, [editingPiketCell.field]: clean } : r
+    );
+    await commitPiketRows(
+      next,
+      clean ? `Ubah Piket ${editingPiketCell.day}` : `Kosongkan Piket ${editingPiketCell.day}`,
+      prev
+    );
+    showToast(
+      clean
+        ? `Petugas piket ${editingPiketCell.day} (${editingPiketCell.jamKe}) disimpan: ${clean}.`
+        : `Slot piket ${editingPiketCell.day} (${editingPiketCell.jamKe}) dikosongkan.`,
+      'success'
+    );
+    setEditingPiketCell(null);
+  };
+
+  const handleSavePiketRowModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdatePiketSchedule) return;
+    const cleanRow: PiketSchedule = {
+      id:
+        editingPiketRowIdx !== null && piketSchedule[editingPiketRowIdx]?.id
+          ? piketSchedule[editingPiketRowIdx].id
+          : `piket-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      day: (piketRowForm.day || 'SENIN').trim().toUpperCase(),
+      jamKe: (piketRowForm.jamKe || '1-3').trim(),
+      gedungSmp: piketRowForm.gedungSmp.trim(),
+      gedungSd: piketRowForm.gedungSd.trim(),
+    };
+    const prev = piketSchedule.map((r) => ({ ...r }));
+    const next =
+      editingPiketRowIdx === null
+        ? [...prev, cleanRow]
+        : prev.map((r, i) => (i === editingPiketRowIdx ? cleanRow : r));
+    await commitPiketRows(
+      next,
+      editingPiketRowIdx === null
+        ? `Tambah shift piket ${cleanRow.day}`
+        : `Ubah shift piket ${cleanRow.day}`,
+      prev
+    );
+    showToast(
+      editingPiketRowIdx === null
+        ? `Baris piket ${cleanRow.day} (Jam ${cleanRow.jamKe}) ditambahkan.`
+        : `Baris piket ${cleanRow.day} (Jam ${cleanRow.jamKe}) diperbarui.`,
+      'success'
+    );
+    setShowPiketRowModal(false);
+  };
+
+  const handleDeletePiketRow = async (rowIdx: number) => {
+    if (!onUpdatePiketSchedule) return;
+    const target = piketSchedule[rowIdx];
+    if (!target) return;
+    const prev = piketSchedule.map((r) => ({ ...r }));
+    const next = prev.filter((_, i) => i !== rowIdx);
+    await commitPiketRows(next, `Hapus shift piket ${target.day} (${target.jamKe})`, prev);
+    showToast(`Baris piket ${target.day} (${target.jamKe}) dihapus.`, 'info');
+  };
+
+  const handleGenerateAutoPiket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdatePiketSchedule) return;
+    const days =
+      piketAutoDays === 'sen_sab'
+        ? ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU']
+        : ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT'];
+    const shifts = piketAutoShifts
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const activeShifts = shifts.length > 0 ? shifts : ['1-3', '4-5'];
+
+    const pool = teacherMappings.map((t) => t.name).filter(Boolean);
+    if (pool.length === 0) {
+      showToast('Daftar guru masih kosong untuk auto-susun piket.', 'warn');
+      return;
+    }
+
+    const prev = piketSchedule.map((r) => ({ ...r }));
+    const existingKeys = new Set(
+      prev.map((r) => `${r.day.trim().toUpperCase()}|${r.jamKe.trim().toLowerCase()}`)
+    );
+
+    // Track usage count to rotate teachers fairly
+    const usage = new Map<string, number>();
+    pool.forEach((n) => usage.set(n, 0));
+    if (piketAutoMode === 'fill_missing') {
+      prev.forEach((r) => {
+        if (r.gedungSmp) usage.set(r.gedungSmp, (usage.get(r.gedungSmp) || 0) + 1);
+        if (r.gedungSd) usage.set(r.gedungSd, (usage.get(r.gedungSd) || 0) + 1);
+      });
+    }
+
+    const pickTeacher = (excludeName?: string): string => {
+      const sorted = [...pool]
+        .filter((n) => n !== excludeName)
+        .sort((a, b) => (usage.get(a) || 0) - (usage.get(b) || 0));
+      const chosen = sorted[0] || pool[0];
+      usage.set(chosen, (usage.get(chosen) || 0) + 1);
+      return chosen;
+    };
+
+    const generated: PiketSchedule[] = [];
+    days.forEach((day) => {
+      activeShifts.forEach((jamKe, sIdx) => {
+        const key = `${day}|${jamKe.toLowerCase()}`;
+        if (piketAutoMode === 'fill_missing' && existingKeys.has(key)) {
+          return;
+        }
+        const g1 = pickTeacher();
+        const g2 = pickTeacher(g1);
+        generated.push({
+          id: `piket-gen-${day}-${sIdx}-${Date.now()}`,
+          day,
+          jamKe,
+          gedungSmp: g1,
+          gedungSd: g2,
+        });
+      });
+    });
+
+    const next = piketAutoMode === 'replace_all' ? generated : [...prev, ...generated];
+    await commitPiketRows(next, 'Generate Jadwal Piket Otomatis', prev);
+    setShowPiketAutoModal(false);
+    showToast(
+      piketAutoMode === 'replace_all'
+        ? `Jadwal piket otomatis disusun (${next.length} shift).`
+        : `${generated.length} shift piket baru ditambahkan untuk melengkapi hari kosong.`,
+      'success'
+    );
   };
 
   const modalConflictClass =
@@ -2514,43 +3052,664 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
           </div>
         </div>
 
-        {/* Piket Schedule Table */}
-        <div className="bg-slate-950 rounded-xl border border-slate-800 shadow-lg overflow-hidden">
-          <div className="p-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
-            <h4 className="font-bold text-slate-100 flex items-center gap-2 text-sm">
-              <Clock className="w-4 h-4 text-emerald-400" /> Jadwal Piket Guru
-            </h4>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-              Gedung SMP &amp; SD
-            </span>
+        {/* Piket Schedule Table (Interactive Bongkar Pasang) */}
+        <div className="bg-slate-950 rounded-xl border border-slate-800 shadow-lg overflow-hidden flex flex-col">
+          {/* Header & Controls */}
+          <div className="p-4 bg-slate-900 border-b border-slate-800 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-emerald-400 shrink-0" />
+                <h4 className="font-bold text-slate-100 text-sm flex items-center gap-2">
+                  <span>Jadwal Piket Guru</span>
+                  {canEdit && piketEditMode && (
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 text-[9px] font-black uppercase">
+                      Bongkar Pasang
+                    </span>
+                  )}
+                </h4>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">
+                  {piketMeta.subtitle}
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await downloadPiketJadwalPdf({
+                      header: headerConfig,
+                      logoUrl,
+                      piketRows: piketSchedule,
+                      piketMeta,
+                    });
+                    showToast('PDF Jadwal Piket Guru berhasil diunduh.', 'success');
+                  }}
+                  className="px-2 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                  title="Unduh PDF Jadwal Piket Guru"
+                >
+                  <FileDown className="w-3 h-3" />
+                  <span>PDF Piket</span>
+                </button>
+              </div>
+            </div>
+
+            {canEdit && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPiketEditMode((p) => {
+                      const next = !p;
+                      if (!next) {
+                        setPiketSwapSource(null);
+                        setPiketBrush(null);
+                      }
+                      return next;
+                    });
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border flex items-center gap-1 cursor-pointer transition-all ${
+                    piketEditMode
+                      ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50'
+                      : 'bg-slate-950 text-slate-400 border-slate-700 hover:text-white'
+                  }`}
+                >
+                  {piketEditMode ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+                  <span>{piketEditMode ? 'Geser & Edit: Aktif' : 'Terkunci'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPiketBrush(null);
+                    if (piketSwapSource) {
+                      setPiketSwapSource(null);
+                      showToast('Mode Tukar Piket dibatalkan.');
+                    } else {
+                      setPiketEditMode(true);
+                      setPiketSwapSource({
+                        rowIdx: -1,
+                        field: 'gedungSmp',
+                        teacherName: '',
+                        day: '',
+                        jamKe: '',
+                      });
+                      showToast(
+                        'Mode Tukar Piket aktif: klik sel guru piket pertama lalu klik sel tujuan.'
+                      );
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border flex items-center gap-1 cursor-pointer transition-all ${
+                    piketSwapSource
+                      ? 'bg-amber-500 text-slate-950 border-amber-400'
+                      : 'bg-slate-950 text-slate-300 border-slate-700 hover:text-white'
+                  }`}
+                >
+                  <ArrowLeftRight className="w-3 h-3" />
+                  <span>
+                    {piketSwapSource
+                      ? piketSwapSource.rowIdx >= 0
+                        ? `Tukar ${piketSwapSource.teacherName || 'Kosong'} (Batal)`
+                        : 'Pilih Slot 1 (Batal)'
+                      : 'Tukar Piket'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPiketEditMode(true);
+                    setShowPiketRack((p) => !p);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border flex items-center gap-1 cursor-pointer transition-all ${
+                    showPiketRack
+                      ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/50'
+                      : 'bg-slate-950 text-slate-300 border-slate-700 hover:text-white'
+                  }`}
+                >
+                  <PackageOpen className="w-3 h-3" />
+                  <span>Rak &amp; Bank</span>
+                  <span className="px-1 rounded bg-emerald-500/30 text-emerald-100 text-[9px] font-black">
+                    {piketDockItems.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingPiketRowIdx(null);
+                    setPiketRowForm({
+                      day: 'RABU',
+                      jamKe: '1-3',
+                      gedungSmp: '',
+                      gedungSd: '',
+                    });
+                    setShowPiketRowModal(true);
+                  }}
+                  className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Tambah Shift</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowPiketAutoModal(true)}
+                  className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-gradient-to-r from-cyan-500 to-emerald-500 hover:brightness-110 text-slate-950 flex items-center gap-1 cursor-pointer"
+                  title="Lengkapi atau susun otomatis Jadwal Piket Senin–Jumat"
+                >
+                  <Wand2 className="w-3 h-3" />
+                  <span>Auto Piket</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPiketMetaForm(piketMeta);
+                    setShowPiketMetaModal(true);
+                  }}
+                  className="p-1 rounded-lg bg-slate-950 text-slate-300 border border-slate-700 hover:text-white cursor-pointer"
+                  title="Edit Nama Gedung / Catatan Piket"
+                >
+                  <Settings2 className="w-3.5 h-3.5 text-sky-400" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const prev = piketSchedule.map((r) => ({ ...r }));
+                    await commitPiketRows(
+                      PIKET_SCHEDULE,
+                      'Reset Jadwal Piket ke standar',
+                      prev
+                    );
+                    showToast('Jadwal Piket dikembalikan ke data standar.', 'info');
+                  }}
+                  className="p-1 rounded-lg bg-slate-950 text-slate-400 border border-slate-700 hover:text-amber-300 cursor-pointer"
+                  title="Reset Jadwal Piket ke standar awal"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+
+                {undoStack.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleUndo}
+                    disabled={isBusy}
+                    className="px-2 py-1 rounded-lg text-[10px] font-bold bg-indigo-600/25 text-indigo-200 border border-indigo-400/50 hover:bg-indigo-600/40 flex items-center gap-1 cursor-pointer"
+                    title={`Urungkan: ${undoStack[0].label}`}
+                  >
+                    <Undo2 className="w-3 h-3" />
+                    <span>Urungkan</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
-          <table className="w-full text-xs border-collapse">
-            <thead className="bg-slate-900 border-b border-slate-800 text-slate-300">
-              <tr>
-                <th className="p-2 border-r border-slate-800 text-left">WAKTU</th>
-                <th className="p-2 border-r border-slate-800 text-left">JAM KE</th>
-                <th className="p-2 border-r border-slate-800 text-left">GEDUNG SMP</th>
-                <th className="p-2 text-left">GEDUNG SD</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/80">
-              {PIKET_SCHEDULE.map((p, idx) => {
-                const showDay = idx === 0 || PIKET_SCHEDULE[idx - 1].day !== p.day;
-                return (
-                  <tr key={idx} className="hover:bg-slate-900/90 transition-colors">
-                    <td className="p-2 border-r border-slate-800/70 font-black text-emerald-400">
-                      {showDay ? p.day : ''}
+
+          {/* Active Piket Brush Banner */}
+          {canEdit && piketBrush && (
+            <div className="px-3 py-2 bg-cyan-950/80 border-b border-cyan-500/40 flex items-center justify-between gap-2 text-[11px] text-cyan-100 font-bold">
+              <span className="truncate">
+                Pasang Cepat Piket:{' '}
+                <span className="px-1.5 py-0.5 rounded bg-cyan-500 text-slate-950 font-black">
+                  {piketBrush.teacherName}
+                </span>{' '}
+                — Klik sel gedung tujuan!
+              </span>
+              <button
+                type="button"
+                onClick={() => setPiketBrush(null)}
+                className="px-2 py-0.5 rounded bg-slate-900 border border-cyan-500/40 text-cyan-200 text-[10px] cursor-pointer shrink-0"
+              >
+                Selesai
+              </button>
+            </div>
+          )}
+
+          {/* Piket Table */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs border-collapse">
+              <thead className="bg-slate-900 border-b border-slate-800 text-slate-300">
+                <tr>
+                  {canEdit && piketEditMode && (
+                    <th className="p-2 border-r border-slate-800 w-10 text-center" title="Geser / Edit Baris">
+                      Atur
+                    </th>
+                  )}
+                  <th className="p-2 border-r border-slate-800 text-left">WAKTU</th>
+                  <th className="p-2 border-r border-slate-800 text-left">JAM KE</th>
+                  <th className="p-2 border-r border-slate-800 text-left">{piketMeta.col1Label}</th>
+                  <th className="p-2 text-left">{piketMeta.col2Label}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/80">
+                {piketSchedule.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={canEdit && piketEditMode ? 5 : 4}
+                      className="p-6 text-center text-slate-500 italic"
+                    >
+                      Belum ada baris jadwal piket. Klik "+ Tambah Shift" atau "Auto Piket" untuk mengisi.
                     </td>
-                    <td className="p-2 border-r border-slate-800/70 text-slate-400 font-medium">{p.jamKe}</td>
-                    <td className="p-2 border-r border-slate-800/70 font-bold text-slate-100">{p.gedungSmp}</td>
-                    <td className="p-2 text-slate-200">{p.gedungSd}</td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <div className="p-4 bg-slate-900 border-t border-slate-800 italic text-[10px] text-slate-400 text-center">
-            * Jadwal dapat berubah sewaktu-waktu sesuai kebijakan kepala sekolah.
+                ) : (
+                  piketSchedule.map((p, idx) => {
+                    const showDay = idx === 0 || piketSchedule[idx - 1].day !== p.day;
+                    const sameTeacherConflict =
+                      Boolean(p.gedungSmp.trim()) &&
+                      p.gedungSmp.trim().toLowerCase() === p.gedungSd.trim().toLowerCase();
+                    const isRowHovered = piketHoverRowIdx === idx;
+
+                    const renderPiketCell = (field: PiketField, value: string) => {
+                      const cellKey = `${idx}-${field}`;
+                      const isHovered = piketHoverCellKey === cellKey;
+                      const isSwapSelected =
+                        piketSwapSource?.rowIdx === idx && piketSwapSource?.field === field;
+                      const isMatched = doesPiketMatchSelectedTeacher(value);
+                      const hasValue = Boolean(value.trim());
+
+                      return (
+                        <td
+                          key={field}
+                          draggable={Boolean(canEdit && piketEditMode && hasValue)}
+                          onDragStart={(e) => {
+                            if (!hasValue || !canEdit || !piketEditMode) return;
+                            e.dataTransfer.effectAllowed = 'move';
+                            setPiketDragging({
+                              kind: 'piket-cell',
+                              rowIdx: idx,
+                              field,
+                              teacherName: value,
+                            });
+                          }}
+                          onDragOver={(e) => {
+                            if (
+                              canEdit &&
+                              piketEditMode &&
+                              piketDragging &&
+                              piketDragging.kind !== 'piket-row'
+                            ) {
+                              e.preventDefault();
+                              setPiketHoverCellKey(cellKey);
+                            }
+                          }}
+                          onDragLeave={() => {
+                            if (piketHoverCellKey === cellKey) setPiketHoverCellKey(null);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            handlePiketCellDrop(idx, field);
+                          }}
+                          onDragEnd={() => {
+                            setPiketDragging(null);
+                            setPiketHoverCellKey(null);
+                          }}
+                          onClick={() => handlePiketCellClick(idx, field)}
+                          className={`group relative p-2 transition-all ${
+                            field === 'gedungSmp' ? 'border-r border-slate-800/70 font-bold text-slate-100' : 'text-slate-200 font-semibold'
+                          } ${
+                            canEdit && piketEditMode
+                              ? hasValue
+                                ? 'cursor-grab active:cursor-grabbing hover:bg-slate-800/75'
+                                : 'cursor-pointer hover:bg-cyan-950/40'
+                              : ''
+                          } ${isHovered ? 'ring-2 ring-inset ring-cyan-400 bg-cyan-950/60' : ''} ${
+                            isSwapSelected
+                              ? 'ring-2 ring-inset ring-amber-400 bg-amber-950/75 animate-pulse'
+                              : ''
+                          } ${
+                            sameTeacherConflict
+                              ? 'ring-1 ring-inset ring-rose-500/80 bg-rose-950/40'
+                              : isMatched
+                              ? 'ring-1 ring-inset ring-amber-400 bg-amber-950/35 text-amber-200'
+                              : ''
+                          }`}
+                          title={
+                            canEdit && piketEditMode
+                              ? hasValue
+                                ? `${value} • Seret untuk tukar/pindah, atau klik untuk edit`
+                                : 'Slot piket kosong • Klik atau seret guru ke sini'
+                              : value
+                          }
+                        >
+                          <div className="flex items-center justify-between gap-1.5 min-h-[20px]">
+                            {hasValue ? (
+                              <span className="leading-snug">{value}</span>
+                            ) : canEdit && piketEditMode ? (
+                              <span className="text-[10px] text-slate-500 italic opacity-70 group-hover:text-cyan-300">
+                                + Pasang Guru
+                              </span>
+                            ) : (
+                              <span className="text-slate-600">-</span>
+                            )}
+                            {canEdit && piketEditMode && hasValue && !piketSwapSource && !piketBrush && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  detachPiketCellToRack(idx, field);
+                                }}
+                                className="opacity-0 group-hover:opacity-100 p-0.5 rounded bg-slate-900 hover:bg-emerald-600 text-slate-300 hover:text-white border border-slate-700 cursor-pointer shrink-0 transition-opacity"
+                                title="Bongkar (lepas) ke Rak Piket"
+                              >
+                                <PackageOpen className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      );
+                    };
+
+                    return (
+                      <tr
+                        key={p.id || idx}
+                        onDragOver={(e) => {
+                          if (canEdit && piketEditMode && piketDragging?.kind === 'piket-row') {
+                            e.preventDefault();
+                            setPiketHoverRowIdx(idx);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (piketHoverRowIdx === idx) setPiketHoverRowIdx(null);
+                        }}
+                        onDrop={(e) => {
+                          if (piketDragging?.kind === 'piket-row') {
+                            e.preventDefault();
+                            handlePiketRowReorder(idx);
+                          }
+                        }}
+                        className={`hover:bg-slate-900/70 transition-colors ${
+                          isRowHovered ? 'ring-2 ring-inset ring-cyan-400 bg-cyan-950/30' : ''
+                        }`}
+                      >
+                        {canEdit && piketEditMode && (
+                          <td className="p-1.5 border-r border-slate-800/70 text-center">
+                            <div className="flex items-center justify-center gap-0.5">
+                              <span
+                                draggable
+                                onDragStart={(e) => {
+                                  e.dataTransfer.effectAllowed = 'move';
+                                  setPiketDragging({ kind: 'piket-row', rowIdx: idx });
+                                }}
+                                onDragEnd={() => {
+                                  setPiketDragging(null);
+                                  setPiketHoverRowIdx(null);
+                                }}
+                                className="p-0.5 rounded text-slate-500 hover:text-cyan-300 cursor-grab active:cursor-grabbing"
+                                title="Seret untuk ubah urutan baris"
+                              >
+                                <GripVertical className="w-3 h-3" />
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingPiketRowIdx(idx);
+                                  setPiketRowForm({ ...p });
+                                  setShowPiketRowModal(true);
+                                }}
+                                className="p-0.5 rounded text-slate-400 hover:text-amber-300 cursor-pointer"
+                                title="Edit Hari / Jam Shift"
+                              >
+                                <Pencil className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePiketRow(idx)}
+                                className="p-0.5 rounded text-slate-500 hover:text-rose-400 cursor-pointer"
+                                title="Hapus Baris Shift"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                        <td
+                          onClick={() => {
+                            if (!canEdit || !piketEditMode) return;
+                            setEditingPiketRowIdx(idx);
+                            setPiketRowForm({ ...p });
+                            setShowPiketRowModal(true);
+                          }}
+                          className={`p-2 border-r border-slate-800/70 font-black text-emerald-400 ${
+                            canEdit && piketEditMode ? 'cursor-pointer hover:underline' : ''
+                          }`}
+                        >
+                          {showDay ? p.day : ''}
+                        </td>
+                        <td
+                          onClick={() => {
+                            if (!canEdit || !piketEditMode) return;
+                            setEditingPiketRowIdx(idx);
+                            setPiketRowForm({ ...p });
+                            setShowPiketRowModal(true);
+                          }}
+                          className={`p-2 border-r border-slate-800/70 text-slate-400 font-medium ${
+                            canEdit && piketEditMode ? 'cursor-pointer hover:text-slate-200' : ''
+                          }`}
+                        >
+                          {p.jamKe}
+                        </td>
+                        {renderPiketCell('gedungSmp', p.gedungSmp)}
+                        {renderPiketCell('gedungSd', p.gedungSd)}
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mini Rak Parkir & Bank Guru Piket (Bongkar Pasang Dock) */}
+          {canEdit && piketEditMode && showPiketRack && (
+            <div className="p-3 bg-slate-900/60 border-t border-slate-800 space-y-2.5">
+              {/* Rak Parkir Piket */}
+              <div
+                onDragOver={(e) => {
+                  if (piketDragging?.kind === 'piket-cell') {
+                    e.preventDefault();
+                    setPiketHoverRack(true);
+                  }
+                }}
+                onDragLeave={() => setPiketHoverRack(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handlePiketRackDrop();
+                }}
+                className={`rounded-xl border border-dashed p-2.5 transition-all ${
+                  piketHoverRack
+                    ? 'bg-emerald-950/70 border-emerald-400 ring-2 ring-emerald-500/20'
+                    : 'bg-slate-950/80 border-slate-700'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                    <PackageOpen className="w-3.5 h-3.5" />
+                    <span>Rak Parkir Piket ({piketDockItems.length})</span>
+                  </span>
+                  {piketDockItems.length > 0 && onUpdatePiketDockItems && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const prev = [...piketDockItems];
+                        await onUpdatePiketDockItems([]);
+                        pushUndo('Kosongkan Rak Piket', async () => {
+                          await onUpdatePiketDockItems(prev);
+                        });
+                      }}
+                      className="text-[10px] font-bold text-rose-400 hover:underline cursor-pointer"
+                    >
+                      Kosongkan
+                    </button>
+                  )}
+                </div>
+
+                {piketDockItems.length === 0 ? (
+                  <p className="text-[10px] text-slate-400 text-center py-1">
+                    Seret nama guru piket dari tabel ke sini untuk bongkar/parkir sementara.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5 max-h-[82px] overflow-y-auto">
+                    {piketDockItems.map((item) => {
+                      const active =
+                        piketBrush?.source === 'dock' && piketBrush.dockId === item.id;
+                      return (
+                        <div
+                          key={item.id}
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.effectAllowed = 'move';
+                            setPiketDragging({ kind: 'piket-dock', item });
+                          }}
+                          onDragEnd={() => {
+                            setPiketDragging(null);
+                            setPiketHoverCellKey(null);
+                          }}
+                          onClick={() =>
+                            setPiketBrush(
+                              active
+                                ? null
+                                : {
+                                    source: 'dock',
+                                    dockId: item.id,
+                                    teacherName: item.teacherName,
+                                    teacherCode: item.teacherCode,
+                                  }
+                            )
+                          }
+                          className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1.5 cursor-grab active:cursor-grabbing ${
+                            active
+                              ? 'bg-cyan-500/25 border-cyan-400 text-cyan-100 ring-1 ring-cyan-400'
+                              : 'bg-slate-900 border-emerald-500/40 text-emerald-200 hover:border-emerald-400'
+                          }`}
+                          title={`Seret ke sel tabel atau klik untuk Pasang Cepat • Asal: ${item.fromLabel || '-'}`}
+                        >
+                          <span>{item.teacherName}</span>
+                          {onUpdatePiketDockItems && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onUpdatePiketDockItems(
+                                  piketDockItems.filter((d) => d.id !== item.id)
+                                );
+                              }}
+                              className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                              title="Hapus dari rak"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Bank Guru Piket */}
+              <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-2.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>Bank Guru Piket (Seret / Klik ke Tabel)</span>
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={piketCustomName}
+                      onChange={(e) => setPiketCustomName(e.target.value)}
+                      placeholder="Nama manual (cth: Ust...)"
+                      className="w-32 px-2 py-1 bg-slate-900 border border-slate-700 rounded-lg text-[10px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const clean = piketCustomName.trim();
+                        if (!clean) {
+                          showToast('Ketik nama guru piket terlebih dahulu.', 'warn');
+                          return;
+                        }
+                        setPiketBrush({
+                          source: 'bank',
+                          teacherName: clean,
+                        });
+                        setPiketCustomName('');
+                        showToast(`Klik sel tujuan untuk memasang "${clean}".`);
+                      }}
+                      className="px-2 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 text-[10px] font-bold cursor-pointer"
+                    >
+                      Pasang
+                    </button>
+                    <input
+                      type="text"
+                      value={piketBankSearch}
+                      onChange={(e) => setPiketBankSearch(e.target.value)}
+                      placeholder="Cari guru..."
+                      className="w-24 px-2 py-1 bg-slate-900 border border-slate-700 rounded-lg text-[10px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 max-h-[86px] overflow-y-auto pr-1">
+                  {filteredPiketTeachers.map((t) => {
+                    const cnt = getPiketDutyCount(t.name);
+                    const active =
+                      piketBrush?.source === 'bank' && piketBrush.teacherName === t.name;
+                    return (
+                      <button
+                        key={t.code}
+                        type="button"
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = 'copy';
+                          setPiketDragging({
+                            kind: 'piket-bank',
+                            teacherName: t.name,
+                            teacherCode: t.code,
+                          });
+                        }}
+                        onDragEnd={() => {
+                          setPiketDragging(null);
+                          setPiketHoverCellKey(null);
+                        }}
+                        onClick={() =>
+                          setPiketBrush(
+                            active
+                              ? null
+                              : {
+                                  source: 'bank',
+                                  teacherName: t.name,
+                                  teacherCode: t.code,
+                                }
+                          )
+                        }
+                        className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold flex items-center gap-1 cursor-grab active:cursor-grabbing transition-all ${
+                          active
+                            ? 'bg-cyan-500/25 border-cyan-400 text-cyan-100 ring-1 ring-cyan-400'
+                            : 'bg-slate-900 border-slate-700 text-slate-200 hover:border-cyan-500/50 hover:text-white'
+                        }`}
+                        title={`Seret ke sel Jadwal Piket atau klik lalu klik sel tujuan • Jadwal Piket: ${cnt}x`}
+                      >
+                        <span className="text-cyan-400 font-black">{t.code}</span>
+                        <span className="truncate max-w-[115px]">{t.name}</span>
+                        <span
+                          className={`px-1 rounded text-[9px] font-black tabular-nums ${
+                            cnt > 0
+                              ? 'bg-emerald-500/25 text-emerald-300'
+                              : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {cnt}x
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="p-3 bg-slate-900 border-t border-slate-800 italic text-[10px] text-slate-400 text-center mt-auto">
+            {piketMeta.note}
           </div>
         </div>
       </div>
@@ -3038,6 +4197,441 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
             );
           }}
         />
+      )}
+
+      {/* =====================================================================
+          PIKET MODAL 1: EDIT / BONGKAR SLOT PIKET GURU
+         ===================================================================== */}
+      {editingPiketCell && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 bg-slate-900 border-b border-slate-800 text-white flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-black">
+                  {editingPiketCell.currentName ? 'Edit / Bongkar Petugas Piket' : 'Pasang Guru Piket'}
+                </h4>
+                <p className="text-[11px] text-emerald-300 font-semibold mt-0.5">
+                  {editingPiketCell.day} • Jam {editingPiketCell.jamKe} •{' '}
+                  {editingPiketCell.field === 'gedungSmp'
+                    ? piketMeta.col1Label
+                    : piketMeta.col2Label}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPiketCell(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePiketCellModal} className="p-5 space-y-4">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Pilih Cepat dari Daftar Guru
+                </label>
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) setPiketCellNameInput(e.target.value);
+                  }}
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100 focus:outline-none focus:border-emerald-400"
+                >
+                  <option value="">-- Pilih Guru (Opsional) --</option>
+                  {teacherMappings.map((t) => (
+                    <option key={t.code} value={t.name}>
+                      [{t.code}] {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Nama Petugas Piket
+                </label>
+                <input
+                  type="text"
+                  value={piketCellNameInput}
+                  onChange={(e) => setPiketCellNameInput(e.target.value)}
+                  placeholder="Contoh: Ust Marzuki, Halwa Khalisa, S.Pd..."
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                <div className="flex items-center gap-1.5">
+                  {editingPiketCell.currentName && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const { rowIdx, field } = editingPiketCell;
+                          setEditingPiketCell(null);
+                          await detachPiketCellToRack(rowIdx, field);
+                        }}
+                        className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <PackageOpen className="w-3.5 h-3.5" /> Bongkar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const prev = piketSchedule.map((r) => ({ ...r }));
+                          const next = prev.map((r, i) =>
+                            i === editingPiketCell.rowIdx
+                              ? { ...r, [editingPiketCell.field]: '' }
+                              : r
+                          );
+                          await commitPiketRows(
+                            next,
+                            `Kosongkan Piket ${editingPiketCell.day}`,
+                            prev
+                          );
+                          setEditingPiketCell(null);
+                          showToast('Slot piket dikosongkan.', 'info');
+                        }}
+                        className="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Kosongkan
+                      </button>
+                    </>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingPiketCell(null)}
+                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
+                  >
+                    Simpan
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          PIKET MODAL 2: TAMBAH / EDIT BARIS SHIFT PIKET
+         ===================================================================== */}
+      {showPiketRowModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 bg-slate-900 border-b border-slate-800 text-white flex items-center justify-between">
+              <h4 className="text-sm font-black">
+                {editingPiketRowIdx === null ? 'Tambah Baris Shift Piket' : 'Edit Baris Shift Piket'}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setShowPiketRowModal(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSavePiketRowModal} className="p-5 space-y-3.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1">Hari / Waktu</label>
+                  <select
+                    value={piketRowForm.day}
+                    onChange={(e) => setPiketRowForm({ ...piketRowForm, day: e.target.value })}
+                    className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100"
+                  >
+                    {['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'].map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1">Jam Ke / Shift</label>
+                  <input
+                    type="text"
+                    value={piketRowForm.jamKe}
+                    onChange={(e) => setPiketRowForm({ ...piketRowForm, jamKe: e.target.value })}
+                    placeholder="cth: 1-3 atau 4-5"
+                    className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100"
+                    required
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Petugas {piketMeta.col1Label}
+                </label>
+                <input
+                  type="text"
+                  list="piket-guru-datalist"
+                  value={piketRowForm.gedungSmp}
+                  onChange={(e) => setPiketRowForm({ ...piketRowForm, gedungSmp: e.target.value })}
+                  placeholder="Pilih atau ketik nama petugas..."
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Petugas {piketMeta.col2Label}
+                </label>
+                <input
+                  type="text"
+                  list="piket-guru-datalist"
+                  value={piketRowForm.gedungSd}
+                  onChange={(e) => setPiketRowForm({ ...piketRowForm, gedungSd: e.target.value })}
+                  placeholder="Pilih atau ketik nama petugas..."
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100"
+                />
+              </div>
+              <datalist id="piket-guru-datalist">
+                {teacherMappings.map((t) => (
+                  <option key={t.code} value={t.name} />
+                ))}
+              </datalist>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowPiketRowModal(false)}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black cursor-pointer"
+                >
+                  {editingPiketRowIdx === null ? 'Tambah Baris' : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          PIKET MODAL 3: EDIT NAMA GEDUNG / KOLOM & CATATAN PIKET
+         ===================================================================== */}
+      {showPiketMetaModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 bg-slate-900 border-b border-slate-800 text-white flex items-center justify-between">
+              <h4 className="text-sm font-black">Pengaturan Kolom &amp; Catatan Piket</h4>
+              <button
+                type="button"
+                onClick={() => setShowPiketMetaModal(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (onUpdatePiketMeta) {
+                  await onUpdatePiketMeta(piketMetaForm);
+                  showToast('Pengaturan tabel Jadwal Piket disimpan.', 'success');
+                }
+                setShowPiketMetaModal(false);
+              }}
+              className="p-5 space-y-3"
+            >
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Subjudul Lokasi Piket
+                </label>
+                <input
+                  type="text"
+                  value={piketMetaForm.subtitle}
+                  onChange={(e) =>
+                    setPiketMetaForm({ ...piketMetaForm, subtitle: e.target.value })
+                  }
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100"
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1">
+                    Label Kolom 1
+                  </label>
+                  <input
+                    type="text"
+                    value={piketMetaForm.col1Label}
+                    onChange={(e) =>
+                      setPiketMetaForm({ ...piketMetaForm, col1Label: e.target.value })
+                    }
+                    className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1">
+                    Label Kolom 2
+                  </label>
+                  <input
+                    type="text"
+                    value={piketMetaForm.col2Label}
+                    onChange={(e) =>
+                      setPiketMetaForm({ ...piketMetaForm, col2Label: e.target.value })
+                    }
+                    className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100"
+                    required
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Catatan Kaki Jadwal Piket
+                </label>
+                <input
+                  type="text"
+                  value={piketMetaForm.note}
+                  onChange={(e) => setPiketMetaForm({ ...piketMetaForm, note: e.target.value })}
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPiketMetaModal(false)}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
+                >
+                  Simpan Pengaturan
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          PIKET MODAL 4: AUTO SUSUN JADWAL PIKET GURU
+         ===================================================================== */}
+      {showPiketAutoModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 bg-slate-900 border-b border-slate-800 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Wand2 className="w-4 h-4 text-emerald-400" />
+                <h4 className="text-sm font-black">Auto Susun Jadwal Piket Guru</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPiketAutoModal(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleGenerateAutoPiket} className="p-5 space-y-4">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Cakupan Hari</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPiketAutoDays('sen_jum')}
+                    className={`p-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                      piketAutoDays === 'sen_jum'
+                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    Senin – Jumat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPiketAutoDays('sen_sab')}
+                    className={`p-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                      piketAutoDays === 'sen_sab'
+                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    Senin – Sabtu
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Daftar Shift Jam Ke (pisahkan koma)
+                </label>
+                <input
+                  type="text"
+                  value={piketAutoShifts}
+                  onChange={(e) => setPiketAutoShifts(e.target.value)}
+                  placeholder="Contoh: 1-3, 4-5"
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Mode Penerapan</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPiketAutoMode('fill_missing')}
+                    className={`p-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                      piketAutoMode === 'fill_missing'
+                        ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    Lengkapi Hari Kosong
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPiketAutoMode('replace_all')}
+                    className={`p-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                      piketAutoMode === 'replace_all'
+                        ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    Susun Ulang Semua
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Sistem akan membagi tugas piket secara merata dari daftar guru aktif tanpa
+                menempatkan guru yang sama di dua gedung pada jam shift yang sama.
+              </p>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowPiketAutoModal(false)}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 text-xs font-black cursor-pointer"
+                >
+                  Terapkan Auto Piket
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

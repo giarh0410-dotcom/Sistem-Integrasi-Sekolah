@@ -4,6 +4,9 @@ import {
   ScheduleEntry,
   ScheduleHeaderConfig,
   TeacherMapping,
+  PiketSchedule,
+  PiketMetaConfig,
+  DEFAULT_PIKET_META,
 } from '../types/scheduleData';
 
 export interface JadwalExportParams {
@@ -1071,3 +1074,109 @@ export function printBebanJpViaIframe(params: BebanJpExportParams) {
     iframe.contentWindow?.print();
   }, 250);
 }
+
+export async function downloadPiketJadwalPdf(params: {
+  header: ScheduleHeaderConfig;
+  logoUrl?: string;
+  piketRows: PiketSchedule[];
+  piketMeta?: PiketMetaConfig;
+}) {
+  const { header, logoUrl, piketRows, piketMeta = DEFAULT_PIKET_META } = params;
+  const logoPng = await loadLogoAsPngDataUrl(logoUrl);
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const marginX = 14;
+  const usableW = pageW - marginX * 2;
+
+  doc.setFillColor(11, 53, 120);
+  doc.roundedRect(marginX, 10, usableW, 22, 3.2, 3.2, 'F');
+  doc.setFillColor(255, 255, 255);
+  doc.roundedRect(marginX + 3.5, 13, 16, 16, 2.2, 2.2, 'F');
+  if (logoPng) {
+    doc.addImage(logoPng, 'PNG', marginX + 4.5, 14, 14, 14);
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(255, 255, 255);
+  doc.text('JADWAL PIKET GURU', pageW / 2 + 4, 17.2, { align: 'center' });
+  doc.setFontSize(8.5);
+  doc.setTextColor(250, 204, 21);
+  doc.text(
+    `${header.semester.toUpperCase()} TAHUN AJARAN ${header.tahunAjaran.toUpperCase()}`,
+    pageW / 2 + 4,
+    22.8,
+    { align: 'center' }
+  );
+  doc.setFontSize(9.5);
+  doc.setTextColor(255, 255, 255);
+  doc.text(header.namaSekolah.toUpperCase(), pageW / 2 + 4, 28.2, { align: 'center' });
+
+  doc.setFillColor(236, 253, 245);
+  doc.setDrawColor(16, 185, 129);
+  doc.roundedRect(marginX, 36, usableW, 10, 2, 2, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(6, 78, 59);
+  doc.text(`Lokasi / Pembagian Tugas: ${piketMeta.subtitle}`, marginX + 4, 42.3);
+
+  let y = 51;
+  const cols = [
+    { label: 'WAKTU / HARI', w: 30 },
+    { label: 'JAM KE', w: 24 },
+    { label: piketMeta.col1Label.toUpperCase(), w: (usableW - 54) / 2 },
+    { label: piketMeta.col2Label.toUpperCase(), w: (usableW - 54) / 2 },
+  ];
+
+  doc.setFillColor(15, 23, 42);
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  let x = marginX;
+  cols.forEach((c) => {
+    doc.rect(x, y, c.w, 8, 'F');
+    doc.text(c.label, x + 3, y + 5.2);
+    x += c.w;
+  });
+  y += 8;
+
+  piketRows.forEach((row, idx) => {
+    if (y > 270) {
+      doc.addPage();
+      y = 18;
+    }
+    const showDay = idx === 0 || piketRows[idx - 1].day !== row.day;
+    doc.setFillColor(idx % 2 === 0 ? 255 : 248, idx % 2 === 0 ? 255 : 250, idx % 2 === 0 ? 255 : 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.setFontSize(8.2);
+
+    const vals = [showDay ? row.day : '', row.jamKe, row.gedungSmp || '-', row.gedungSd || '-'];
+    x = marginX;
+    cols.forEach((c, ci) => {
+      doc.rect(x, y, c.w, 8, 'FD');
+      if (ci === 0) {
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(5, 150, 105);
+      } else if (ci === 2 || ci === 3) {
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(15, 23, 42);
+      } else {
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(71, 85, 105);
+      }
+      doc.text(doc.splitTextToSize(vals[ci], c.w - 4)[0] || vals[ci], x + 3, y + 5.3);
+      x += c.w;
+    });
+    y += 8;
+  });
+
+  if (piketMeta.note) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text(piketMeta.note, marginX, y + 8);
+  }
+
+  const safeYear = header.tahunAjaran.replace(/[^a-zA-Z0-9_-]/g, '_');
+  doc.save(`Jadwal_Piket_Guru_${safeYear}.pdf`);
+}
+

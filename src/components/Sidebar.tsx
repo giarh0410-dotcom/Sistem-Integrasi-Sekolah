@@ -46,10 +46,12 @@ import {
   Target,
   Database,
   Library,
-  KeyRound
+  KeyRound,
+  Palette
 } from 'lucide-react';
 import { Role, SubTab, AbsensiSubTab, CbtSubTab, KeuanganSubTab, AdministrasiSubTab, PengaturanSubTab, RaporSubTab, PerpustakaanSubTab, Guru, Staf, Siswa, SchoolSettings } from '../types/school';
 import { resolveActiveAccountDisplay } from '../lib/guruMapelFilter';
+import { isLightHexColor } from '../lib/appearancePresets';
 
 export type TabType = 'dashboard' | 'database' | 'absensi' | 'cbt' | 'administrasi' | 'rapor' | 'keuangan' | 'kasir' | 'supervisi' | 'bimbingan_konseling' | 'perpustakaan' | 'pengaturan';
 
@@ -227,7 +229,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'pengaturan',
       label: 'Pengaturan Sekolah',
       icon: <Settings className="w-5 h-5" />,
-      desc: 'Identitas, Logo & Sheets'
+      desc: 'Identitas, Tampilan & Sync'
     },
   ];
 
@@ -258,9 +260,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return true;
   });
 
+  const isSidebarLight = schoolSettings?.warnaSidebar
+    ? isLightHexColor(schoolSettings.warnaSidebar)
+    : theme === 'light';
+
   return (
-    <aside className={`w-full md:w-64 ${theme === 'light' ? 'bg-white text-slate-800 border-slate-200 shadow-xl' : 'glossy-panel text-slate-200 border-white/15'} border flex-shrink-0 rounded-2xl p-4 relative overflow-hidden transition-all duration-300 animate-in fade-in slide-in-from-left duration-300`}>
-      {theme === 'dark' && (
+    <aside className={`w-full md:w-64 app-sidebar-surface ${isSidebarLight ? 'sidebar-light text-slate-800 shadow-xl' : 'text-slate-200'} border flex-shrink-0 rounded-2xl p-4 relative overflow-hidden transition-all duration-300 animate-in fade-in slide-in-from-left duration-300`}>
+      {!isSidebarLight && (
         <>
           <div aria-hidden="true" className="pointer-events-none absolute -top-20 -left-10 -right-10 h-40 rounded-[100%] bg-gradient-to-b from-white/[0.09] via-white/[0.02] to-transparent" />
           <div aria-hidden="true" className="pointer-events-none absolute top-0 left-5 right-5 h-[1px] bg-gradient-to-r from-transparent via-white/55 to-transparent" />
@@ -295,10 +301,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {currentRole === 'kepsek' ? 'Kepala Sekolah' : currentRole === 'guru_bk' ? 'Guru Bimbingan Konseling' : currentRole === 'guru_quran' ? "Guru Al-Qur'an" : currentRole === 'guru' ? 'Guru / Pendidik' : currentRole === 'petugas_absensi' ? 'Petugas Absensi' : currentRole === 'staf' ? 'Staf / Tata Usaha' : currentRole === 'siswa' ? 'Siswa / Wali' : 'Administrator'}
               </div>
               {activeAccount.displayName && (
-                <div className={`mt-1.5 pt-1.5 border-t ${theme === 'light' ? 'border-slate-200' : 'border-white/10'}`}>
+                <div className={`mt-1.5 pt-1.5 border-t ${isSidebarLight ? 'border-slate-200' : 'border-white/10'}`}>
                   <div
                     className={`text-xs font-bold leading-snug break-words ${
-                      theme === 'light' ? 'text-slate-800' : 'text-white'
+                      isSidebarLight ? 'text-slate-800' : 'text-white'
                     }`}
                     title={activeAccount.displayName}
                   >
@@ -307,7 +313,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {activeAccount.username && (
                     <div
                       className={`text-[10px] font-mono truncate mt-0.5 ${
-                        theme === 'light' ? 'text-slate-500' : 'text-slate-300/80'
+                        isSidebarLight ? 'text-slate-500' : 'text-slate-300/80'
                       }`}
                     >
                       @{activeAccount.username}
@@ -339,8 +345,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
-                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
+                        ? `app-sidebar-active-item font-bold border ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'}`
+                        : `${isSidebarLight ? 'hover:bg-slate-900/[0.06] text-slate-700' : 'hover:bg-white/[0.06] hover:text-white text-slate-400'} border border-transparent hover:border-white/10`
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -498,17 +504,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-3 rounded-xl transition-all flex items-center justify-between group cursor-pointer ${
                       isKepsekActive
-                        ? 'bg-gradient-to-b from-white/[0.14] via-orange-500/[0.15] to-slate-900/65 text-orange-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(249,115,22,0.3),inset_0_1px_0_rgba(255,255,255,0.34)]'
-                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
+                        ? `app-sidebar-active-item ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'} font-bold border`
+                        : `${isSidebarLight ? 'hover:bg-slate-900/[0.06] hover:text-slate-900 text-slate-600' : 'hover:bg-white/[0.06] hover:text-white text-slate-400'} border border-transparent hover:border-white/10`
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className={`${isKepsekActive ? 'text-orange-400' : 'text-slate-500 group-hover:text-slate-300'}`}>
+                      <div className={`${isKepsekActive ? (isSidebarLight ? 'app-accent-text-solid' : 'app-accent-text') : 'text-slate-500 group-hover:text-slate-300'}`}>
                         <FileSignature className="w-5 h-5" />
                       </div>
                       <div>
                         <div className="text-xs font-bold leading-none">Persetujuan Izin</div>
-                        <div className={`text-[10px] mt-1 ${isKepsekActive ? 'text-slate-300' : 'text-slate-500'}`}>
+                        <div className={`text-[10px] mt-1 ${isKepsekActive ? (isSidebarLight ? 'text-slate-600' : 'text-slate-300') : 'text-slate-500'}`}>
                           Izin Siswa & Guru
                         </div>
                       </div>
@@ -532,8 +538,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
-                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
+                        ? `app-sidebar-active-item font-bold border ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'}`
+                        : `${isSidebarLight ? 'hover:bg-slate-900/[0.06] text-slate-700' : 'hover:bg-white/[0.06] hover:text-white text-slate-400'} border border-transparent hover:border-white/10`
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -669,8 +675,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
-                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
+                        ? `app-sidebar-active-item font-bold border ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'}`
+                        : `${isSidebarLight ? 'hover:bg-slate-900/[0.06] text-slate-700' : 'hover:bg-white/[0.06] hover:text-white text-slate-400'} border border-transparent hover:border-white/10`
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -1016,8 +1022,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
-                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
+                        ? `app-sidebar-active-item font-bold border ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'}`
+                        : `${isSidebarLight ? 'hover:bg-slate-900/[0.06] text-slate-700' : 'hover:bg-white/[0.06] hover:text-white text-slate-400'} border border-transparent hover:border-white/10`
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -1173,17 +1179,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-gradient-to-b from-white/[0.14] via-indigo-500/[0.15] to-slate-900/65 text-indigo-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(99,102,241,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
-                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
+                        ? `app-sidebar-active-item ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'} font-bold border`
+                        : `${isSidebarLight ? 'hover:bg-slate-900/[0.06] hover:text-slate-900 text-slate-600' : 'hover:bg-white/[0.06] hover:text-white text-slate-400'} border border-transparent hover:border-white/10`
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className={`${isActive ? 'text-indigo-400' : 'text-slate-500 group-hover:text-slate-300'}`}>
+                      <div className={`${isActive ? (isSidebarLight ? 'app-accent-text-solid' : 'app-accent-text') : 'text-slate-500 group-hover:text-slate-300'}`}>
                         {item.icon}
                       </div>
                       <div>
                         <div className="text-xs font-bold leading-none">{item.label}</div>
-                        <div className={`text-[10px] mt-1 ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
+                        <div className={`text-[10px] mt-1 ${isActive ? (isSidebarLight ? 'text-slate-600' : 'text-slate-300') : 'text-slate-500'}`}>
                           {item.desc}
                         </div>
                       </div>
@@ -1377,6 +1383,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </button>
                       )}
 
+                      {/* 3c. Pengolahan Nilai Semester 1 - 6 (Kelas 7 - 9) */}
+                      {currentRole !== 'guru_quran' && (
+                        <button
+                          onClick={() => {
+                            setActiveTab('rapor');
+                            if (setRaporSubTab) setRaporSubTab('pengolahan_semester');
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                            raporSubTab === 'pengolahan_semester'
+                              ? 'bg-violet-600/15 text-violet-300 border border-violet-500/25 shadow-sm'
+                              : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Layers className="w-3.5 h-3.5 text-violet-400" />
+                            <span>Pengolahan Sem 1–6</span>
+                          </div>
+                          <span className="text-[9px] bg-violet-500/20 text-violet-300 border border-violet-500/30 px-1 py-0.5 rounded font-bold">
+                            VII–IX
+                          </span>
+                        </button>
+                      )}
+
                       {/* 4. Format & Titimangsa */}
                       {currentRole !== 'guru' && currentRole !== 'guru_quran' && currentRole !== 'siswa' && currentRole !== 'kepsek' && (
                         <button
@@ -1411,17 +1440,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-gradient-to-b from-white/[0.14] via-emerald-500/[0.15] to-slate-900/65 text-emerald-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(16,185,129,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
-                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
+                        ? `app-sidebar-active-item ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'} font-bold border`
+                        : `${isSidebarLight ? 'hover:bg-slate-900/[0.06] hover:text-slate-900 text-slate-600' : 'hover:bg-white/[0.06] hover:text-white text-slate-400'} border border-transparent hover:border-white/10`
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className={`${isActive ? 'text-emerald-400' : 'text-slate-500 group-hover:text-slate-300'}`}>
+                      <div className={`${isActive ? (isSidebarLight ? 'app-accent-text-solid' : 'app-accent-text') : 'text-slate-500 group-hover:text-slate-300'}`}>
                         {item.icon}
                       </div>
                       <div>
                         <div className="text-xs font-bold leading-none">{item.label}</div>
-                        <div className={`text-[10px] mt-1 ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
+                        <div className={`text-[10px] mt-1 ${isActive ? (isSidebarLight ? 'text-slate-600' : 'text-slate-300') : 'text-slate-500'}`}>
                           {item.desc}
                         </div>
                       </div>
@@ -1551,8 +1580,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
-                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
+                        ? `app-sidebar-active-item font-bold border ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'}`
+                        : `${isSidebarLight ? 'hover:bg-slate-900/[0.06] text-slate-700' : 'hover:bg-white/[0.06] hover:text-white text-slate-400'} border border-transparent hover:border-white/10`
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -1655,8 +1684,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
-                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
+                        ? `app-sidebar-active-item font-bold border ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'}`
+                        : `${isSidebarLight ? 'hover:bg-slate-900/[0.06] text-slate-700' : 'hover:bg-white/[0.06] hover:text-white text-slate-400'} border border-transparent hover:border-white/10`
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -1765,8 +1794,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                       isActive
-                        ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
-                        : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
+                        ? `app-sidebar-active-item font-bold border ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'}`
+                        : `${isSidebarLight ? 'hover:bg-slate-900/[0.06] text-slate-700' : 'hover:bg-white/[0.06] hover:text-white text-slate-400'} border border-transparent hover:border-white/10`
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -1819,6 +1848,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <Image className="w-3.5 h-3.5 text-indigo-400" />
                           <span>Logo Sekolah</span>
                         </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setActiveTab('pengaturan');
+                          if (setPengaturanSubTab) setPengaturanSubTab('tampilan');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          pengaturanSubTab === 'tampilan'
+                            ? 'app-accent-soft app-accent-text border shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Palette className="w-3.5 h-3.5 app-accent-text" />
+                          <span>Tampilan &amp; Login</span>
+                        </div>
+                        <span className="text-[9px] app-accent-soft app-accent-text border px-1 py-0.5 rounded font-bold">
+                          Tema
+                        </span>
                       </button>
 
                       <button
@@ -1928,12 +1977,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => setActiveTab(item.id)}
                 className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                   isActive
-                    ? 'bg-gradient-to-b from-white/[0.14] via-sky-500/[0.15] to-slate-900/65 text-sky-300 font-bold border border-white/25 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.34)]'
-                    : 'hover:bg-white/[0.06] hover:text-white border border-transparent hover:border-white/10 text-slate-400'
+                    ? `app-sidebar-active-item font-bold border ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'}`
+                    : `${isSidebarLight ? 'hover:bg-slate-900/[0.06] text-slate-700' : 'hover:bg-white/[0.06] hover:text-white text-slate-400'} border border-transparent hover:border-white/10`
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <div className={`${isActive ? 'text-sky-300' : 'text-slate-500 group-hover:text-slate-200'}`}>
+                  <div className={`${isActive ? (isSidebarLight ? 'app-accent-text-solid' : 'app-accent-text') : 'text-slate-500 group-hover:text-slate-200'}`}>
                     {item.icon}
                   </div>
                   <div>
@@ -1961,8 +2010,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Integration Callout */}
         <div className="mt-4 pt-3 border-t border-white/12 px-0.5">
           <div className="glossy-subcard rounded-xl p-3 border border-white/15 text-xs">
-            <div className="flex items-center gap-1.5 font-semibold text-sky-300 mb-1 relative z-10">
-              <Sparkles className="w-3.5 h-3.5" /> Workspace Sekolah 2026
+            <div className={`flex items-center gap-1.5 font-semibold mb-1 relative z-10 ${isSidebarLight ? 'app-accent-text-solid' : 'app-accent-text'}`}>
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{schoolSettings?.namaAplikasi?.trim() || 'Workspace Sekolah 2026'}</span>
             </div>
             <p className="text-[11px] text-slate-300/80 leading-relaxed relative z-10">
               {currentRole === 'guru_quran'

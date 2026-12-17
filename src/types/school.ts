@@ -19,8 +19,8 @@ export type AbsensiSubTab = 'scan_barcode' | 'harian_siswa' | 'absensi_guru' | '
 export type CbtSubTab = 'bank_soal' | 'kisi_kisi' | 'jadwal_kartu' | 'denah_ruang' | 'daftar_peserta' | 'daftar_pengawas' | 'berita_acara' | 'ai_generator' | 'simulasi_ujian' | 'monitoring_ujian' | 'koreksi_soal' | 'input_nilai' | 'rekap_nilai' | 'analisis_nilai' | 'hasil_ujian' | 'pengaturan_cbt';
 export type KeuanganSubTab = 'pembayaran' | 'pengaturan_biaya' | 'rekap' | 'redaksi' | 'gaji';
 export type AdministrasiSubTab = 'modul_ajar' | 'cp' | 'atp' | 'kktp' | 'prota' | 'prosem' | 'jadwal' | 'kalender' | 'jurnal_guru' | 'database_engine';
-export type PengaturanSubTab = 'identitas' | 'logo' | 'fonnte' | 'jadwal' | 'keamanan' | 'database_sheets' | 'sistem';
-export type RaporSubTab = 'cetak_rapor' | 'rapor_bilingual' | 'rapor_tahfidz' | 'tujuan_pembelajaran' | 'data_kokurikuler' | 'input_nilai' | 'nilai_ekskul' | 'leger_nilai' | 'pengaturan_rapor';
+export type PengaturanSubTab = 'identitas' | 'logo' | 'tampilan' | 'fonnte' | 'jadwal' | 'keamanan' | 'database_sheets' | 'sistem';
+export type RaporSubTab = 'cetak_rapor' | 'rapor_bilingual' | 'rapor_tahfidz' | 'tujuan_pembelajaran' | 'data_kokurikuler' | 'input_nilai' | 'nilai_ekskul' | 'leger_nilai' | 'pengolahan_semester' | 'pengaturan_rapor';
 export type PerpustakaanSubTab = 'katalog' | 'sirkulasi' | 'anggota' | 'statistik';
 
 export interface TarifBiaya {
@@ -745,6 +745,23 @@ export interface SchoolSettings {
   hideQuickDemoLogin?: boolean;
   adminPasswordHash?: string;
   adminPasswordUpdatedAt?: string;
+
+  // Pengaturan Tampilan, Branding & Halaman Login
+  namaAplikasi?: string;
+  namaYayasan?: string;
+  warnaUtama?: string;
+  warnaSidebar?: string;
+  loginTitle?: string;
+  loginSubtitle?: string;
+  loginKicker?: string;
+  loginShowYayasan?: boolean;
+  loginShowLogo?: boolean;
+  loginFooterText?: string;
+  loginBannerUrl?: string;
+  loginBannerMode?: 'ambient' | 'split_card' | 'background';
+  loginBannerTitle?: string;
+  loginBannerSubtitle?: string;
+  loginBannerOverlayOpacity?: number;
 }
 
 export interface GajiPembayaran {
@@ -873,6 +890,49 @@ export interface KokurikulerItem {
   deskripsiEn?: string;
   dimensi: string[]; // e.g. ['Beriman & Bertakwa kepada Tuhan YME', 'Gotong Royong', 'Kreatif']
   catatanSiswa?: Record<string, { predikat: 'Sangat Berkembang' | 'Berkembang Sesuai Harapan' | 'Mulai Berkembang' | 'Belum Berkembang'; catatan: string }>;
+  updatedAt?: string;
+}
+
+export interface NilaiMapelSemesterItem {
+  mapelId: string;
+  namaMapel: string;
+  kelompok?: 'Kelompok A (Umum / Wajib)' | 'Kelompok B (Pilihan / Mulok)';
+  kkm: number;
+  s1?: number | null; // Kelas VII Semester Ganjil
+  s2?: number | null; // Kelas VII Semester Genap
+  s3?: number | null; // Kelas VIII Semester Ganjil
+  s4?: number | null; // Kelas VIII Semester Genap
+  s5?: number | null; // Kelas IX Semester Ganjil
+  s6?: number | null; // Kelas IX Semester Genap
+  ujianTulis?: number | null; // Nilai Ujian Sekolah Tulis / CBT
+  ujianPraktik?: number | null; // Nilai Ujian Sekolah Praktik / Portofolio
+  ujianSekolah?: number | null; // Nilai Ujian Sekolah / Akhir Jenjang (gabungan atau langsung)
+  catatan?: string;
+}
+
+export interface RekapNilaiSemesterSiswa {
+  id: string; // matches siswaId
+  siswaId: string;
+  siswaNama: string;
+  nisn: string;
+  nis: string;
+  kelasAktif: string;
+  tahunAjaranS1S2?: string; // Kelas VII
+  tahunAjaranS3S4?: string; // Kelas VIII
+  tahunAjaranS5S6?: string; // Kelas IX
+  tahunAjaranLulus?: string;
+  bobotRaporPersen?: number; // Default 70 (% rata-rata rapor S1-S6)
+  bobotUjianPersen?: number; // Default 30 (% ujian sekolah)
+  bobotUsTulisPersen?: number; // Default 60 (% US Tulis dalam US)
+  bobotUsPraktikPersen?: number; // Default 40 (% US Praktik dalam US)
+  standarKelulusanMinimal?: number; // Default 70
+  statusKelulusan?: 'Lulus' | 'Lulus Bersyarat' | 'Belum Lulus' | 'Proses' | 'Belum Ditentukan';
+  nomorSuratSkl?: string;
+  tanggalTerbitSkl?: string;
+  waliKelasNama?: string;
+  waliKelasNip?: string;
+  catatanKelulusan?: string;
+  nilaiMapel: NilaiMapelSemesterItem[];
   updatedAt?: string;
 }
 

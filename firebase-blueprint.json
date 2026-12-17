@@ -272,7 +272,22 @@
         "semesterAktif": { "type": "string" },
         "adminEmails": { "type": "array" },
         "adminPasswordHash": { "type": "string" },
-        "adminPasswordUpdatedAt": { "type": "string" }
+        "adminPasswordUpdatedAt": { "type": "string" },
+        "namaAplikasi": { "type": "string" },
+        "namaYayasan": { "type": "string" },
+        "warnaUtama": { "type": "string" },
+        "warnaSidebar": { "type": "string" },
+        "loginTitle": { "type": "string" },
+        "loginSubtitle": { "type": "string" },
+        "loginKicker": { "type": "string" },
+        "loginShowYayasan": { "type": "boolean" },
+        "loginShowLogo": { "type": "boolean" },
+        "loginFooterText": { "type": "string" },
+        "loginBannerUrl": { "type": "string" },
+        "loginBannerMode": { "type": "string", "enum": ["ambient", "split_card", "background"] },
+        "loginBannerTitle": { "type": "string" },
+        "loginBannerSubtitle": { "type": "string" },
+        "loginBannerOverlayOpacity": { "type": "number" }
       },
       "required": ["namaSekolah", "npsn", "kepalaSekolah"]
     }
@@ -787,6 +802,38 @@
         "required": ["id", "kodePeminjaman", "bukuId", "judulBuku", "peminjamId", "peminjamNama", "peminjamTipe", "tanggalPinjam", "jatuhTempo", "status"]
       },
       "description": "Digital library book circulation and loan records"
+    },
+    "edu_nilaiSemesterList": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "siswaId": { "type": "string" },
+          "siswaNama": { "type": "string" },
+          "nisn": { "type": "string" },
+          "nis": { "type": "string" },
+          "kelasAktif": { "type": "string" },
+          "tahunAjaranS1S2": { "type": "string" },
+          "tahunAjaranS3S4": { "type": "string" },
+          "tahunAjaranS5S6": { "type": "string" },
+          "tahunAjaranLulus": { "type": "string" },
+          "bobotRaporPersen": { "type": "number" },
+          "bobotUjianPersen": { "type": "number" },
+          "bobotUsTulisPersen": { "type": "number" },
+          "bobotUsPraktikPersen": { "type": "number" },
+          "standarKelulusanMinimal": { "type": "number" },
+          "statusKelulusan": { "type": "string", "enum": ["Lulus", "Lulus Bersyarat", "Belum Lulus", "Proses", "Belum Ditentukan"] },
+          "nomorSuratSkl": { "type": "string" },
+          "tanggalTerbitSkl": { "type": "string" },
+          "waliKelasNama": { "type": "string" },
+          "waliKelasNip": { "type": "string" },
+          "catatanKelulusan": { "type": "string" },
+          "nilaiMapel": { "type": "array", "items": { "type": "object" } },
+          "updatedAt": { "type": "string" }
+        },
+        "required": ["id", "siswaId", "siswaNama", "nilaiMapel"]
+      },
+      "description": "Multi-semester student grade records covering Semester 1 to Semester 6 (Grade 7 to Grade 9) and graduation SKL processing"
     }
   }
 }

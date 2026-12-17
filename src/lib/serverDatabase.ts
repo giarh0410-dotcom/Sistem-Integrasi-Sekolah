@@ -77,6 +77,7 @@ export const ALL_SERVER_SYNC_COLLECTIONS = [
   'edu_raporTahfidzList',
   'edu_tujuanPembelajaranList',
   'edu_kokurikulerList',
+  'edu_nilaiSemesterList',
   'edu_perpustakaanBukuList',
   'edu_perpustakaanPeminjamanList',
   'edu_schoolSettings',

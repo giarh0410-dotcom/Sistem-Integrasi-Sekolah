@@ -1267,7 +1267,22 @@ export const INITIAL_SCHOOL_SETTINGS: SchoolSettings = {
   bankVaName: 'Bank BRI',
   bankVaNumber: '1234-5678-9012-3456',
   bankVaOwner: 'SMP Islam Modern Al Fakhír',
-  qrisUrl: 'https://upload.wikimedia.org/wikipedia/commons/d/d0/QR_code_for_mobile_English_Wikipedia.svg'
+  qrisUrl: 'https://upload.wikimedia.org/wikipedia/commons/d/d0/QR_code_for_mobile_English_Wikipedia.svg',
+  namaAplikasi: 'Sisma Pro Integrated',
+  namaYayasan: 'Yayasan Pendidikan Islam Al Fakhir',
+  warnaUtama: '#0284c7',
+  warnaSidebar: '#09152b',
+  loginTitle: '',
+  loginSubtitle: 'Masuk untuk mengakses sistem sekolah',
+  loginKicker: 'Portal Akademik',
+  loginShowYayasan: true,
+  loginShowLogo: true,
+  loginFooterText: 'Gie Technologi',
+  loginBannerUrl: '',
+  loginBannerMode: 'ambient',
+  loginBannerTitle: 'Selamat Datang di Portal Akademik Terpadu',
+  loginBannerSubtitle: 'Akses layanan absensi, ujian CBT, rapor digital, dan administrasi sekolah dalam satu platform.',
+  loginBannerOverlayOpacity: 58
 };
 
 export const INITIAL_MAPEL: MataPelajaranItem[] = [

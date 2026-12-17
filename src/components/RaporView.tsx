@@ -47,11 +47,13 @@ import {
   RaporTahfidzSiswa,
   TujuanPembelajaranRapor,
   KokurikulerItem,
+  RekapNilaiSemesterSiswa,
   NilaiMapelRapor, 
   NilaiEkskulRapor, 
   PresensiRapor 
 } from '../types/school';
 import { RaporTahfidzView } from './RaporTahfidzView';
+import { PengolahanNilaiSemesterView } from './rapor/PengolahanNilaiSemesterView';
 import { INITIAL_RAPOR_TAHFIDZ, INITIAL_TUJUAN_PEMBELAJARAN, INITIAL_KOKURIKULER } from '../data/mockData';
 import {
   RaporLanguageMode,
@@ -151,6 +153,8 @@ interface RaporViewProps {
   setTujuanPembelajaranList?: React.Dispatch<React.SetStateAction<TujuanPembelajaranRapor[]>>;
   kokurikulerList?: KokurikulerItem[];
   setKokurikulerList?: React.Dispatch<React.SetStateAction<KokurikulerItem[]>>;
+  nilaiSemesterList?: RekapNilaiSemesterSiswa[];
+  setNilaiSemesterList?: React.Dispatch<React.SetStateAction<RekapNilaiSemesterSiswa[]>>;
   theme?: 'dark' | 'light';
 }
 
@@ -176,6 +180,8 @@ export const RaporView: React.FC<RaporViewProps> = ({
   setTujuanPembelajaranList: externalSetTpList,
   kokurikulerList: externalKokurList,
   setKokurikulerList: externalSetKokurList,
+  nilaiSemesterList: externalNilaiSemesterList,
+  setNilaiSemesterList: externalSetNilaiSemesterList,
   theme = 'light'
 }) => {
   const [internalTahfidzList, setInternalTahfidzList] = useState<RaporTahfidzSiswa[]>(() => {
@@ -210,6 +216,17 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
   const kokurList = externalKokurList || internalKokurList;
   const setKokurList = externalSetKokurList || setInternalKokurList;
+
+  const [internalNilaiSemesterList, setInternalNilaiSemesterList] = useState<RekapNilaiSemesterSiswa[]>(() => {
+    try {
+      const saved = localStorage.getItem('edu_nilaiSemesterList');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
+
+  const nilaiSemesterData = externalNilaiSemesterList || internalNilaiSemesterList;
+  const setNilaiSemesterData = externalSetNilaiSemesterList || setInternalNilaiSemesterList;
 
   const [internalSubTab, setInternalSubTab] = useState<RaporSubTab>('cetak_rapor');
   const subTab = externalSubTab || internalSubTab;
@@ -1719,6 +1736,18 @@ export const RaporView: React.FC<RaporViewProps> = ({
           </button>
 
           <button
+            onClick={() => setSubTab('pengolahan_semester')}
+            className={`px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
+              subTab === 'pengolahan_semester'
+                ? 'bg-violet-600 text-white shadow-sm font-bold'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Pengolahan Nilai Sem 1–6</span>
+          </button>
+
+          <button
             onClick={() => setSubTab('rapor_tahfidz')}
             className={`px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
               subTab === 'rapor_tahfidz'
@@ -1746,13 +1775,13 @@ export const RaporView: React.FC<RaporViewProps> = ({
         </div>
       )}
 
-      {/* Student Role Tab Selector between Academic, Bilingual & Tahfidz */}
+      {/* Student Role Tab Selector between Academic, Bilingual, Semester 1-6 & Tahfidz */}
       {currentRole === 'siswa' && (
         <div className="flex items-center gap-2 p-1.5 bg-slate-100 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
           <button
             onClick={() => setSubTab('cetak_rapor')}
             className={`px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
-              subTab !== 'rapor_tahfidz' && subTab !== 'rapor_bilingual'
+              subTab !== 'rapor_tahfidz' && subTab !== 'rapor_bilingual' && subTab !== 'pengolahan_semester'
                 ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm font-bold'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
@@ -1774,6 +1803,18 @@ export const RaporView: React.FC<RaporViewProps> = ({
           </button>
 
           <button
+            onClick={() => setSubTab('pengolahan_semester')}
+            className={`px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
+              subTab === 'pengolahan_semester'
+                ? 'bg-violet-600 text-white shadow-sm font-bold'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Transkrip Nilai Sem 1–6</span>
+          </button>
+
+          <button
             onClick={() => setSubTab('rapor_tahfidz')}
             className={`px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
               subTab === 'rapor_tahfidz'
@@ -1788,7 +1829,7 @@ export const RaporView: React.FC<RaporViewProps> = ({
       )}
 
       {/* SUBTAB 1: DAFTAR & CETAK RAPOR SISWA */}
-      {(subTab === 'cetak_rapor' || (currentRole === 'siswa' && subTab !== 'rapor_tahfidz' && subTab !== 'rapor_bilingual')) && (
+      {(subTab === 'cetak_rapor' || (currentRole === 'siswa' && subTab !== 'rapor_tahfidz' && subTab !== 'rapor_bilingual' && subTab !== 'pengolahan_semester')) && (
         <div className="space-y-4">
           
           {/* Controls: Search & Filter */}
@@ -2971,29 +3012,41 @@ export const RaporView: React.FC<RaporViewProps> = ({
                 Masukkan nilai Formatif, Sumatif, Nilai Akhir secara manual per mata pelajaran kelas atau lengkapi seluruh nilai untuk satu siswa.
               </p>
             </div>
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 self-start sm:self-center">
-              <button
-                type="button"
-                onClick={() => setInputNilaiMode('massal')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                  inputNilaiMode === 'massal'
-                    ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                Per Mapel (Massal Kelas)
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputNilaiMode('manual_siswa')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                  inputNilaiMode === 'manual_siswa'
-                    ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                Input Manual Per Siswa
-              </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setInputNilaiMode('massal')}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    inputNilaiMode === 'massal'
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Per Mapel (Massal Kelas)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputNilaiMode('manual_siswa')}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    inputNilaiMode === 'manual_siswa'
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Input Manual Per Siswa
+                </button>
+              </div>
+              {currentRole !== 'guru_quran' && (
+                <button
+                  type="button"
+                  onClick={() => setSubTab('pengolahan_semester')}
+                  className="px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1.5"
+                >
+                  <GraduationCap className="w-3.5 h-3.5" />
+                  Buka Nilai Sem 1–6 (VII–IX)
+                </button>
+              )}
             </div>
           </div>
 
@@ -4639,6 +4692,25 @@ export const RaporView: React.FC<RaporViewProps> = ({
           currentRole={currentRole}
           userEmail={userEmail}
           loginUsername={loginUsername}
+          theme={theme}
+        />
+      )}
+
+      {/* SUBTAB 6: PENGOLAHAN NILAI SEMESTER 1 - 6 (KELAS 7 - 9) */}
+      {subTab === 'pengolahan_semester' && currentRole !== 'guru_quran' && (
+        <PengolahanNilaiSemesterView
+          siswaList={siswaList}
+          guruList={guruList}
+          rombelList={rombelList}
+          mapelList={mapelList}
+          raporList={raporList}
+          hasilUjianList={hasilUjianList}
+          schoolSettings={schoolSettings}
+          currentRole={currentRole}
+          activeSiswaLogin={activeSiswaLogin}
+          nilaiSemesterList={nilaiSemesterData}
+          setNilaiSemesterList={setNilaiSemesterData}
+          showToast={showToast}
           theme={theme}
         />
       )}

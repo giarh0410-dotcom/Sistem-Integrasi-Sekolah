@@ -11,6 +11,7 @@ const EVICTABLE_CACHE_KEYS = [
   'edu_gajiList',
   'edu_raporList',
   'edu_raporTahfidzList',
+  'edu_nilaiSemesterList',
   'edu_perpustakaanBukuList',
   'edu_perpustakaanPeminjamanList',
 ];

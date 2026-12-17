@@ -78,7 +78,8 @@ import {
   TujuanPembelajaranRapor,
   KokurikulerItem,
   BukuPerpustakaan,
-  PeminjamanBuku
+  PeminjamanBuku,
+  RekapNilaiSemesterSiswa
 } from '../types/school';
 import {
   FIREBASE_AUTHORIZED_DOMAINS_URL,
@@ -133,6 +134,7 @@ import {
   hashAdminPassword,
   verifyAdminPassword
 } from '../lib/adminAuth';
+import { PengaturanTampilanSection } from './PengaturanTampilanSection';
 
 interface PengaturanViewProps {
   schoolSettings: SchoolSettings;
@@ -165,11 +167,13 @@ interface PengaturanViewProps {
   kokurikulerList?: KokurikulerItem[];
   bukuPerpustakaanList?: BukuPerpustakaan[];
   peminjamanBukuList?: PeminjamanBuku[];
+  nilaiSemesterList?: RekapNilaiSemesterSiswa[];
   onHydrateFromSpreadsheet?: (collections: Record<string, any[]>) => void;
   activeSubTab: PengaturanSubTab;
   setActiveSubTab: (tab: PengaturanSubTab) => void;
   theme: 'dark' | 'light';
   setTheme: (theme: 'dark' | 'light') => void;
+  setColorTheme?: (theme: string) => void;
 }
 
 export const PengaturanView: React.FC<PengaturanViewProps> = ({
@@ -203,11 +207,13 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   kokurikulerList,
   bukuPerpustakaanList,
   peminjamanBukuList,
+  nilaiSemesterList,
   onHydrateFromSpreadsheet,
   activeSubTab,
   setActiveSubTab,
   theme,
-  setTheme
+  setTheme,
+  setColorTheme
 }) => {
   const [formData, setFormData] = useState<SchoolSettings>({ ...schoolSettings });
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -488,7 +494,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
         <div className="p-4 bg-emerald-950/90 border border-emerald-500/50 rounded-2xl text-emerald-200 text-xs font-bold flex items-center justify-between gap-3 shadow-xl animate-fade-in">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-            <span>Berhasil menyimpan Pengaturan Identitas & Logo Sekolah! Seluruh dokumen resmi otomatis terintegrasi.</span>
+            <span>Berhasil menyimpan Pengaturan Sekolah &amp; Tampilan! Perubahan langsung diterapkan ke seluruh sistem.</span>
           </div>
           <button onClick={() => setSavedSuccess(false)} className="text-slate-400 hover:text-white">✕</button>
         </div>
@@ -966,7 +972,20 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
         </div>
       )}
 
-
+      {/* SUBTAB 3: PENGATURAN TAMPILAN, BRANDING & HALAMAN LOGIN */}
+      {activeSubTab === 'tampilan' && (
+        <PengaturanTampilanSection
+          formData={formData}
+          setFormData={setFormData}
+          schoolSettings={schoolSettings}
+          setSchoolSettings={setSchoolSettings}
+          setColorTheme={setColorTheme}
+          onSaved={() => {
+            setSavedSuccess(true);
+            setTimeout(() => setSavedSuccess(false), 4000);
+          }}
+        />
+      )}
 
       {/* SUBTAB 4: TOKEN FONNTE (WHATSAPP GATEWAY) */}
       {activeSubTab === 'fonnte' && (
@@ -1997,6 +2016,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             edu_kokurikulerList: kokurikulerList,
             edu_perpustakaanBukuList: bukuPerpustakaanList,
             edu_perpustakaanPeminjamanList: peminjamanBukuList,
+            edu_nilaiSemesterList: nilaiSemesterList,
           };
 
           const colList = includeExtended ? ALL_SERVER_SYNC_COLLECTIONS : ALL_DB_COLLECTIONS;

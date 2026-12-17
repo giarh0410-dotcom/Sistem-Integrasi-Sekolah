@@ -92,6 +92,7 @@ import {
   GajiPembayaran,
   JadwalUjianItem,
   KokurikulerItem,
+  RekapNilaiSemesterSiswa,
   PerpustakaanSubTab,
   BukuPerpustakaan,
   PeminjamanBuku,
@@ -128,6 +129,7 @@ import {
 
 import { initAuth, googleSignIn, googleSignOut, isFirestoreQuotaError } from './lib/firebase';
 import { exportAllToGoogleSheets } from './lib/googleDriveSync';
+import { applyAppearanceCssVariables, mapHexToDashboardColorTheme } from './lib/appearancePresets';
 import { 
   validateFirestoreConnection, 
   dbSaveItem, 
@@ -444,6 +446,12 @@ export default function App() {
     return Array.isArray(saved) && saved.length > 0 ? saved : INITIAL_KOKURIKULER;
   });
 
+  // Pengolahan Nilai Semester 1 - 6 (Kelas 7 - 9) State
+  const [nilaiSemesterList, setNilaiSemesterList] = useState<RekapNilaiSemesterSiswa[]>(() => {
+    const saved = getSavedData<RekapNilaiSemesterSiswa[]>('edu_nilaiSemesterList', []);
+    return Array.isArray(saved) ? saved : [];
+  });
+
   // Perpustakaan Digital State
   const [bukuPerpustakaanList, setBukuPerpustakaanList] = useState<BukuPerpustakaan[]>(() => {
     const saved = getSavedData<BukuPerpustakaan[]>('edu_perpustakaanBukuList', INITIAL_BUKU_PERPUSTAKAAN);
@@ -481,20 +489,26 @@ export default function App() {
       siswaList
     );
 
-    const normalizedSettings = {
+    const hasCustomSavedSchool =
+      saved &&
+      typeof saved.namaSekolah === 'string' &&
+      saved.namaSekolah.trim() !== '' &&
+      saved.namaSekolah.trim().toUpperCase() !== 'SMA PERMATA BANGSA';
+
+    const normalizedSettings: SchoolSettings = {
       ...INITIAL_SCHOOL_SETTINGS,
       ...(saved && typeof saved === 'object' ? saved : {}),
-      namaSekolah: INITIAL_SCHOOL_SETTINGS.namaSekolah,
-      npsn: INITIAL_SCHOOL_SETTINGS.npsn,
-      alamat: INITIAL_SCHOOL_SETTINGS.alamat,
-      kelurahan: INITIAL_SCHOOL_SETTINGS.kelurahan,
-      kecamatan: INITIAL_SCHOOL_SETTINGS.kecamatan,
-      kotaKabupaten: INITIAL_SCHOOL_SETTINGS.kotaKabupaten,
-      provinsi: INITIAL_SCHOOL_SETTINGS.provinsi,
-      telepon: INITIAL_SCHOOL_SETTINGS.telepon,
-      email: INITIAL_SCHOOL_SETTINGS.email,
-      website: INITIAL_SCHOOL_SETTINGS.website,
-      kepalaSekolah: INITIAL_SCHOOL_SETTINGS.kepalaSekolah,
+      namaSekolah: hasCustomSavedSchool ? saved.namaSekolah : INITIAL_SCHOOL_SETTINGS.namaSekolah,
+      npsn: (saved?.npsn && hasCustomSavedSchool) ? saved.npsn : INITIAL_SCHOOL_SETTINGS.npsn,
+      alamat: (saved?.alamat && hasCustomSavedSchool) ? saved.alamat : INITIAL_SCHOOL_SETTINGS.alamat,
+      kelurahan: (saved?.kelurahan && hasCustomSavedSchool) ? saved.kelurahan : INITIAL_SCHOOL_SETTINGS.kelurahan,
+      kecamatan: (saved?.kecamatan && hasCustomSavedSchool) ? saved.kecamatan : INITIAL_SCHOOL_SETTINGS.kecamatan,
+      kotaKabupaten: (saved?.kotaKabupaten && hasCustomSavedSchool) ? saved.kotaKabupaten : INITIAL_SCHOOL_SETTINGS.kotaKabupaten,
+      provinsi: (saved?.provinsi && hasCustomSavedSchool) ? saved.provinsi : INITIAL_SCHOOL_SETTINGS.provinsi,
+      telepon: (saved?.telepon && hasCustomSavedSchool) ? saved.telepon : INITIAL_SCHOOL_SETTINGS.telepon,
+      email: (saved?.email && hasCustomSavedSchool) ? saved.email : INITIAL_SCHOOL_SETTINGS.email,
+      website: (saved?.website && hasCustomSavedSchool) ? saved.website : INITIAL_SCHOOL_SETTINGS.website,
+      kepalaSekolah: (saved?.kepalaSekolah && hasCustomSavedSchool) ? saved.kepalaSekolah : INITIAL_SCHOOL_SETTINGS.kepalaSekolah,
       googleSyncEmail: syncEmail,
       adminEmails: admins,
       logoUrl:
@@ -523,6 +537,16 @@ export default function App() {
   useEffect(() => {
     safeSetStorageItem('edu_colorTheme', colorTheme);
   }, [colorTheme]);
+
+  useEffect(() => {
+    applyAppearanceCssVariables(schoolSettings);
+    const appTitle = schoolSettings.namaAplikasi?.trim() || 'Sisma Pro';
+    const schoolTitle = schoolSettings.namaSekolah?.trim() || 'Sistem Informasi Sekolah';
+    document.title = `${appTitle} — ${schoolTitle}`;
+    if (schoolSettings.warnaUtama) {
+      setColorTheme(mapHexToDashboardColorTheme(schoolSettings.warnaUtama));
+    }
+  }, [schoolSettings]);
 
   // Preload account lists & school identity from Firestore before login so users on new devices/sessions can authenticate
   useEffect(() => {
@@ -604,6 +628,7 @@ export default function App() {
       'edu_raporTahfidzList',
       'edu_tujuanPembelajaranList',
       'edu_kokurikulerList',
+      'edu_nilaiSemesterList',
       'edu_perpustakaanBukuList',
       'edu_perpustakaanPeminjamanList',
       'edu_hasilUjianList',
@@ -703,6 +728,7 @@ export default function App() {
               tahfidzRes,
               jadwalRes,
               kokurRes,
+              nilaiSemRes,
               bukuPerpusRes,
               pinjamPerpusRes
             ] = await Promise.all([
@@ -718,6 +744,7 @@ export default function App() {
               safeFetch<RaporTahfidzSiswa>('edu_raporTahfidzList'),
               safeFetch<JadwalUjianItem>('edu_jadwalUjianList'),
               safeFetch<KokurikulerItem>('edu_kokurikulerList'),
+              safeFetch<RekapNilaiSemesterSiswa>('edu_nilaiSemesterList'),
               safeFetch<BukuPerpustakaan>('edu_perpustakaanBukuList'),
               safeFetch<PeminjamanBuku>('edu_perpustakaanPeminjamanList')
             ]);
@@ -787,6 +814,10 @@ export default function App() {
               remoteCollectionHashRef.current.set('edu_kokurikulerList', computeCollectionHash(kokurRes.data));
               setKokurikulerList(kokurRes.data);
             }
+            if (nilaiSemRes.data.length > 0) {
+              remoteCollectionHashRef.current.set('edu_nilaiSemesterList', computeCollectionHash(nilaiSemRes.data));
+              setNilaiSemesterList(nilaiSemRes.data);
+            }
             if (bukuPerpusRes.ok && bukuPerpusRes.data.length > 0) {
               remoteCollectionHashRef.current.set('edu_perpustakaanBukuList', computeCollectionHash(bukuPerpusRes.data));
               safeSetStorageJson('edu_perpustakaanBukuList', bukuPerpusRes.data);
@@ -842,6 +873,7 @@ export default function App() {
             tahfidzRes,
             tpRes,
             kokurRes,
+            nilaiSemRes,
             bukuPerpusRes,
             pinjamPerpusRes
           ] = await Promise.all([
@@ -867,6 +899,7 @@ export default function App() {
             safeFetch<RaporTahfidzSiswa>('edu_raporTahfidzList'),
             safeFetch<TujuanPembelajaranRapor>('edu_tujuanPembelajaranList'),
             safeFetch<KokurikulerItem>('edu_kokurikulerList'),
+            safeFetch<RekapNilaiSemesterSiswa>('edu_nilaiSemesterList'),
             safeFetch<BukuPerpustakaan>('edu_perpustakaanBukuList'),
             safeFetch<PeminjamanBuku>('edu_perpustakaanPeminjamanList')
           ]);
@@ -928,6 +961,7 @@ export default function App() {
           await syncFetchedOrSeed('edu_raporTahfidzList', tahfidzRes, raporTahfidzList, setRaporTahfidzList);
           await syncFetchedOrSeed('edu_tujuanPembelajaranList', tpRes, tujuanPembelajaranList, setTujuanPembelajaranList);
           await syncFetchedOrSeed('edu_kokurikulerList', kokurRes, kokurikulerList, setKokurikulerList);
+          await syncFetchedOrSeed('edu_nilaiSemesterList', nilaiSemRes, nilaiSemesterList, setNilaiSemesterList);
           await syncFetchedOrSeed('edu_perpustakaanBukuList', bukuPerpusRes, bukuPerpustakaanList, setBukuPerpustakaanList);
           await syncFetchedOrSeed('edu_perpustakaanPeminjamanList', pinjamPerpusRes, peminjamanBukuList, setPeminjamanBukuList);
 
@@ -940,14 +974,14 @@ export default function App() {
             setRombelList([]); setSiswaList([]); setGuruList([]); setStafList([]); setMapelList([]); setEkskulList([]);
             setAbsensiHarian([]); setAbsensiKelasList([]); setAbsensiGuruList([]); setBankSoalList([]); setUjianList([]); setAdministrasiList([]);
             setTagihanList([]); setTransaksiList([]); setTarifBiayaList([]); setHasilUjianList([]); setGajiList([]); setRaporList([]); setRaporTahfidzList([]); setTujuanPembelajaranList([]); setKokurikulerList([]);
-            setBukuPerpustakaanList([]); setPeminjamanBukuList([]);
+            setNilaiSemesterList([]); setBukuPerpustakaanList([]); setPeminjamanBukuList([]);
             
             const collectionsToClear = [
               'edu_rombelList', 'edu_siswaList', 'edu_guruList', 'edu_stafList', 'edu_mapelList', 'edu_ekskulList',
               'edu_absensiHarian', 'edu_absensiKelasList', 'edu_absensiGuruList', 'edu_bankSoalList', 'edu_ujianList',
               'edu_administrasiList', 'edu_tagihanList', 'edu_transaksiList', 'edu_tarifBiayaList', 'edu_hasilUjianList',
               'edu_gajiList', 'edu_raporList', 'edu_raporTahfidzList', 'edu_tujuanPembelajaranList', 'edu_kokurikulerList',
-              'edu_perpustakaanBukuList', 'edu_perpustakaanPeminjamanList'
+              'edu_nilaiSemesterList', 'edu_perpustakaanBukuList', 'edu_perpustakaanPeminjamanList'
             ];
             
             Promise.all(collectionsToClear.map(c => dbClearCollection(c))).then(() => {
@@ -1360,6 +1394,13 @@ export default function App() {
   }, [kokurikulerList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
+    safeSetStorageJson('edu_nilaiSemesterList', nilaiSemesterList);
+    if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
+      saveCollectionWithStatus('edu_nilaiSemesterList', nilaiSemesterList);
+    }
+  }, [nilaiSemesterList, isDbLoaded, isLoggedIn, currentRole]);
+
+  useEffect(() => {
     safeSetStorageJson('edu_perpustakaanBukuList', bukuPerpustakaanList);
     if (isDbLoaded && isLoggedIn && currentRole !== 'siswa') {
       saveCollectionWithStatus('edu_perpustakaanBukuList', bukuPerpustakaanList);
@@ -1482,6 +1523,7 @@ export default function App() {
     listenCollection<HasilUjian>('edu_hasilUjianList', setHasilUjianList);
     listenCollection<RaporSiswa>('edu_raporList', setRaporList);
     listenCollection<RaporTahfidzSiswa>('edu_raporTahfidzList', setRaporTahfidzList);
+    listenCollection<RekapNilaiSemesterSiswa>('edu_nilaiSemesterList', setNilaiSemesterList);
     listenCollection<BukuPerpustakaan>('edu_perpustakaanBukuList', setBukuPerpustakaanList);
     listenCollection<PeminjamanBuku>('edu_perpustakaanPeminjamanList', setPeminjamanBukuList);
 
@@ -1788,6 +1830,7 @@ export default function App() {
     applyCol('edu_raporTahfidzList', setRaporTahfidzList);
     applyCol('edu_tujuanPembelajaranList', setTujuanPembelajaranList);
     applyCol('edu_kokurikulerList', setKokurikulerList);
+    applyCol('edu_nilaiSemesterList', setNilaiSemesterList);
     applyCol('edu_perpustakaanBukuList', setBukuPerpustakaanList);
     applyCol('edu_perpustakaanPeminjamanList', setPeminjamanBukuList);
 
@@ -2143,7 +2186,7 @@ export default function App() {
       {/* Luminous Ambient Refraction Backdrop so Glossy Glass Panels Reflect Light */}
       {effectiveTheme === 'dark' && (
         <div className="pointer-events-none fixed inset-0 -z-20 overflow-hidden print:hidden" aria-hidden="true">
-          <div className="animate-glossy-orb absolute -top-24 left-[8%] w-[520px] h-[520px] rounded-full bg-gradient-to-br from-sky-400/25 via-blue-600/18 to-transparent blur-[125px]" />
+          <div className="animate-glossy-orb absolute -top-24 left-[8%] w-[520px] h-[520px] rounded-full app-accent-orb blur-[125px]" />
           <div className="animate-glossy-orb-reverse absolute top-[22%] right-[6%] w-[480px] h-[440px] rounded-full bg-gradient-to-bl from-emerald-400/22 via-teal-500/15 to-transparent blur-[130px]" />
           <div className="animate-glossy-orb absolute -bottom-28 left-[32%] w-[560px] h-[380px] rounded-full bg-gradient-to-tr from-indigo-500/20 via-cyan-400/15 to-transparent blur-[130px]" />
           <div className="absolute -top-36 left-1/2 -translate-x-1/2 w-[920px] h-[260px] rounded-full bg-gradient-to-b from-white/[0.09] via-sky-200/[0.05] to-transparent blur-[90px]" />
@@ -2396,6 +2439,8 @@ export default function App() {
               setTujuanPembelajaranList={setTujuanPembelajaranList}
               kokurikulerList={kokurikulerList}
               setKokurikulerList={setKokurikulerList}
+              nilaiSemesterList={nilaiSemesterList}
+              setNilaiSemesterList={setNilaiSemesterList}
               siswaList={siswaList}
               rombelList={rombelList}
               mapelList={mapelList}
@@ -2619,11 +2664,13 @@ export default function App() {
               kokurikulerList={kokurikulerList}
               bukuPerpustakaanList={bukuPerpustakaanList}
               peminjamanBukuList={peminjamanBukuList}
+              nilaiSemesterList={nilaiSemesterList}
               onHydrateFromSpreadsheet={handleHydrateFromSpreadsheet}
               activeSubTab={pengaturanSubTab}
               setActiveSubTab={setPengaturanSubTab}
               theme={theme}
               setTheme={setTheme}
+              setColorTheme={setColorTheme}
             />
           )}
           </Suspense>
@@ -2633,7 +2680,7 @@ export default function App() {
 
       {/* Footer */}
       <footer className={`relative z-10 ${effectiveTheme === 'light' ? 'bg-white text-slate-500 border-slate-200' : 'bg-slate-950/55 backdrop-blur-xl text-slate-400 border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'} border-t py-4 text-center text-xs uppercase font-medium tracking-wider transition-colors`}>
-        <p>© 2026 Sisma Pro Integrated • by gie-technologi</p>
+        <p>© 2026 {schoolSettings.namaAplikasi?.trim() || 'Sisma Pro Integrated'} • {schoolSettings.namaYayasan?.trim() || 'by gie-technologi'}</p>
       </footer>
 
     </div>

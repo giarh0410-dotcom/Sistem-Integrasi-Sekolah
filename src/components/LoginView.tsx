@@ -31,6 +31,7 @@ import {
   sanitizeAdminEmails
 } from '../lib/guruMapelFilter';
 import { verifyAdminPassword } from '../lib/adminAuth';
+import { applyAppearanceCssVariables } from '../lib/appearancePresets';
 
 interface LoginViewProps {
   onLoginSuccess: (email: string, token: string, role: Role, username?: string) => void;
@@ -62,6 +63,19 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [selectedRole, setSelectedRole] = useState<Role>('admin');
+  const [bannerLoadFailed, setBannerLoadFailed] = useState(false);
+
+  React.useEffect(() => {
+    applyAppearanceCssVariables(schoolSettings);
+  }, [
+    schoolSettings?.warnaUtama,
+    schoolSettings?.warnaSidebar,
+    schoolSettings?.loginBannerOverlayOpacity
+  ]);
+
+  React.useEffect(() => {
+    setBannerLoadFailed(false);
+  }, [schoolSettings?.loginBannerUrl]);
 
   // Dynamic demo helpers based on current lists
   const activeStafKeuangan = stafList.find(s => s.bagian === 'Bendahara / Keuangan') || stafList[0];
@@ -632,166 +646,270 @@ export const LoginView: React.FC<LoginViewProps> = ({
     }
   };
 
+  const bannerUrl = (schoolSettings.loginBannerUrl || '').trim();
+  const hasBannerImage = Boolean(bannerUrl) && !bannerLoadFailed;
+  const bannerMode = schoolSettings.loginBannerMode || (hasBannerImage ? 'split_card' : 'ambient');
+  const showSplitLayout = hasBannerImage && bannerMode === 'split_card';
+  const showFullBgBanner = hasBannerImage && bannerMode === 'background';
+  const showCardTopBanner = hasBannerImage && bannerMode === 'ambient';
+
+  const appName = (schoolSettings.namaAplikasi || '').trim() || 'Sisma Pro Integrated';
+  const foundationName = (schoolSettings.namaYayasan || '').trim();
+  const loginKicker = (schoolSettings.loginKicker || '').trim() || 'Portal Akademik';
+  const loginTitle = (schoolSettings.loginTitle || '').trim() || schoolSettings.namaSekolah;
+  const loginSubtitle = (schoolSettings.loginSubtitle || '').trim() || 'Masuk untuk mengakses sistem sekolah';
+  const loginFooter = (schoolSettings.loginFooterText || '').trim() || 'Gie Technologi';
+  const bannerTitle = (schoolSettings.loginBannerTitle || '').trim() || 'Selamat Datang di Portal Akademik Terpadu';
+  const bannerSubtitle =
+    (schoolSettings.loginBannerSubtitle || '').trim() ||
+    'Akses layanan absensi, ujian CBT, rapor digital, dan administrasi sekolah dalam satu platform.';
+  const showYayasan = schoolSettings.loginShowYayasan !== false && Boolean(foundationName);
+  const showLogo = schoolSettings.loginShowLogo !== false;
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#050b18] via-[#09152b] to-[#040812] text-slate-100 flex items-center justify-center p-4 sm:p-6 antialiased selection:bg-sky-500/40 selection:text-white relative overflow-hidden">
 
-      {/* Luminous Ambient Refraction Backdrop so Glass Card Reflects Light */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-        {/* Primary sapphire crystal light behind upper-left of card */}
-        <div className="animate-glossy-orb absolute top-[14%] left-[22%] w-[440px] h-[440px] rounded-full bg-gradient-to-br from-sky-400/35 via-blue-600/25 to-transparent blur-[110px]" />
-        {/* Secondary cobalt-teal light behind lower-right of card */}
-        <div className="animate-glossy-orb-reverse absolute bottom-[10%] right-[18%] w-[460px] h-[380px] rounded-full bg-gradient-to-tl from-cyan-400/25 via-indigo-500/25 to-transparent blur-[120px]" />
-        {/* Focused halo directly behind card center for vivid frosted refraction */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[320px] rounded-full bg-gradient-to-r from-blue-500/25 via-sky-300/20 to-indigo-500/25 blur-[95px]" />
-        {/* Crisp top studio overhead reflection beam */}
-        <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[780px] h-[260px] rounded-full bg-gradient-to-b from-white/12 via-sky-200/8 to-transparent blur-[80px]" />
-        {/* Subtle fine architectural sheen grid */}
-        <div className="absolute inset-0 opacity-[0.06] bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.85)_1px,transparent_0)] [background-size:28px_28px]" />
-      </div>
-
-      {/* Glossy Liquid-Glass Login Card */}
-      <div className="max-w-md w-full relative z-10 rounded-[28px] p-[1px] bg-gradient-to-b from-white/55 via-sky-200/25 to-white/10 shadow-[0_32px_80px_-14px_rgba(2,6,23,0.9),0_0_55px_-12px_rgba(56,189,248,0.3)]">
-        <div className="relative overflow-hidden rounded-[27px] bg-gradient-to-br from-white/[0.17] via-slate-900/55 to-slate-950/75 backdrop-blur-3xl backdrop-saturate-150 p-6 sm:p-8 space-y-6 text-white shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.6),inset_0_-1px_1px_rgba(255,255,255,0.12)]">
-
-          {/* Curved Top Optical Gloss Reflection */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 -left-16 -right-16 h-52 rounded-[100%] bg-gradient-to-b from-white/[0.22] via-white/[0.06] to-transparent blur-[1px]"
+      {/* Fullscreen Background Banner Mode */}
+      {showFullBgBanner ? (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          <img
+            src={bannerUrl}
+            alt={bannerTitle}
+            referrerPolicy="no-referrer"
+            onError={() => setBannerLoadFailed(true)}
+            className="w-full h-full object-cover scale-[1.02]"
           />
+          <div className="absolute inset-0 app-login-scrim backdrop-blur-[2px]" />
+        </div>
+      ) : (
+        /* Luminous Ambient Refraction Backdrop so Glass Card Reflects Light */
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          <div className="animate-glossy-orb absolute top-[14%] left-[22%] w-[440px] h-[440px] rounded-full app-accent-orb blur-[110px]" />
+          <div className="animate-glossy-orb-reverse absolute bottom-[10%] right-[18%] w-[460px] h-[380px] rounded-full bg-gradient-to-tl from-cyan-400/20 via-indigo-500/20 to-transparent blur-[120px]" />
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[320px] rounded-full app-accent-orb opacity-50 blur-[95px]" />
+          <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[780px] h-[260px] rounded-full bg-gradient-to-b from-white/12 via-sky-200/8 to-transparent blur-[80px]" />
+          <div className="absolute inset-0 opacity-[0.06] bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.85)_1px,transparent_0)] [background-size:28px_28px]" />
+        </div>
+      )}
+
+      {/* Glossy Liquid-Glass Login Card (Single or Split Banner Layout) */}
+      <div className={`${showSplitLayout ? 'max-w-4xl' : 'max-w-md'} w-full relative z-10 rounded-[28px] p-[1px] bg-gradient-to-b from-white/55 via-sky-200/25 to-white/10 shadow-[0_32px_80px_-14px_rgba(2,6,23,0.9),0_0_55px_-12px_rgba(56,189,248,0.28)]`}>
+        <div className={`relative overflow-hidden rounded-[27px] bg-gradient-to-br from-white/[0.17] via-slate-900/65 to-slate-950/85 backdrop-blur-3xl backdrop-saturate-150 text-white shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.6),inset_0_-1px_1px_rgba(255,255,255,0.12)] ${showSplitLayout ? 'grid grid-cols-1 lg:grid-cols-12 items-stretch' : ''}`}>
 
           {/* Top Edge Specular Highlight Line */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-0 left-6 right-6 h-[1.5px] bg-gradient-to-r from-transparent via-white/85 to-transparent"
+            className="pointer-events-none absolute top-0 left-6 right-6 h-[1.5px] bg-gradient-to-r from-transparent via-white/85 to-transparent z-20"
           />
 
-          {/* Animated Diagonal Glass Sheen Sweep */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-hidden rounded-[27px]"
-          >
-            <div className="animate-glossy-sheen absolute -top-10 bottom-0 w-36 bg-gradient-to-r from-transparent via-white/[0.18] to-transparent blur-[2px]" />
-          </div>
-
-          {/* Header: School Logo & Title */}
-          <div className="relative z-10 flex items-center gap-4 pb-5 border-b border-white/20">
-            <div className="relative w-16 h-16 rounded-2xl bg-gradient-to-b from-white/30 via-white/12 to-white/5 border border-white/40 p-2.5 flex items-center justify-center shrink-0 shadow-[0_10px_24px_rgba(2,6,23,0.45),inset_0_1.5px_1px_rgba(255,255,255,0.75)] overflow-hidden">
-              {/* Mini gloss dome over logo frame */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/35 to-transparent"
-              />
+          {/* Split Banner Column (Desktop left, Mobile top) */}
+          {showSplitLayout && (
+            <div className="lg:col-span-6 relative min-h-[210px] lg:min-h-[480px] flex flex-col justify-between p-6 sm:p-8 overflow-hidden border-b lg:border-b-0 lg:border-r border-white/15">
               <img
-                src={schoolSettings.logoUrl || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="%232563eb"/></svg>'}
-                alt={schoolSettings.namaSekolah}
+                src={bannerUrl}
+                alt={bannerTitle}
                 referrerPolicy="no-referrer"
-                className="relative z-10 w-full h-full object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.4)]"
-                onError={(e) => {
-                  const target = e.target as HTMLImageElement;
-                  target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="%232563eb"/><text x="50" y="58" font-size="45" fill="white" text-anchor="middle" font-weight="bold">S</text></svg>';
-                }}
+                onError={() => setBannerLoadFailed(true)}
+                className="absolute inset-0 w-full h-full object-cover"
               />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-sky-200/95 tracking-wide flex items-center gap-1.5">
-                <span>Portal Akademik</span>
-                <span aria-hidden="true" className="text-white/40">·</span>
-                <span className="text-emerald-300 font-semibold">Akreditasi A</span>
-              </div>
-              <h1 className="text-lg font-bold text-white tracking-tight leading-snug mt-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
-                {schoolSettings.namaSekolah}
-              </h1>
-              <p className="text-xs text-slate-300/90 mt-0.5">
-                Masuk untuk mengakses sistem sekolah
-              </p>
-            </div>
-          </div>
+              <div aria-hidden="true" className="absolute inset-0 app-login-scrim" />
+              <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/25 to-slate-950/40" />
 
-          {/* Error Alert */}
-          {errorMessage && (
-            <div
-              role="alert"
-              className="relative z-10 p-3.5 bg-red-500/20 backdrop-blur-md border border-red-300/40 rounded-2xl text-red-100 text-xs font-medium flex items-start gap-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
-            >
-              <AlertCircle className="w-4 h-4 text-red-300 shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
+              <div className="relative z-10 flex items-center gap-2 text-xs font-semibold text-white/90">
+                <span>{appName}</span>
+                {schoolSettings.akreditasi && (
+                  <>
+                    <span aria-hidden="true" className="text-white/40">·</span>
+                    <span className="text-emerald-300">Akreditasi {schoolSettings.akreditasi}</span>
+                  </>
+                )}
+              </div>
+
+              <div className="relative z-10 space-y-2 pt-8">
+                {showYayasan && (
+                  <div className="text-xs font-semibold app-accent-text tracking-wide">
+                    {foundationName}
+                  </div>
+                )}
+                <h2 className="text-xl sm:text-2xl font-bold text-white leading-snug text-balance drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]">
+                  {bannerTitle}
+                </h2>
+                {bannerSubtitle && (
+                  <p className="text-xs sm:text-sm text-slate-200/90 leading-relaxed max-w-md">
+                    {bannerSubtitle}
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
-          {/* Form */}
-          <form onSubmit={handleManualLogin} className="relative z-10 space-y-4">
-            <div>
-              <label htmlFor="login-username" className="block text-xs font-semibold text-slate-100 mb-1.5 tracking-[0.01em]">
-                Username atau Email
-              </label>
-              <div className="relative group">
-                <UserCheck className="w-4 h-4 text-slate-300/80 group-focus-within:text-sky-300 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="login-username"
-                  type="text"
-                  autoComplete="username"
-                  value={emailInput}
-                  onChange={(e) => setEmailInput(e.target.value)}
-                  placeholder="Masukkan username atau email"
-                  className="login-glass-input w-full bg-slate-950/45 hover:bg-slate-950/55 border border-white/25 rounded-2xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-400 shadow-[inset_0_2px_6px_rgba(0,0,0,0.45),0_1px_0_rgba(255,255,255,0.16)] focus:outline-none focus:border-sky-300/80 focus:bg-slate-950/60 focus:ring-2 focus:ring-sky-400/35 transition-all duration-150"
+          {/* Login Form Column */}
+          <div className={`${showSplitLayout ? 'lg:col-span-6' : ''} relative flex flex-col justify-between`}>
+            {/* Top Card Banner Strip when bannerMode === 'ambient' and banner image is set */}
+            {showCardTopBanner && (
+              <div className="relative h-36 w-full overflow-hidden border-b border-white/15">
+                <img
+                  src={bannerUrl}
+                  alt={bannerTitle}
+                  referrerPolicy="no-referrer"
+                  onError={() => setBannerLoadFailed(true)}
+                  className="w-full h-full object-cover"
                 />
+                <div aria-hidden="true" className="absolute inset-0 app-login-scrim" />
+                <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
+                <div className="absolute inset-x-6 bottom-3 z-10 space-y-0.5">
+                  <div className="text-sm font-bold text-white leading-snug line-clamp-1">{bannerTitle}</div>
+                  {bannerSubtitle && (
+                    <div className="text-[11px] text-slate-200/85 line-clamp-1">{bannerSubtitle}</div>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
-            <div>
-              <label htmlFor="login-password" className="block text-xs font-semibold text-slate-100 mb-1.5 tracking-[0.01em]">
-                Kata Sandi
-              </label>
-              <div className="relative group">
-                <Lock className="w-4 h-4 text-slate-300/80 group-focus-within:text-sky-300 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={passwordInput}
-                  onChange={(e) => setPasswordInput(e.target.value)}
-                  placeholder="••••••••••••"
-                  className="login-glass-input w-full bg-slate-950/45 hover:bg-slate-950/55 border border-white/25 rounded-2xl pl-10 pr-11 py-3 text-sm text-white placeholder-slate-400 shadow-[inset_0_2px_6px_rgba(0,0,0,0.45),0_1px_0_rgba(255,255,255,0.16)] focus:outline-none focus:border-sky-300/80 focus:bg-slate-950/60 focus:ring-2 focus:ring-sky-400/35 transition-all duration-150"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(prev => !prev)}
-                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            <div className="relative p-6 sm:p-8 space-y-6 flex-1 flex flex-col justify-center">
+              {/* Curved Top Optical Gloss Reflection */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-24 -left-16 -right-16 h-52 rounded-[100%] bg-gradient-to-b from-white/[0.18] via-white/[0.04] to-transparent blur-[1px]"
+              />
+
+              {/* Animated Diagonal Glass Sheen Sweep */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden"
+              >
+                <div className="animate-glossy-sheen absolute -top-10 bottom-0 w-36 bg-gradient-to-r from-transparent via-white/[0.14] to-transparent blur-[2px]" />
+              </div>
+
+              {/* Header: School Logo & Title */}
+              <div className="relative z-10 flex items-center gap-4 pb-5 border-b border-white/20">
+                {showLogo && (
+                  <div className="relative w-16 h-16 rounded-2xl bg-gradient-to-b from-white/30 via-white/12 to-white/5 border border-white/40 p-2.5 flex items-center justify-center shrink-0 shadow-[0_10px_24px_rgba(2,6,23,0.45),inset_0_1.5px_1px_rgba(255,255,255,0.75)] overflow-hidden">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/35 to-transparent"
+                    />
+                    <img
+                      src={schoolSettings.logoUrl || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="%232563eb"/></svg>'}
+                      alt={loginTitle}
+                      referrerPolicy="no-referrer"
+                      className="relative z-10 w-full h-full object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.4)]"
+                      onError={(e) => {
+                        const target = e.target as HTMLImageElement;
+                        target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="%232563eb"/><text x="50" y="58" font-size="45" fill="white" text-anchor="middle" font-weight="bold">S</text></svg>';
+                      }}
+                    />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold app-accent-text tracking-wide flex flex-wrap items-center gap-1.5">
+                    <span>{loginKicker}</span>
+                    {showYayasan && !showSplitLayout ? (
+                      <>
+                        <span aria-hidden="true" className="text-white/40">·</span>
+                        <span className="text-slate-200 truncate max-w-[200px]">{foundationName}</span>
+                      </>
+                    ) : schoolSettings.akreditasi ? (
+                      <>
+                        <span aria-hidden="true" className="text-white/40">·</span>
+                        <span className="text-emerald-300 font-semibold">Akreditasi {schoolSettings.akreditasi}</span>
+                      </>
+                    ) : null}
+                  </div>
+                  <h1 className="text-lg font-bold text-white tracking-tight leading-snug mt-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
+                    {loginTitle}
+                  </h1>
+                  <p className="text-xs text-slate-300/90 mt-0.5">
+                    {loginSubtitle}
+                  </p>
+                </div>
+              </div>
+
+              {/* Error Alert */}
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="relative z-10 p-3.5 bg-red-500/20 backdrop-blur-md border border-red-300/40 rounded-2xl text-red-100 text-xs font-medium flex items-start gap-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  <AlertCircle className="w-4 h-4 text-red-300 shrink-0 mt-0.5" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
+
+              {/* Form */}
+              <form onSubmit={handleManualLogin} className="relative z-10 space-y-4">
+                <div>
+                  <label htmlFor="login-username" className="block text-xs font-semibold text-slate-100 mb-1.5 tracking-[0.01em]">
+                    Username atau Email
+                  </label>
+                  <div className="relative group">
+                    <UserCheck className="w-4 h-4 text-slate-300/80 group-focus-within:text-sky-300 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="login-username"
+                      type="text"
+                      autoComplete="username"
+                      value={emailInput}
+                      onChange={(e) => setEmailInput(e.target.value)}
+                      placeholder="Masukkan username atau email"
+                      className="login-glass-input w-full bg-slate-950/45 hover:bg-slate-950/55 border border-white/25 rounded-2xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-400 shadow-[inset_0_2px_6px_rgba(0,0,0,0.45),0_1px_0_rgba(255,255,255,0.16)] focus:outline-none focus:border-sky-300/80 focus:bg-slate-950/60 focus:ring-2 focus:ring-sky-400/35 transition-all duration-150"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="login-password" className="block text-xs font-semibold text-slate-100 mb-1.5 tracking-[0.01em]">
+                    Kata Sandi
+                  </label>
+                  <div className="relative group">
+                    <Lock className="w-4 h-4 text-slate-300/80 group-focus-within:text-sky-300 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="login-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={passwordInput}
+                      onChange={(e) => setPasswordInput(e.target.value)}
+                      placeholder="••••••••••••"
+                      className="login-glass-input w-full bg-slate-950/45 hover:bg-slate-950/55 border border-white/25 rounded-2xl pl-10 pr-11 py-3 text-sm text-white placeholder-slate-400 shadow-[inset_0_2px_6px_rgba(0,0,0,0.45),0_1px_0_rgba(255,255,255,0.16)] focus:outline-none focus:border-sky-300/80 focus:bg-slate-950/60 focus:ring-2 focus:ring-sky-400/35 transition-all duration-150"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(prev => !prev)}
+                      aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || !emailInput.trim() || !passwordInput.trim()}
+                  className="app-accent-btn relative overflow-hidden w-full py-3.5 px-5 mt-1 rounded-2xl text-sm font-semibold text-white border active:scale-[0.985] disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-150 flex items-center justify-center gap-2 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-1 top-0.5 h-[48%] rounded-t-xl bg-gradient-to-b from-white/40 via-white/12 to-transparent"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-700 bg-gradient-to-r from-transparent via-white/30 to-transparent skew-x-[-20deg]"
+                  />
+                  <span className="relative z-10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)] whitespace-nowrap">
+                    {loading ? 'Memproses Akses...' : 'Masuk ke Dashboard'}
+                  </span>
+                  {!loading && (
+                    <ArrowRight className="relative z-10 w-4 h-4 group-hover:translate-x-0.5 transition-transform drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]" />
+                  )}
                 </button>
+              </form>
+
+              {/* Footer */}
+              <div className="relative z-10 pt-4 border-t border-white/15 flex items-center justify-between gap-2 text-[11px] text-slate-300/80 tabular-nums">
+                <span className="font-medium truncate">{loginFooter}</span>
+                <span className="truncate text-right">{appName}</span>
               </div>
             </div>
-
-            <button
-              type="submit"
-              disabled={loading || !emailInput.trim() || !passwordInput.trim()}
-              className="relative overflow-hidden w-full py-3.5 px-5 mt-1 rounded-2xl text-sm font-semibold text-white bg-gradient-to-b from-sky-400 via-blue-600 to-blue-700 hover:from-sky-300 hover:via-blue-500 hover:to-blue-600 border border-sky-200/45 shadow-[0_14px_30px_-6px_rgba(37,99,235,0.7),inset_0_1.5px_1px_rgba(255,255,255,0.75),inset_0_-2px_5px_rgba(15,23,42,0.4)] active:scale-[0.985] disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-150 flex items-center justify-center gap-2 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
-            >
-              {/* Upper liquid gloss reflection dome on button */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-1 top-0.5 h-[48%] rounded-t-xl bg-gradient-to-b from-white/40 via-white/12 to-transparent"
-              />
-              {/* Hover gloss light swipe */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-700 bg-gradient-to-r from-transparent via-white/30 to-transparent skew-x-[-20deg]"
-              />
-              <span className="relative z-10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)] whitespace-nowrap">
-                {loading ? 'Memproses Akses...' : 'Masuk ke Dashboard'}
-              </span>
-              {!loading && (
-                <ArrowRight className="relative z-10 w-4 h-4 group-hover:translate-x-0.5 transition-transform drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]" />
-              )}
-            </button>
-          </form>
-
-          {/* Footer */}
-          <div className="relative z-10 pt-4 border-t border-white/15 flex items-center justify-between text-[11px] text-slate-300/80 tabular-nums">
-            <span className="font-medium">Gie Technologi</span>
-            <span>v2026.4.1</span>
           </div>
 
         </div>

@@ -191,13 +191,13 @@ export const Header: React.FC<HeaderProps> = ({
       {theme === 'dark' && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-white/40 to-transparent"
+          className="pointer-events-none absolute top-0 left-0 right-0 h-[1.5px] app-accent-line"
         />
       )}
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         
         {/* Brand */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           {schoolSettings?.logoUrl ? (
             <div className={`relative w-10 h-10 rounded-xl p-1.5 border flex items-center justify-center shrink-0 overflow-hidden ${theme === 'light' ? 'bg-slate-100 border-slate-300 shadow-md' : 'bg-gradient-to-b from-white/25 via-white/10 to-white/[0.04] border-white/30 shadow-[0_8px_20px_rgba(2,6,23,0.55),inset_0_1.5px_1px_rgba(255,255,255,0.65)]'}`}>
               {theme === 'dark' && (
@@ -206,6 +206,7 @@ export const Header: React.FC<HeaderProps> = ({
               <img 
                 src={schoolSettings.logoUrl} 
                 alt="Logo Sekolah" 
+                referrerPolicy="no-referrer"
                 className="relative z-10 w-full h-full object-contain drop-shadow-[0_1px_4px_rgba(0,0,0,0.35)]" 
                 onError={(e) => {
                   const target = e.target as HTMLImageElement;
@@ -214,19 +215,27 @@ export const Header: React.FC<HeaderProps> = ({
               />
             </div>
           ) : (
-            <div className="glossy-icon-well w-9 h-9 bg-gradient-to-b from-sky-400 via-blue-600 to-blue-700 rounded-xl flex items-center justify-center font-bold text-white border border-sky-200/40 shadow-md shadow-blue-600/35">
-              S
+            <div className="glossy-icon-well app-accent-btn w-9 h-9 rounded-xl flex items-center justify-center font-bold text-white border">
+              {(schoolSettings?.namaAplikasi || schoolSettings?.namaSekolah || 'S').charAt(0).toUpperCase()}
             </div>
           )}
-          <div>
+          <div className="min-w-0">
             <h1 className={`font-semibold text-sm sm:text-base tracking-tight uppercase flex items-center gap-2 ${theme === 'light' ? 'text-slate-900' : 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'}`}>
-              {schoolSettings?.namaSekolah || 'EduPortal Pro'}
-              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${theme === 'light' ? 'bg-blue-500/10 text-blue-600 border-blue-500/20' : 'bg-sky-500/15 text-sky-300 border-sky-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'}`}>
-                v2026
+              <span className="truncate">{schoolSettings?.namaSekolah || 'EduPortal Pro'}</span>
+              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${theme === 'light' ? 'bg-blue-500/10 text-blue-700 border-blue-500/20' : 'app-accent-soft app-accent-text shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'}`}>
+                {schoolSettings?.namaAplikasi?.trim() || 'v2026'}
               </span>
             </h1>
-            <p className={`text-[13px] font-bold hidden sm:block tracking-wide ${theme === 'light' ? 'text-blue-600' : 'text-cyan-300 drop-shadow-[0_0_10px_rgba(34,211,238,0.45)]'}`}>
-              {schoolSettings ? `Akreditasi ${schoolSettings.akreditasi}` : 'Sistem Informasi Manajemen, CBT & Keuangan Terpadu'}
+            <p className={`text-[12px] font-semibold hidden sm:flex items-center gap-1.5 tracking-wide truncate ${theme === 'light' ? 'text-blue-600' : 'app-accent-text'}`}>
+              {schoolSettings?.namaYayasan?.trim() && (
+                <>
+                  <span className="truncate">{schoolSettings.namaYayasan.trim()}</span>
+                  <span aria-hidden="true" className="opacity-50">·</span>
+                </>
+              )}
+              <span className="shrink-0">
+                {schoolSettings ? `Akreditasi ${schoolSettings.akreditasi}` : 'Sistem Informasi Manajemen Terpadu'}
+              </span>
             </p>
           </div>
         </div>

@@ -1041,17 +1041,17 @@ export const JadwalGeneratorModal: React.FC<JadwalGeneratorModalProps> = ({
 
                 {/* Preview Content */}
                 {previewSubTab === 'grid' && (
-                  <div className="bg-white text-slate-900 rounded-xl border border-slate-200 overflow-x-auto">
+                  <div className="bg-slate-950 text-slate-100 rounded-xl border border-slate-800 overflow-x-auto">
                     <table className="w-full border-collapse text-[10px]">
                       <thead>
-                        <tr className="bg-slate-100 border-b border-slate-200">
-                          <th className="p-2 border-r border-slate-200 text-left font-black w-24">
+                        <tr className="bg-slate-900 border-b border-slate-800">
+                          <th className="p-2 border-r border-slate-800 text-left font-black text-slate-300 w-24">
                             Waktu
                           </th>
                           {scheduleClasses.map((cls) => (
                             <th
                               key={cls.id}
-                              className="p-2 border-r border-slate-200 text-center font-black min-w-[105px]"
+                              className="p-2 border-r border-slate-800 text-center font-black text-slate-200 min-w-[105px]"
                             >
                               {cls.name}
                             </th>
@@ -1068,13 +1068,13 @@ export const JadwalGeneratorModal: React.FC<JadwalGeneratorModalProps> = ({
                           const routine = slotRows.find((e) => e.isKegiatan);
                           if (routine) {
                             return (
-                              <tr key={sIdx} className="bg-amber-50 border-b border-slate-200">
-                                <td className="p-1.5 border-r border-slate-200 font-bold text-slate-700 whitespace-nowrap">
+                              <tr key={sIdx} className="bg-amber-950/50 border-b border-slate-800">
+                                <td className="p-1.5 border-r border-slate-800 font-bold text-slate-300 whitespace-nowrap">
                                   {slot}
                                 </td>
                                 <td
                                   colSpan={scheduleClasses.length}
-                                  className="p-1.5 text-center font-black text-amber-800 uppercase tracking-wide"
+                                  className="p-1.5 text-center font-black text-amber-300 uppercase tracking-wide"
                                 >
                                   {routine.subject}
                                 </td>
@@ -1083,8 +1083,8 @@ export const JadwalGeneratorModal: React.FC<JadwalGeneratorModalProps> = ({
                           }
 
                           return (
-                            <tr key={sIdx} className="border-b border-slate-200 hover:bg-slate-50">
-                              <td className="p-1.5 border-r border-slate-200 font-bold text-slate-700 whitespace-nowrap">
+                            <tr key={sIdx} className="border-b border-slate-800 hover:bg-slate-900/70">
+                              <td className="p-1.5 border-r border-slate-800 font-bold text-slate-300 whitespace-nowrap">
                                 {slot}
                               </td>
                               {scheduleClasses.map((cls) => {
@@ -1094,17 +1094,17 @@ export const JadwalGeneratorModal: React.FC<JadwalGeneratorModalProps> = ({
                                 return (
                                   <td
                                     key={cls.id}
-                                    className="p-1 border-r border-slate-200 align-middle"
+                                    className="p-1 border-r border-slate-800 align-middle"
                                   >
                                     {cell ? (
-                                      <div className="px-1.5 py-1 rounded bg-sky-50 border border-sky-200 text-slate-900 leading-tight">
+                                      <div className="px-1.5 py-1 rounded bg-sky-950/75 border border-sky-500/40 text-slate-100 leading-tight">
                                         <div className="font-black truncate">{cell.subject}</div>
-                                        <div className="text-[9px] text-sky-700 font-bold truncate">
+                                        <div className="text-[9px] text-cyan-300 font-bold truncate">
                                           [{cell.teacherCode}] {cell.guruName}
                                         </div>
                                       </div>
                                     ) : (
-                                      <div className="text-center text-slate-300">-</div>
+                                      <div className="text-center text-slate-600">-</div>
                                     )}
                                   </td>
                                 );

@@ -496,86 +496,88 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
   }, [masterSchedule, timeSlots, scheduleClasses, teacherMappings, bebanJpConfig]);
 
   const getTeacherColor = (code: string, subject?: string) => {
-    if (selectedTeacherCode && selectedTeacherCode !== code) return 'bg-slate-100/80 opacity-25';
+    if (selectedTeacherCode && selectedTeacherCode !== code) {
+      return 'bg-slate-900/40 opacity-25 text-slate-500 border-slate-800';
+    }
 
     const s = (subject || '').toUpperCase();
     const cInt = parseInt(code, 10);
 
-    if (s.includes('BAHASA INDONESIA')) return 'bg-blue-100 border-blue-200 text-blue-900';
-    if (s.includes('MATEMATIKA')) return 'bg-yellow-100 border-yellow-200 text-yellow-900';
-    if (s.includes('IPA') || s.includes('ALAM')) return 'bg-green-100 border-green-200 text-green-900';
-    if (s.includes('SENI') || s.includes('BUDAYA')) return 'bg-red-100 border-red-200 text-red-900';
-    if (s.includes('KOREA')) return 'bg-cyan-100 border-cyan-200 text-cyan-900';
-    if (s.includes('JEPANG')) return 'bg-indigo-100 border-indigo-200 text-indigo-900';
+    if (s.includes('BAHASA INDONESIA')) return 'bg-blue-950/75 border-blue-500/40 text-blue-200';
+    if (s.includes('MATEMATIKA')) return 'bg-amber-950/75 border-amber-500/40 text-amber-200';
+    if (s.includes('IPA') || s.includes('ALAM')) return 'bg-green-950/75 border-green-500/40 text-green-200';
+    if (s.includes('SENI') || s.includes('BUDAYA')) return 'bg-rose-950/75 border-rose-500/40 text-rose-200';
+    if (s.includes('KOREA')) return 'bg-cyan-950/75 border-cyan-500/40 text-cyan-200';
+    if (s.includes('JEPANG')) return 'bg-indigo-950/75 border-indigo-500/40 text-indigo-200';
     if (s.includes('AGAMA') || s.includes('PABP') || s.includes('FIQIH') || s.includes('QUR'))
-      return 'bg-emerald-100 border-emerald-200 text-emerald-900';
-    if (s.includes('IPS') || s.includes('SOSIAL')) return 'bg-amber-100 border-amber-200 text-amber-900';
-    if (s.includes('INGGRIS')) return 'bg-sky-100 border-sky-200 text-sky-900';
+      return 'bg-emerald-950/75 border-emerald-500/40 text-emerald-200';
+    if (s.includes('IPS') || s.includes('SOSIAL')) return 'bg-orange-950/75 border-orange-500/40 text-orange-200';
+    if (s.includes('INGGRIS')) return 'bg-sky-950/75 border-sky-500/40 text-sky-200';
     if (s.includes('INFORMATIKA') || s.includes('TIK'))
-      return 'bg-purple-100 border-purple-200 text-purple-900';
-    if (s.includes('OLAHRAGA') || s.includes('PJOK')) return 'bg-lime-100 border-lime-200 text-lime-900';
-    if (s.includes('ARAB')) return 'bg-teal-100 border-teal-200 text-teal-900';
+      return 'bg-purple-950/75 border-purple-500/40 text-purple-200';
+    if (s.includes('OLAHRAGA') || s.includes('PJOK')) return 'bg-lime-950/75 border-lime-500/40 text-lime-200';
+    if (s.includes('ARAB')) return 'bg-teal-950/75 border-teal-500/40 text-teal-200';
     if (s.includes('PANCASILA') || s.includes('PKN'))
-      return 'bg-slate-200/80 border-slate-300 text-slate-900';
+      return 'bg-slate-800/90 border-slate-600/60 text-slate-200';
 
-    if (cInt === 29) return 'bg-cyan-100 border-cyan-200 text-cyan-900';
-    if (cInt === 11) return 'bg-indigo-100 border-indigo-200 text-indigo-900';
-    if (cInt === 9) return 'bg-green-100 border-green-200 text-green-900';
-    if (cInt === 6) return 'bg-yellow-100 border-yellow-200 text-yellow-900';
-    if (cInt === 12) return 'bg-red-100 border-red-200 text-red-900';
-    if (cInt === 21 || cInt === 2) return 'bg-blue-100 border-blue-200 text-blue-900';
+    if (cInt === 29) return 'bg-cyan-950/75 border-cyan-500/40 text-cyan-200';
+    if (cInt === 11) return 'bg-indigo-950/75 border-indigo-500/40 text-indigo-200';
+    if (cInt === 9) return 'bg-green-950/75 border-green-500/40 text-green-200';
+    if (cInt === 6) return 'bg-amber-950/75 border-amber-500/40 text-amber-200';
+    if (cInt === 12) return 'bg-rose-950/75 border-rose-500/40 text-rose-200';
+    if (cInt === 21 || cInt === 2) return 'bg-blue-950/75 border-blue-500/40 text-blue-200';
 
-    if (!code) return 'bg-slate-50 text-slate-500';
-    return 'bg-slate-100 border-slate-200 text-slate-800';
+    if (!code) return 'bg-slate-900/60 text-slate-400 border-slate-800';
+    return 'bg-slate-800/80 border-slate-700 text-slate-200';
   };
 
   const getClassColors = (className: string) => {
     const name = className.toUpperCase();
-    let gradeColor = 'text-slate-900';
+    let gradeColor = 'text-slate-100';
 
-    if (name.includes('VIII')) gradeColor = 'text-blue-700';
-    else if (name.includes('VII')) gradeColor = 'text-red-700';
-    else if (name.includes('IX')) gradeColor = 'text-orange-700';
+    if (name.includes('VIII')) gradeColor = 'text-sky-300';
+    else if (name.includes('VII')) gradeColor = 'text-rose-300';
+    else if (name.includes('IX')) gradeColor = 'text-amber-300';
 
-    if (name.includes('IBNU SINA')) return `bg-blue-50 ${gradeColor} border-blue-200`;
-    if (name.includes('IBNU KHALDUN')) return `bg-indigo-50 ${gradeColor} border-indigo-200`;
-    if (name.includes('IBNU AL HAYTAM')) return `bg-sky-50 ${gradeColor} border-sky-200`;
-    if (name.includes('IBNU RUSYD')) return `bg-violet-50 ${gradeColor} border-violet-200`;
-    if (name.includes('AL KINDI')) return `bg-cyan-50 ${gradeColor} border-cyan-200`;
-    if (name.includes('AL KHAWARIZMI')) return `bg-green-50 ${gradeColor} border-green-200`;
-    if (name.includes('AL FARABI')) return `bg-emerald-50 ${gradeColor} border-emerald-200`;
-    if (name.includes('AL BIRUNI')) return `bg-lime-50 ${gradeColor} border-lime-200`;
-    if (name.includes('UMAR BIN KHATTAB')) return `bg-teal-50 ${gradeColor} border-teal-200`;
-    if (name.includes('UTSMAN BIN AFFAN')) return `bg-amber-50 ${gradeColor} border-amber-200`;
-    return `bg-slate-100 ${gradeColor} border-slate-200`;
+    if (name.includes('IBNU SINA')) return `bg-blue-950/55 ${gradeColor} border-slate-800`;
+    if (name.includes('IBNU KHALDUN')) return `bg-indigo-950/55 ${gradeColor} border-slate-800`;
+    if (name.includes('IBNU AL HAYTAM')) return `bg-sky-950/55 ${gradeColor} border-slate-800`;
+    if (name.includes('IBNU RUSYD')) return `bg-violet-950/55 ${gradeColor} border-slate-800`;
+    if (name.includes('AL KINDI')) return `bg-cyan-950/55 ${gradeColor} border-slate-800`;
+    if (name.includes('AL KHAWARIZMI')) return `bg-green-950/55 ${gradeColor} border-slate-800`;
+    if (name.includes('AL FARABI')) return `bg-emerald-950/55 ${gradeColor} border-slate-800`;
+    if (name.includes('AL BIRUNI')) return `bg-lime-950/55 ${gradeColor} border-slate-800`;
+    if (name.includes('UMAR BIN KHATTAB')) return `bg-teal-950/55 ${gradeColor} border-slate-800`;
+    if (name.includes('UTSMAN BIN AFFAN')) return `bg-amber-950/55 ${gradeColor} border-slate-800`;
+    return `bg-slate-900 ${gradeColor} border-slate-800`;
   };
 
   const getColumnTint = (className: string) => {
     const name = className.toUpperCase();
-    if (name.includes('IBNU SINA')) return 'bg-blue-50/15';
-    if (name.includes('IBNU KHALDUN')) return 'bg-indigo-50/15';
-    if (name.includes('IBNU AL HAYTAM')) return 'bg-sky-50/15';
-    if (name.includes('IBNU RUSYD')) return 'bg-violet-50/15';
-    if (name.includes('AL KINDI')) return 'bg-cyan-50/15';
-    if (name.includes('AL KHAWARIZMI')) return 'bg-green-50/15';
-    if (name.includes('AL FARABI')) return 'bg-emerald-50/15';
-    if (name.includes('AL BIRUNI')) return 'bg-lime-50/15';
-    if (name.includes('UMAR BIN KHATTAB')) return 'bg-teal-50/15';
-    if (name.includes('UTSMAN BIN AFFAN')) return 'bg-amber-50/15';
-    return 'bg-slate-50/15';
+    if (name.includes('IBNU SINA')) return 'bg-blue-950/20';
+    if (name.includes('IBNU KHALDUN')) return 'bg-indigo-950/20';
+    if (name.includes('IBNU AL HAYTAM')) return 'bg-sky-950/20';
+    if (name.includes('IBNU RUSYD')) return 'bg-violet-950/20';
+    if (name.includes('AL KINDI')) return 'bg-cyan-950/20';
+    if (name.includes('AL KHAWARIZMI')) return 'bg-green-950/20';
+    if (name.includes('AL FARABI')) return 'bg-emerald-950/20';
+    if (name.includes('AL BIRUNI')) return 'bg-lime-950/20';
+    if (name.includes('UMAR BIN KHATTAB')) return 'bg-teal-950/20';
+    if (name.includes('UTSMAN BIN AFFAN')) return 'bg-amber-950/20';
+    return 'bg-slate-900/30';
   };
 
   const getSpecialRowStyle = (subject: string, isActive: boolean) => {
     const s = subject.toUpperCase();
-    if (isActive) return 'bg-amber-200 text-amber-900';
-    if (s.includes('ISTIRAHAT')) return 'bg-slate-100 text-slate-500';
-    if (s.includes('UPACARA')) return 'bg-indigo-50 text-indigo-600';
-    if (s.includes('SHOLAT')) return 'bg-emerald-50 text-emerald-600';
-    if (s.includes('PRAMUKA')) return 'bg-orange-50 text-orange-600';
-    if (s.includes('MUHADHOROH')) return 'bg-purple-50 text-purple-600';
-    if (s.includes('TEMU WALAS')) return 'bg-sky-50 text-sky-600';
-    if (s.includes('EKSTRAKURIKULER') || s.includes('EKSKUL')) return 'bg-pink-50 text-pink-600';
-    return 'bg-amber-50 text-amber-700';
+    if (isActive) return 'bg-amber-500/25 text-amber-200';
+    if (s.includes('ISTIRAHAT')) return 'bg-slate-900/90 text-slate-300';
+    if (s.includes('UPACARA')) return 'bg-indigo-950/70 text-indigo-300';
+    if (s.includes('SHOLAT')) return 'bg-emerald-950/70 text-emerald-300';
+    if (s.includes('PRAMUKA')) return 'bg-orange-950/70 text-orange-300';
+    if (s.includes('MUHADHOROH')) return 'bg-purple-950/70 text-purple-300';
+    if (s.includes('TEMU WALAS')) return 'bg-sky-950/70 text-sky-300';
+    if (s.includes('EKSTRAKURIKULER') || s.includes('EKSKUL')) return 'bg-pink-950/70 text-pink-300';
+    return 'bg-amber-950/60 text-amber-300';
   };
 
   const checkTeacherConflictAt = (
@@ -1549,16 +1551,16 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
 
       {/* Conflict List Banner when toggled */}
       {viewMode === 'master' && highlightConflictsOnly && conflictAnalysis.list.length > 0 && (
-        <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 space-y-2">
+        <div className="bg-rose-950/75 border-2 border-rose-500/50 rounded-2xl p-4 space-y-2">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-rose-800 font-black text-xs uppercase">
-              <AlertTriangle className="w-4 h-4 text-rose-600" />
+            <div className="flex items-center gap-2 text-rose-200 font-black text-xs uppercase">
+              <AlertTriangle className="w-4 h-4 text-rose-400" />
               <span>Daftar Bentrok Jadwal Guru ({conflictAnalysis.list.length} Slot)</span>
             </div>
             <button
               type="button"
               onClick={() => setHighlightConflictsOnly(false)}
-              className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+              className="text-xs font-bold text-rose-300 hover:underline cursor-pointer"
             >
               Tutup Ringkasan
             </button>
@@ -1572,12 +1574,12 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                   setSelectedDayFilter(c.day);
                   setSelectedTeacherCode(c.teacherCode);
                 }}
-                className="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-left text-[11px] hover:border-rose-400 transition-all cursor-pointer shadow-xs"
+                className="px-3 py-1.5 rounded-xl bg-slate-900 border border-rose-500/40 text-left text-[11px] hover:border-rose-400 transition-all cursor-pointer shadow-xs"
               >
-                <span className="font-black text-rose-700">
+                <span className="font-black text-rose-300">
                   [{c.teacherCode}] {c.teacherName || 'Guru'}
                 </span>
-                <span className="text-slate-600">
+                <span className="text-slate-300">
                   {' '}
                   • {c.day} ({c.time}) → <b>{c.classes.join(' & ')}</b>
                 </span>
@@ -1589,12 +1591,12 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
 
       {/* Active Brush / Tap-to-Place Status Strip */}
       {canEdit && viewMode === 'master' && selectedBrush && (
-        <div className="bg-cyan-50 border-2 border-cyan-400 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
-          <div className="flex items-center gap-2 text-xs text-cyan-950 font-bold">
-            <Sparkles className="w-4 h-4 text-cyan-600 shrink-0" />
+        <div className="bg-cyan-950/80 border-2 border-cyan-500/50 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+          <div className="flex items-center gap-2 text-xs text-cyan-100 font-bold">
+            <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" />
             <span>
               Mode Pasang Cepat Aktif:{' '}
-              <span className="px-2 py-0.5 rounded bg-cyan-600 text-white font-black">
+              <span className="px-2 py-0.5 rounded bg-cyan-500 text-slate-950 font-black">
                 {selectedBrush.subject} ({selectedBrush.teacherCode || '-'})
               </span>{' '}
               — Klik sel mana saja di tabel untuk langsung memasang!
@@ -1603,7 +1605,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
           <button
             type="button"
             onClick={() => setSelectedBrush(null)}
-            className="px-2.5 py-1 rounded-lg bg-white border border-cyan-300 text-cyan-900 text-xs font-bold hover:bg-cyan-100 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-slate-900 border border-cyan-500/40 text-cyan-200 text-xs font-bold hover:bg-slate-800 cursor-pointer"
           >
             Selesai Pasang
           </button>
@@ -1628,16 +1630,16 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
               e.preventDefault();
               handleDropOnRack();
             }}
-            className={`lg:col-span-5 rounded-2xl border-2 border-dashed p-4 transition-all ${
+            className={`lg:col-span-5 rounded-2xl border-2 border-dashed p-4 transition-all shadow-lg ${
               hoverRackDrop
-                ? 'bg-emerald-50 border-emerald-500 ring-4 ring-emerald-200/70'
-                : 'bg-white border-slate-300'
+                ? 'bg-emerald-950/70 border-emerald-400 ring-4 ring-emerald-500/20'
+                : 'bg-slate-950 border-slate-800'
             }`}
           >
             <div className="flex items-center justify-between mb-2.5">
               <div className="flex items-center gap-2">
-                <PackageOpen className="w-4 h-4 text-emerald-600" />
-                <h4 className="text-xs font-black uppercase tracking-wide text-slate-800">
+                <PackageOpen className="w-4 h-4 text-emerald-400" />
+                <h4 className="text-xs font-black uppercase tracking-wide text-slate-100">
                   Rak Parkir Bongkar Pasang ({dockItems.length})
                 </h4>
               </div>
@@ -1652,7 +1654,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                     });
                     showToast('Rak Parkir dikosongkan.', 'info');
                   }}
-                  className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
+                  className="text-[10px] font-bold text-rose-400 hover:underline cursor-pointer"
                 >
                   Kosongkan Rak
                 </button>
@@ -1660,8 +1662,8 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
             </div>
 
             {dockItems.length === 0 ? (
-              <div className="py-5 px-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center text-xs text-slate-500">
-                <p className="font-bold text-slate-700">
+              <div className="py-5 px-3 rounded-xl bg-slate-900/80 border border-slate-800 text-center text-xs text-slate-400">
+                <p className="font-bold text-slate-200">
                   Seret kartu jadwal dari tabel ke sini untuk membongkar (parkir sementara)
                 </p>
                 <p className="text-[11px] mt-1">
@@ -1701,19 +1703,19 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                       className={`group relative px-2.5 py-1.5 rounded-xl border text-left transition-all cursor-grab active:cursor-grabbing flex items-center gap-2 ${getTeacherColor(
                         card.teacherCode,
                         card.subject
-                      )} ${isBrush ? 'ring-2 ring-cyan-500 shadow-md scale-[1.02]' : 'hover:shadow-sm'}`}
+                      )} ${isBrush ? 'ring-2 ring-cyan-400 shadow-md scale-[1.02]' : 'hover:shadow-sm'}`}
                       title={`Seret ke sel tabel atau klik untuk Pasang Cepat • Asal: ${card.fromLabel || '-'}`}
                     >
                       <GripVertical className="w-3 h-3 opacity-50 shrink-0" />
                       <div className="min-w-0">
                         <div className="text-[11px] font-black leading-tight flex items-center gap-1.5">
                           <span className="truncate max-w-[130px]">{card.subject}</span>
-                          <span className="px-1 py-0.5 rounded bg-white/80 text-[10px] font-black">
+                          <span className="px-1 py-0.5 rounded bg-slate-950/75 text-white border border-white/10 text-[10px] font-black">
                             {card.teacherCode || '-'}
                           </span>
                         </div>
                         {card.fromLabel && (
-                          <div className="text-[9px] opacity-70 truncate max-w-[165px]">
+                          <div className="text-[9px] opacity-75 truncate max-w-[165px]">
                             Asal: {card.fromLabel}
                           </div>
                         )}
@@ -1739,11 +1741,11 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
           </div>
 
           {/* Right 7 cols: Quick Teacher & Subject Palette (Siap Seret / Pasang) */}
-          <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-2.5">
+          <div className="lg:col-span-7 bg-slate-950 rounded-2xl border border-slate-800 p-4 shadow-lg space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-blue-600" />
-                <h4 className="text-xs font-black uppercase tracking-wide text-slate-800">
+                <Layers className="w-4 h-4 text-cyan-400" />
+                <h4 className="text-xs font-black uppercase tracking-wide text-slate-100">
                   Bank Kartu Guru &amp; Mapel (Seret atau Klik ke Tabel)
                 </h4>
               </div>
@@ -1754,13 +1756,13 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                   value={bankSearch}
                   onChange={(e) => setBankSearch(e.target.value)}
                   placeholder="Cari kode / guru / mapel..."
-                  className="w-full pl-7 pr-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-medium text-slate-800 focus:outline-none focus:border-blue-400"
+                  className="w-full pl-7 pr-2.5 py-1 bg-slate-900 border border-slate-700 rounded-lg text-[11px] font-medium text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
                 />
               </div>
             </div>
 
             {/* Quick Custom Card Composer */}
-            <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200/80">
+            <div className="flex flex-wrap items-center gap-2 bg-slate-900/80 p-2 rounded-xl border border-slate-800">
               <select
                 value={quickBankTeacherCode}
                 onChange={(e) => {
@@ -1771,7 +1773,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                     setQuickBankSubject(extractCleanSubjectFromTeacher(found));
                   }
                 }}
-                className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-800 outline-none focus:border-blue-400"
+                className="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-[11px] font-bold text-slate-100 outline-none focus:border-cyan-400"
               >
                 {teacherMappings.map((t) => (
                   <option key={t.code} value={t.code}>
@@ -1785,7 +1787,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                 value={quickBankSubject}
                 onChange={(e) => setQuickBankSubject(e.target.value)}
                 placeholder="Nama Mapel (cth: Matematika)"
-                className="flex-1 min-w-[140px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-800 outline-none focus:border-blue-400"
+                className="flex-1 min-w-[140px] px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-[11px] font-bold text-slate-100 placeholder:text-slate-500 outline-none focus:border-cyan-400"
               />
               <datalist id="jadwal-mapel-datalist">
                 {mapelOptions.map((m, i) => (
@@ -1875,12 +1877,14 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                     className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1.5 transition-all cursor-grab active:cursor-grabbing ${getTeacherColor(
                       t.code,
                       subj
-                    )} ${isBrush ? 'ring-2 ring-cyan-500 shadow-sm' : 'hover:shadow-xs'}`}
+                    )} ${isBrush ? 'ring-2 ring-cyan-400 shadow-sm' : 'hover:brightness-110'}`}
                     title={`${t.name} (${t.subject}) — Beban: ${
                       bebanJpSummary.byTeacher.get(t.code)?.totalJp ?? 0
                     }/${bebanJpSummary.byTeacher.get(t.code)?.targetMin ?? bebanJpConfig.defaultMinJp} JP • Seret ke tabel atau klik lalu klik sel`}
                   >
-                    <span className="font-black bg-white/80 px-1 rounded">{t.code}</span>
+                    <span className="font-black bg-slate-950/75 text-white px-1 rounded border border-white/10">
+                      {t.code}
+                    </span>
                     <span className="truncate max-w-[100px]">{subj}</span>
                     {(() => {
                       const jpInfo = bebanJpSummary.byTeacher.get(t.code);
@@ -1893,7 +1897,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                           ? 'bg-rose-600 text-white'
                           : total > 0
                           ? 'bg-amber-500/90 text-white'
-                          : 'bg-white/70 text-slate-500';
+                          : 'bg-slate-900/80 text-slate-300';
                       return (
                         <span className={`px-1 py-0.5 rounded text-[9px] font-black tabular-nums ${pillCls}`}>
                           {total}/{target}
@@ -1909,21 +1913,21 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
       )}
 
       {/* =====================================================================
-          PERSONAL TEACHER SCHEDULE VIEW (FIXED & COMPLETE)
+          PERSONAL TEACHER SCHEDULE VIEW (DARK THEME)
          ===================================================================== */}
       {viewMode === 'personal' ? (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden">
-          <div className="p-6 border-b border-slate-200 bg-gradient-to-r from-slate-50 via-emerald-50/40 to-white flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="bg-slate-950 rounded-2xl border border-slate-800 shadow-xl overflow-hidden">
+          <div className="p-6 border-b border-slate-800 bg-gradient-to-r from-slate-900 via-emerald-950/35 to-slate-900 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider">
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-black uppercase tracking-wider">
                 Jadwal Mengajar Personal Guru
               </span>
-              <h2 className="text-xl font-black text-slate-900 mt-1.5">
+              <h2 className="text-xl font-black text-white mt-1.5">
                 {activePersonalTeacher
                   ? `${activePersonalTeacher.name} (Kode ${activePersonalTeacher.code})`
                   : 'Pilih Guru Terlebih Dahulu'}
               </h2>
-              <p className="text-xs text-slate-600 mt-0.5">
+              <p className="text-xs text-slate-400 mt-0.5">
                 {activePersonalTeacher?.subject || 'Bidang studi'} • {headerConfig.semester} • T.A.{' '}
                 {headerConfig.tahunAjaran}
               </p>
@@ -1949,8 +1953,8 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                 <div className="text-[10px] font-bold uppercase opacity-80">Total Sesi / Minggu</div>
                 <div className="text-xl font-black tabular-nums">{personalScheduleRows.length}</div>
               </div>
-              <div className="px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-center">
-                <div className="text-[10px] font-bold uppercase text-blue-600">Jumlah Kelas</div>
+              <div className="px-4 py-2.5 rounded-xl bg-slate-900 border border-cyan-500/30 text-cyan-200 text-center">
+                <div className="text-[10px] font-bold uppercase text-cyan-400">Jumlah Kelas</div>
                 <div className="text-xl font-black tabular-nums">
                   {new Set(personalScheduleRows.map((r) => r.className)).size}
                 </div>
@@ -1960,9 +1964,9 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
 
           <div className="p-6">
             {personalScheduleRows.length === 0 ? (
-              <div className="py-12 text-center text-slate-500 border-2 border-dashed border-slate-200 rounded-2xl">
-                <BookOpen className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-                <p className="text-sm font-bold text-slate-700">
+              <div className="py-12 text-center text-slate-400 border-2 border-dashed border-slate-800 rounded-2xl bg-slate-900/50">
+                <BookOpen className="w-10 h-10 mx-auto text-slate-600 mb-2" />
+                <p className="text-sm font-bold text-slate-200">
                   Belum ada jadwal mengajar untuk guru terpilih.
                 </p>
                 <p className="text-xs mt-1">
@@ -1976,9 +1980,9 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                   return (
                     <div
                       key={day}
-                      className="rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden flex flex-col"
+                      className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden flex flex-col"
                     >
-                      <div className="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between">
+                      <div className="px-3.5 py-2.5 bg-slate-900 border-b border-slate-800 text-white flex items-center justify-between">
                         <span className="text-xs font-black tracking-wider">{day}</span>
                         <span className="px-2 py-0.5 rounded-md bg-emerald-500/25 text-emerald-300 text-[10px] font-black">
                           {dayRows.length} Sesi
@@ -1986,7 +1990,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                       </div>
                       <div className="p-2.5 space-y-2 flex-1">
                         {dayRows.length === 0 ? (
-                          <div className="py-6 text-center text-[11px] text-slate-400 italic">
+                          <div className="py-6 text-center text-[11px] text-slate-500 italic">
                             Tidak ada jam mengajar
                           </div>
                         ) : (
@@ -1998,14 +2002,14 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                                 row.subject
                               )}`}
                             >
-                              <div className="text-[10px] font-black opacity-80 flex items-center gap-1">
+                              <div className="text-[10px] font-black opacity-85 flex items-center gap-1">
                                 <Clock className="w-3 h-3" />
                                 <span>{row.time}</span>
                               </div>
                               <div className="text-xs font-black mt-1 leading-snug">
                                 {row.subject}
                               </div>
-                              <div className="text-[11px] font-bold mt-1 px-2 py-0.5 rounded bg-white/75 w-fit">
+                              <div className="text-[11px] font-bold mt-1 px-2 py-0.5 rounded bg-slate-950/75 text-white border border-white/10 w-fit">
                                 {row.className}
                               </div>
                             </div>
@@ -2021,12 +2025,12 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
         </div>
       ) : (
         /* =====================================================================
-           MASTER INTERACTIVE TIMETABLE BOARD (DRAG, SWAP & BONGKAR PASANG)
+           MASTER INTERACTIVE TIMETABLE BOARD (DARK THEME - DRAG, SWAP & BONGKAR PASANG)
            ===================================================================== */
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden print:shadow-none print:border-none">
+        <div className="bg-slate-950 rounded-2xl border border-slate-800 shadow-2xl overflow-hidden print:shadow-none print:border-none">
           {/* Official Navy Blue School Banner Header */}
-          <div className="p-4 sm:p-5 bg-white border-b border-slate-200">
-            <div className="bg-gradient-to-r from-[#0A3170] via-[#0C3B87] to-[#0A3170] rounded-2xl px-4 sm:px-7 py-4 sm:py-5 shadow-md flex items-center justify-between gap-4">
+          <div className="p-4 sm:p-5 bg-slate-950 border-b border-slate-800">
+            <div className="bg-gradient-to-r from-[#0A3170] via-[#0C3B87] to-[#0A3170] rounded-2xl px-4 sm:px-7 py-4 sm:py-5 shadow-md flex items-center justify-between gap-4 border border-sky-400/20">
               {/* Left School Logo Badge */}
               <div className="w-16 h-16 sm:w-[76px] sm:h-[76px] rounded-2xl bg-white p-1.5 shadow-sm flex items-center justify-center shrink-0">
                 <img
@@ -2055,25 +2059,25 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
             </div>
 
             {canEdit && dragModeEnabled && (
-              <p className="text-[11px] text-cyan-700 font-semibold text-center pt-2.5">
+              <p className="text-[11px] text-cyan-300 font-semibold text-center pt-2.5">
                 Tip: Seret sel untuk pindah/tukar jadwal • Seret judul kolom kelas untuk atur urutan • Klik sel untuk edit cepat • Seret ke Rak untuk bongkar sementara
               </p>
             )}
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto bg-slate-950">
             <table className="w-full border-collapse text-[10px] sm:text-[11px] select-none">
               <thead>
-                <tr className="bg-slate-100 border-y border-slate-200">
+                <tr className="bg-slate-900 border-y border-slate-800">
                   <th
                     rowSpan={2}
-                    className="p-2 border-r border-slate-200 text-center uppercase font-bold text-slate-600 w-12"
+                    className="p-2 border-r border-slate-800 text-center uppercase font-bold text-slate-300 w-12"
                   >
                     Hari
                   </th>
                   <th
                     rowSpan={2}
-                    className="p-2 border-r border-slate-200 text-center uppercase font-bold text-slate-600 w-24"
+                    className="p-2 border-r border-slate-800 text-center uppercase font-bold text-slate-300 w-24"
                   >
                     Waktu
                   </th>
@@ -2103,10 +2107,10 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                           setDragging(null);
                           setHoverColId(null);
                         }}
-                        className={`group relative p-2 border-r border-slate-200 text-center font-black border-b transition-all ${getClassColors(
+                        className={`group relative p-2 border-r border-slate-800 text-center font-black border-b transition-all ${getClassColors(
                           c.name
                         )} ${canEdit && dragModeEnabled ? 'cursor-grab active:cursor-grabbing' : ''} ${
-                          isColHovered ? 'ring-2 ring-inset ring-cyan-500 bg-cyan-100/70' : ''
+                          isColHovered ? 'ring-2 ring-inset ring-cyan-400 bg-cyan-950/70' : ''
                         }`}
                       >
                         <div className="flex items-center justify-center gap-1">
@@ -2116,14 +2120,14 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                           <span className="leading-tight">{c.name}</span>
                         </div>
                         {canEdit && dragModeEnabled && (
-                          <div className="absolute top-0.5 right-0.5 hidden group-hover:flex items-center gap-0.5 bg-white/95 rounded-md shadow-xs border border-slate-200 p-0.5 z-20">
+                          <div className="absolute top-0.5 right-0.5 hidden group-hover:flex items-center gap-0.5 bg-slate-900/95 rounded-md shadow-xs border border-slate-700 p-0.5 z-20">
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 openRenameClassModal(c);
                               }}
-                              className="p-0.5 text-blue-600 hover:bg-blue-50 rounded cursor-pointer"
+                              className="p-0.5 text-cyan-400 hover:bg-slate-800 rounded cursor-pointer"
                               title="Ubah nama kolom kelas"
                             >
                               <Pencil className="w-2.5 h-2.5" />
@@ -2135,7 +2139,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                                   e.stopPropagation();
                                   setConfirmRemoveClass(c);
                                 }}
-                                className="p-0.5 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                                className="p-0.5 text-rose-400 hover:bg-slate-800 rounded cursor-pointer"
                                 title="Lepas kolom kelas ini"
                               >
                                 <X className="w-2.5 h-2.5" />
@@ -2147,13 +2151,13 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                     );
                   })}
                 </tr>
-                <tr className="bg-slate-50 border-b border-slate-200">
+                <tr className="bg-slate-900/90 border-b border-slate-800">
                   {scheduleClasses.map((c) => (
                     <React.Fragment key={c.id}>
-                      <th className="p-1 border-r border-slate-200 text-center font-bold text-slate-500 min-w-[76px]">
+                      <th className="p-1 border-r border-slate-800 text-center font-bold text-slate-400 min-w-[76px]">
                         Mapel
                       </th>
-                      <th className="p-1 border-r border-slate-200 text-center font-bold text-slate-500 w-10">
+                      <th className="p-1 border-r border-slate-800 text-center font-bold text-slate-400 w-10">
                         Kode
                       </th>
                     </React.Fragment>
@@ -2171,15 +2175,17 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                       return (
                         <tr
                           key={`${day}-${time}-${tIdx}`}
-                          className={`border-b border-slate-200/80 transition-colors ${
-                            isActive ? 'bg-amber-50 ring-2 ring-inset ring-amber-400 z-10' : ''
-                          } ${isRowDragOver ? 'ring-2 ring-inset ring-cyan-500 bg-cyan-50/50' : ''}`}
+                          className={`border-b border-slate-800 transition-colors ${
+                            isActive ? 'bg-amber-950/35 ring-2 ring-inset ring-amber-400 z-10' : ''
+                          } ${isRowDragOver ? 'ring-2 ring-inset ring-cyan-400 bg-cyan-950/40' : ''}`}
                         >
                           {tIdx === 0 && (
                             <td
                               rowSpan={timeSlots.length}
-                              className={`p-2 border-r-2 border-slate-300 text-center font-black text-slate-800 rotate-180 [writing-mode:vertical-lr] tracking-widest ${
-                                day === currentDayName ? 'bg-amber-100' : 'bg-slate-100/90'
+                              className={`p-2 border-r-2 border-slate-700 text-center font-black rotate-180 [writing-mode:vertical-lr] tracking-widest ${
+                                day === currentDayName
+                                  ? 'bg-amber-950/70 text-amber-200'
+                                  : 'bg-slate-900 text-slate-200'
                               }`}
                             >
                               {day}
@@ -2208,8 +2214,8 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                               setDragging(null);
                               setHoverRowIdx(null);
                             }}
-                            className={`group relative p-1.5 border-r border-slate-200 text-center font-bold whitespace-nowrap ${
-                              isActive ? 'bg-amber-400 text-white' : 'bg-slate-50 text-slate-700'
+                            className={`group relative p-1.5 border-r border-slate-800 text-center font-bold whitespace-nowrap ${
+                              isActive ? 'bg-amber-500 text-slate-950' : 'bg-slate-900/90 text-slate-300'
                             } ${canEdit && dragModeEnabled ? 'cursor-grab active:cursor-grabbing' : ''}`}
                           >
                             <div className="flex items-center justify-center gap-1">
@@ -2227,7 +2233,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                                     e.stopPropagation();
                                     openActivityModal(day, time);
                                   }}
-                                  className="px-1 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-[9px] font-bold cursor-pointer"
+                                  className="px-1 py-0.5 rounded bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-300 text-[9px] font-bold cursor-pointer"
                                   title="Jadikan baris Kegiatan Sekolah (Upacara/Istirahat/Dhuha) atau kembalikan ke Mapel"
                                 >
                                   <Coffee className="w-2.5 h-2.5 inline" />
@@ -2238,7 +2244,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                                     e.stopPropagation();
                                     openEditSlotModal(tIdx);
                                   }}
-                                  className="px-1 py-0.5 rounded bg-blue-100 hover:bg-blue-200 text-blue-700 text-[9px] font-bold cursor-pointer"
+                                  className="px-1 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/35 text-sky-300 text-[9px] font-bold cursor-pointer"
                                   title="Ubah rentang jam"
                                 >
                                   <Pencil className="w-2.5 h-2.5 inline" />
@@ -2250,7 +2256,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                                       e.stopPropagation();
                                       setConfirmRemoveSlotIdx(tIdx);
                                     }}
-                                    className="px-1 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-700 text-[9px] font-bold cursor-pointer"
+                                    className="px-1 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 text-[9px] font-bold cursor-pointer"
                                     title="Hapus baris jam ini"
                                   >
                                     <Trash2 className="w-2.5 h-2.5 inline" />
@@ -2272,7 +2278,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                               className={`group relative p-1.5 text-center font-black uppercase tracking-[0.35em] transition-all ${getSpecialRowStyle(
                                 specialEntry.subject,
                                 isActive
-                              )} ${canEdit && dragModeEnabled ? 'cursor-pointer hover:brightness-95' : ''}`}
+                              )} ${canEdit && dragModeEnabled ? 'cursor-pointer hover:brightness-110' : ''}`}
                               title={
                                 canEdit && dragModeEnabled
                                   ? 'Klik untuk ubah kegiatan atau bongkar kembali menjadi slot mapel'
@@ -2281,7 +2287,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                             >
                               <span>{specialEntry.subject}</span>
                               {canEdit && dragModeEnabled && (
-                                <span className="ml-3 hidden group-hover:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/90 text-slate-700 text-[9px] tracking-normal font-bold border border-slate-300">
+                                <span className="ml-3 hidden group-hover:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-950/90 text-slate-200 text-[9px] tracking-normal font-bold border border-slate-700">
                                   <Pencil className="w-2.5 h-2.5" /> Edit / Bongkar Kegiatan
                                 </span>
                               )}
@@ -2355,21 +2361,21 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                                     }
                                     handleCellClick(coord, entry);
                                   }}
-                                  className={`group relative p-0 border-r border-slate-200 align-middle transition-all ${
+                                  className={`group relative p-0 border-r border-slate-800 align-middle transition-all ${
                                     entry ? cellColor : tint
                                   } ${
                                     canEdit && dragModeEnabled
                                       ? entry
-                                        ? 'cursor-grab active:cursor-grabbing hover:brightness-95'
-                                        : 'cursor-pointer hover:bg-cyan-50/70'
+                                        ? 'cursor-grab active:cursor-grabbing hover:brightness-110'
+                                        : 'cursor-pointer hover:bg-cyan-950/45'
                                       : ''
-                                  } ${isActive && entry ? 'ring-1 ring-inset ring-amber-500' : ''} ${
+                                  } ${isActive && entry ? 'ring-1 ring-inset ring-amber-400' : ''} ${
                                     isDropHovered
-                                      ? 'ring-2 ring-inset ring-cyan-500 bg-cyan-100/80 z-20'
+                                      ? 'ring-2 ring-inset ring-cyan-400 bg-cyan-950/70 z-20'
                                       : ''
                                   } ${
                                     isSwapSelected
-                                      ? 'ring-2 ring-inset ring-amber-500 bg-amber-100/90 animate-pulse z-20'
+                                      ? 'ring-2 ring-inset ring-amber-400 bg-amber-950/80 animate-pulse z-20'
                                       : ''
                                   } ${
                                     isConflict
@@ -2393,11 +2399,11 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                                 >
                                   <div className="flex items-stretch min-h-[34px]">
                                     {/* Mapel Half */}
-                                    <div className="flex-1 px-1 py-1 border-r border-slate-200/70 flex items-center justify-center text-center font-semibold leading-tight">
+                                    <div className="flex-1 px-1 py-1 border-r border-slate-800/70 flex items-center justify-center text-center font-semibold leading-tight">
                                       {entry ? (
                                         <span className="line-clamp-2">{entry.subject}</span>
                                       ) : canEdit && dragModeEnabled ? (
-                                        <span className="text-[9px] text-slate-300 opacity-0 group-hover:opacity-100 font-bold">
+                                        <span className="text-[9px] text-slate-500 opacity-0 group-hover:opacity-100 font-bold">
                                           + Pasang
                                         </span>
                                       ) : null}
@@ -2411,7 +2417,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                                   {/* Conflict Corner Dot */}
                                   {isConflict && (
                                     <span
-                                      className="absolute top-0.5 left-0.5 w-2 h-2 rounded-full bg-rose-600 ring-2 ring-white"
+                                      className="absolute top-0.5 left-0.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-slate-950"
                                       title="Bentrok Guru pada jam yang sama!"
                                     />
                                   )}
@@ -2424,7 +2430,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                                         e.stopPropagation();
                                         detachCellToRack(coord, entry);
                                       }}
-                                      className="hidden group-hover:flex absolute -top-1 -right-1 w-4.5 h-4.5 rounded-full bg-slate-900 hover:bg-emerald-600 text-white items-center justify-center shadow-md z-20 cursor-pointer"
+                                      className="hidden group-hover:flex absolute -top-1 -right-1 w-4.5 h-4.5 rounded-full bg-slate-900 hover:bg-emerald-600 text-white items-center justify-center shadow-md z-20 cursor-pointer border border-slate-700"
                                       title="Bongkar (lepas) ke Rak Bongkar Pasang"
                                     >
                                       <PackageOpen className="w-2.5 h-2.5" />
@@ -2445,13 +2451,13 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
         </div>
       )}
 
-      {/* Footer Tables: Teacher List & Piket */}
+      {/* Footer Tables: Teacher List & Piket (Dark Theme) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Teacher List Table */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-            <h4 className="font-bold text-slate-800 flex items-center gap-2 text-sm">
-              <Info className="w-4 h-4 text-blue-500" /> Daftar Guru &amp; Kode
+        <div className="bg-slate-950 rounded-xl border border-slate-800 shadow-lg overflow-hidden">
+          <div className="p-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
+            <h4 className="font-bold text-slate-100 flex items-center gap-2 text-sm">
+              <Info className="w-4 h-4 text-cyan-400" /> Daftar Guru &amp; Kode
             </h4>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
               Klik guru untuk menyorot jadwal
@@ -2459,40 +2465,40 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
           </div>
           <div className="max-h-[400px] overflow-y-auto">
             <table className="w-full text-xs border-collapse">
-              <thead className="sticky top-0 bg-white shadow-sm z-10">
-                <tr className="bg-slate-100 border-b border-slate-200">
-                  <th className="p-2 border-r border-slate-200 text-left">NO</th>
-                  <th className="p-2 border-r border-slate-200 text-left">Kode</th>
-                  <th className="p-2 border-r border-slate-200 text-left">Nama Guru</th>
-                  <th className="p-2 border-r border-slate-200 text-left">Mata Pelajaran</th>
+              <thead className="sticky top-0 bg-slate-900 shadow-sm z-10">
+                <tr className="bg-slate-900 border-b border-slate-800 text-slate-300">
+                  <th className="p-2 border-r border-slate-800 text-left">NO</th>
+                  <th className="p-2 border-r border-slate-800 text-left">Kode</th>
+                  <th className="p-2 border-r border-slate-800 text-left">Nama Guru</th>
+                  <th className="p-2 border-r border-slate-800 text-left">Mata Pelajaran</th>
                   <th className="p-2 text-center">Beban JP</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-800/80">
                 {teacherMappings.map((t, idx) => {
                   const jpInfo = bebanJpSummary.byTeacher.get(t.code);
                   const totalJp = jpInfo?.totalJp ?? 0;
                   const targetMin = jpInfo?.targetMin ?? bebanJpConfig.defaultMinJp;
                   const jpBadgeCls =
                     jpInfo?.status === 'ideal'
-                      ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35'
                       : jpInfo?.status === 'overload'
-                      ? 'bg-rose-100 text-rose-800 border-rose-200'
+                      ? 'bg-rose-500/20 text-rose-300 border-rose-500/35'
                       : totalJp > 0
-                      ? 'bg-amber-100 text-amber-800 border-amber-200'
-                      : 'bg-slate-100 text-slate-500 border-slate-200';
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/35'
+                      : 'bg-slate-900 text-slate-400 border-slate-700';
                   return (
                     <tr
                       key={t.code}
-                      className={`hover:bg-blue-50 transition-colors cursor-pointer ${
-                        selectedTeacherCode === t.code ? 'bg-blue-100 font-bold' : ''
+                      className={`hover:bg-slate-900/90 transition-colors cursor-pointer ${
+                        selectedTeacherCode === t.code ? 'bg-sky-950/60 font-bold' : ''
                       }`}
                       onClick={() => setSelectedTeacherCode(t.code === selectedTeacherCode ? '' : t.code)}
                     >
-                      <td className="p-2 border-r border-slate-100 text-slate-500">{idx + 1}</td>
-                      <td className="p-2 border-r border-slate-100 font-black text-blue-600">{t.code}</td>
-                      <td className="p-2 border-r border-slate-100 font-bold text-slate-800">{t.name}</td>
-                      <td className="p-2 border-r border-slate-100 text-slate-600 italic">{t.subject}</td>
+                      <td className="p-2 border-r border-slate-800/70 text-slate-400">{idx + 1}</td>
+                      <td className="p-2 border-r border-slate-800/70 font-black text-cyan-400">{t.code}</td>
+                      <td className="p-2 border-r border-slate-800/70 font-bold text-slate-100">{t.name}</td>
+                      <td className="p-2 border-r border-slate-800/70 text-slate-400 italic">{t.subject}</td>
                       <td className="p-2 text-center whitespace-nowrap">
                         <span
                           className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-black tabular-nums ${jpBadgeCls}`}
@@ -2509,41 +2515,41 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
         </div>
 
         {/* Piket Schedule Table */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-            <h4 className="font-bold text-slate-800 flex items-center gap-2 text-sm">
-              <Clock className="w-4 h-4 text-emerald-500" /> Jadwal Piket Guru
+        <div className="bg-slate-950 rounded-xl border border-slate-800 shadow-lg overflow-hidden">
+          <div className="p-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
+            <h4 className="font-bold text-slate-100 flex items-center gap-2 text-sm">
+              <Clock className="w-4 h-4 text-emerald-400" /> Jadwal Piket Guru
             </h4>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
               Gedung SMP &amp; SD
             </span>
           </div>
           <table className="w-full text-xs border-collapse">
-            <thead className="bg-slate-100 border-b border-slate-200">
+            <thead className="bg-slate-900 border-b border-slate-800 text-slate-300">
               <tr>
-                <th className="p-2 border-r border-slate-200 text-left">WAKTU</th>
-                <th className="p-2 border-r border-slate-200 text-left">JAM KE</th>
-                <th className="p-2 border-r border-slate-200 text-left">GEDUNG SMP</th>
+                <th className="p-2 border-r border-slate-800 text-left">WAKTU</th>
+                <th className="p-2 border-r border-slate-800 text-left">JAM KE</th>
+                <th className="p-2 border-r border-slate-800 text-left">GEDUNG SMP</th>
                 <th className="p-2 text-left">GEDUNG SD</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-800/80">
               {PIKET_SCHEDULE.map((p, idx) => {
                 const showDay = idx === 0 || PIKET_SCHEDULE[idx - 1].day !== p.day;
                 return (
-                  <tr key={idx} className="hover:bg-emerald-50 transition-colors">
-                    <td className="p-2 border-r border-slate-100 font-black text-emerald-700">
+                  <tr key={idx} className="hover:bg-slate-900/90 transition-colors">
+                    <td className="p-2 border-r border-slate-800/70 font-black text-emerald-400">
                       {showDay ? p.day : ''}
                     </td>
-                    <td className="p-2 border-r border-slate-100 text-slate-600 font-medium">{p.jamKe}</td>
-                    <td className="p-2 border-r border-slate-100 font-bold text-slate-800">{p.gedungSmp}</td>
-                    <td className="p-2 text-slate-800">{p.gedungSd}</td>
+                    <td className="p-2 border-r border-slate-800/70 text-slate-400 font-medium">{p.jamKe}</td>
+                    <td className="p-2 border-r border-slate-800/70 font-bold text-slate-100">{p.gedungSmp}</td>
+                    <td className="p-2 text-slate-200">{p.gedungSd}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-          <div className="p-4 bg-slate-50 border-t border-slate-200 italic text-[10px] text-slate-500 text-center">
+          <div className="p-4 bg-slate-900 border-t border-slate-800 italic text-[10px] text-slate-400 text-center">
             * Jadwal dapat berubah sewaktu-waktu sesuai kebijakan kepala sekolah.
           </div>
         </div>
@@ -2553,9 +2559,9 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
           MODAL 1: QUICK CELL EDITOR (KLIK SEL SEPERTI KURSI DENAH RUANG UJIAN)
          ===================================================================== */}
       {editingCell && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 bg-slate-900 border-b border-slate-800 text-white flex items-center justify-between">
               <div>
                 <h4 className="text-sm font-black">
                   {editingCell.entry ? 'Edit / Bongkar Slot Jadwal' : 'Pasang Jadwal Baru'}
@@ -2575,7 +2581,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
 
             <form onSubmit={handleSaveCellModal} className="p-5 space-y-4">
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
+                <label className="text-xs font-bold text-slate-300 block mb-1">
                   Guru Pengajar &amp; Kode
                 </label>
                 <select
@@ -2588,7 +2594,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                       setCellFormSubject(extractCleanSubjectFromTeacher(found));
                     }
                   }}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500"
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100 focus:outline-none focus:border-cyan-400"
                 >
                   <option value="">-- Pilih Guru (Opsional) --</option>
                   {teacherMappings.map((t) => (
@@ -2600,8 +2606,8 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
               </div>
 
               {modalConflictClass && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div className="p-3 rounded-xl bg-rose-950/70 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                   <span>
                     <b>Peringatan Bentrok:</b> Guru kode <b>{cellFormTeacherCode}</b> sudah terjadwal
                     di kelas <b>{modalConflictClass}</b> pada {editingCell.coord.day}{' '}
@@ -2611,7 +2617,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
               )}
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
+                <label className="text-xs font-bold text-slate-300 block mb-1">
                   Mata Pelajaran *
                 </label>
                 <input
@@ -2620,7 +2626,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                   value={cellFormSubject}
                   onChange={(e) => setCellFormSubject(e.target.value)}
                   placeholder="Contoh: Matematika, IPA, Bahasa Indonesia..."
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500"
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
                   required
                 />
                 <datalist id="jadwal-modal-mapel-list">
@@ -2630,7 +2636,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                 </datalist>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
                 <div className="flex items-center gap-1.5">
                   {editingCell.entry && (
                     <>
@@ -2641,14 +2647,14 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                           setEditingCell(null);
                           if (entry) await detachCellToRack(coord, entry);
                         }}
-                        className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-xs font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <PackageOpen className="w-3.5 h-3.5" /> Bongkar
                       </button>
                       <button
                         type="button"
                         onClick={handleClearCellModal}
-                        className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 text-xs font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" /> Kosongkan
                       </button>
@@ -2659,13 +2665,13 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditingCell(null)}
-                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-sm cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-black shadow-sm cursor-pointer"
                   >
                     Simpan &amp; Pasang
                   </button>
@@ -2680,9 +2686,9 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
           MODAL 2: SET / BONGKAR BARIS KEGIATAN SEKOLAH
          ===================================================================== */}
       {editingActivityRow && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 bg-slate-900 border-b border-slate-800 text-white flex items-center justify-between">
               <div>
                 <h4 className="text-sm font-black">Atur Baris Kegiatan Sekolah</h4>
                 <p className="text-[11px] text-amber-300 font-semibold mt-0.5">
@@ -2706,8 +2712,8 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                     onClick={() => setActivityInputName(k)}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
                       activityInputName.toUpperCase() === k.toUpperCase()
-                        ? 'bg-indigo-600 text-white border-indigo-600'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        ? 'bg-indigo-500 text-white border-indigo-400'
+                        : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
                     }`}
                   >
                     {k}
@@ -2715,7 +2721,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                 ))}
               </div>
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
+                <label className="text-xs font-bold text-slate-300 block mb-1">
                   Label Kegiatan (Menyeluruh Semua Kelas)
                 </label>
                 <input
@@ -2723,15 +2729,15 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                   value={activityInputName}
                   onChange={(e) => setActivityInputName(e.target.value)}
                   placeholder="Misal: UPACARA, ISTIRAHAT, SHOLAT DHUHA..."
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-indigo-500"
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
                 />
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
                 {editingActivityRow.currentName ? (
                   <button
                     type="button"
                     onClick={() => handleSaveActivityRow(null)}
-                    className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold cursor-pointer"
+                    className="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-bold cursor-pointer"
                   >
                     Bongkar → Ubah ke Slot Mapel
                   </button>
@@ -2742,7 +2748,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditingActivityRow(null)}
-                    className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
                   >
                     Batal
                   </button>
@@ -2752,7 +2758,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                       if (!activityInputName.trim()) return;
                       handleSaveActivityRow(activityInputName.trim());
                     }}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold cursor-pointer"
                   >
                     Terapkan Kegiatan
                   </button>
@@ -2767,9 +2773,9 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
           MODAL 3: TAMBAH / RENAME KOLOM KELAS
          ===================================================================== */}
       {showAddClassModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm overflow-hidden">
-            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl w-full max-w-sm overflow-hidden">
+            <div className="px-5 py-4 bg-slate-900 border-b border-slate-800 text-white flex items-center justify-between">
               <h4 className="text-sm font-black">
                 {classFormMode === 'add' ? 'Tambah Kolom Kelas Baru' : 'Ubah Nama Kolom Kelas'}
               </h4>
@@ -2783,7 +2789,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
             </div>
             <form onSubmit={handleSaveClassModal} className="p-5 space-y-4">
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
+                <label className="text-xs font-bold text-slate-300 block mb-1">
                   Nama Kelas / Rombel
                 </label>
                 <input
@@ -2791,7 +2797,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                   value={classNameInput}
                   onChange={(e) => setClassNameInput(e.target.value)}
                   placeholder="Contoh: IX - Ali bin Abi Thalib"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500"
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
                   required
                 />
               </div>
@@ -2799,7 +2805,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowAddClassModal(false)}
-                  className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
                 >
                   Batal
                 </button>
@@ -2819,9 +2825,9 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
           MODAL 4: TAMBAH / EDIT BARIS JAM PELAJARAN
          ===================================================================== */}
       {showAddSlotModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm overflow-hidden">
-            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl w-full max-w-sm overflow-hidden">
+            <div className="px-5 py-4 bg-slate-900 border-b border-slate-800 text-white flex items-center justify-between">
               <h4 className="text-sm font-black">
                 {slotFormIndex === null ? 'Tambah Baris Jam Pelajaran' : 'Ubah Rentang Waktu'}
               </h4>
@@ -2835,7 +2841,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
             </div>
             <form onSubmit={handleSaveSlotModal} className="p-5 space-y-4">
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
+                <label className="text-xs font-bold text-slate-300 block mb-1">
                   Format Waktu (JJ.mm - JJ.mm)
                 </label>
                 <input
@@ -2843,7 +2849,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                   value={slotInputText}
                   onChange={(e) => setSlotInputText(e.target.value)}
                   placeholder="Contoh: 15.40 - 16.20"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500"
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
                   required
                 />
               </div>
@@ -2851,13 +2857,13 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowAddSlotModal(false)}
-                  className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black cursor-pointer"
                 >
                   Simpan Waktu
                 </button>
@@ -2871,9 +2877,9 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
           MODAL 5: EDIT HEADER JADWAL
          ===================================================================== */}
       {showHeaderModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 bg-slate-900 border-b border-slate-800 text-white flex items-center justify-between">
               <h4 className="text-sm font-black">Edit Header Papan Jadwal</h4>
               <button
                 type="button"
@@ -2895,43 +2901,43 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
               className="p-5 space-y-3"
             >
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Judul Utama</label>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Judul Utama</label>
                 <input
                   type="text"
                   value={headerForm.judul}
                   onChange={(e) => setHeaderForm({ ...headerForm, judul: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900"
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100"
                   required
                 />
               </div>
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Nama Sekolah</label>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Nama Sekolah</label>
                 <input
                   type="text"
                   value={headerForm.namaSekolah}
                   onChange={(e) => setHeaderForm({ ...headerForm, namaSekolah: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900"
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100"
                   required
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Semester</label>
+                  <label className="text-xs font-bold text-slate-300 block mb-1">Semester</label>
                   <input
                     type="text"
                     value={headerForm.semester}
                     onChange={(e) => setHeaderForm({ ...headerForm, semester: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900"
+                    className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100"
                     required
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Tahun Pelajaran</label>
+                  <label className="text-xs font-bold text-slate-300 block mb-1">Tahun Pelajaran</label>
                   <input
                     type="text"
                     value={headerForm.tahunAjaran}
                     onChange={(e) => setHeaderForm({ ...headerForm, tahunAjaran: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900"
+                    className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-slate-100"
                     required
                   />
                 </div>
@@ -2940,13 +2946,13 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowHeaderModal(false)}
-                  className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
                 >
                   Simpan Header
                 </button>
@@ -2960,10 +2966,10 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
           CONFIRMATION MODALS (NO window.confirm)
          ===================================================================== */}
       {confirmRemoveClass && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 space-y-4">
-            <h4 className="text-sm font-black text-slate-900">Lepas Kolom Kelas?</h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl w-full max-w-sm p-5 space-y-4">
+            <h4 className="text-sm font-black text-white">Lepas Kolom Kelas?</h4>
+            <p className="text-xs text-slate-300 leading-relaxed">
               Kolom <b>{confirmRemoveClass.name}</b> akan dilepas dari tampilan papan jadwal. Anda
               tetap bisa mengurungkan atau menambahkannya kembali kapan saja.
             </p>
@@ -2971,7 +2977,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmRemoveClass(null)}
-                className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
               >
                 Batal
               </button>
@@ -2988,17 +2994,17 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
       )}
 
       {confirmRemoveSlotIdx !== null && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 space-y-4">
-            <h4 className="text-sm font-black text-slate-900">Hapus Baris Jam Pelajaran?</h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl w-full max-w-sm p-5 space-y-4">
+            <h4 className="text-sm font-black text-white">Hapus Baris Jam Pelajaran?</h4>
+            <p className="text-xs text-slate-300 leading-relaxed">
               Slot waktu <b>{timeSlots[confirmRemoveSlotIdx]}</b> akan dilepas dari papan jadwal.
             </p>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmRemoveSlotIdx(null)}
-                className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
               >
                 Batal
               </button>

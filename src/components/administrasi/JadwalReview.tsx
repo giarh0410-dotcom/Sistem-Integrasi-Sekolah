@@ -29,7 +29,10 @@ import {
   Coffee,
   BookOpen,
   Gauge,
+  Wand2,
 } from 'lucide-react';
+import type { JadwalMengajarItem } from './JadwalMengajar';
+import { JadwalGeneratorModal } from './JadwalGeneratorModal';
 import {
   TEACHER_MAPPINGS,
   SCHEDULE_CLASSES,
@@ -97,6 +100,10 @@ export interface JadwalReviewProps {
   onUpdateHeader?: (nextHeader: ScheduleHeaderConfig) => Promise<void>;
   onUpdateDockItems?: (nextDock: DockScheduleCard[]) => Promise<void>;
   onResetLayoutDefaults?: () => Promise<void>;
+  onApplyGeneratedSchedule?: (
+    items: Omit<JadwalMengajarItem, 'id'>[],
+    mode: 'replace_all' | 'fill_empty'
+  ) => Promise<void>;
 }
 
 type DragPayload =
@@ -205,6 +212,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
   onUpdateHeader,
   onUpdateDockItems,
   onResetLayoutDefaults,
+  onApplyGeneratedSchedule,
 }) => {
   const [selectedTeacherCode, setSelectedTeacherCode] = useState<string>(initialTeacherCode);
   const [selectedDayFilter, setSelectedDayFilter] = useState<string>('SEMUA');
@@ -286,6 +294,7 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
 
   const [confirmRemoveClass, setConfirmRemoveClass] = useState<ScheduleClassItem | null>(null);
   const [confirmRemoveSlotIdx, setConfirmRemoveSlotIdx] = useState<number | null>(null);
+  const [showGeneratorModal, setShowGeneratorModal] = useState(false);
 
   useEffect(() => {
     setHeaderForm(headerConfig);
@@ -1482,6 +1491,19 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
                 <Clock className="w-3.5 h-3.5" />
                 <span>+ Tambah Jam</span>
               </button>
+
+              {/* Auto Schedule Generator Button */}
+              {onApplyGeneratedSchedule && (
+                <button
+                  type="button"
+                  onClick={() => setShowGeneratorModal(true)}
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-gradient-to-r from-cyan-500 to-emerald-500 hover:brightness-110 text-slate-950 flex items-center gap-1.5 cursor-pointer transition-all shadow-md"
+                  title="Susun jadwal mengajar seluruh kelas & guru otomatis bebas bentrok"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>Generate Jadwal</span>
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -2990,6 +3012,26 @@ export const JadwalReview: React.FC<JadwalReviewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {canEdit && onApplyGeneratedSchedule && (
+        <JadwalGeneratorModal
+          isOpen={showGeneratorModal}
+          onClose={() => setShowGeneratorModal(false)}
+          timeSlots={timeSlots}
+          teacherMappings={teacherMappings}
+          scheduleClasses={scheduleClasses}
+          bebanJpConfig={bebanJpConfig}
+          existingEntries={masterSchedule}
+          mapelOptions={mapelOptions}
+          onApplyGenerated={async (items, mode) => {
+            await onApplyGeneratedSchedule(items, mode);
+            showToast(
+              `Jadwal mengajar berhasil di-generate (${items.length} entri) dan disimpan ke database!`,
+              'success'
+            );
+          }}
+        />
       )}
     </div>
   );

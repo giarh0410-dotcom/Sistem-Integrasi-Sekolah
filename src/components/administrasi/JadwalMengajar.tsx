@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Clock, Plus, AlertCircle, Save, Trash2, Grid, List, Settings, Pencil, CheckCircle2, Gauge } from 'lucide-react';
+import { Clock, Plus, AlertCircle, Save, Trash2, Grid, List, Settings, Pencil, CheckCircle2, Gauge, Undo2 } from 'lucide-react';
 import { Guru, MataPelajaranItem, RombelKelas, Role, SchoolSettings } from '../../types/school';
 import { INITIAL_SCHOOL_SETTINGS } from '../../data/mockData';
 import { JadwalReview, CellCoord, CellPayload } from './JadwalReview';
@@ -25,6 +25,7 @@ import {
   dbAddItem,
   dbDeleteItem,
   dbBatchMergeItems,
+  dbSaveCollection,
 } from '../../lib/firebaseSync';
 
 interface JadwalMengajarProps {
@@ -109,6 +110,7 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
   const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [manageToast, setManageToast] = useState<string | null>(null);
+  const [preGenerateBackup, setPreGenerateBackup] = useState<JadwalMengajarItem[] | null>(null);
 
   // Auto redirect to review if non-admin tries to access manage or settings (beban_jp stays readable for all roles)
   useEffect(() => {
@@ -360,6 +362,62 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
     });
   };
 
+  const handleApplyGeneratedSchedule = async (
+    items: Omit<JadwalMengajarItem, 'id'>[],
+    mode: 'replace_all' | 'fill_empty'
+  ) => {
+    const nowIso = new Date().toISOString();
+    const stamp = Date.now().toString(36);
+    const snapshot = [...jadwalList];
+
+    let nextItems: JadwalMengajarItem[];
+
+    if (mode === 'fill_empty') {
+      const makeSlotKey = (item: Pick<JadwalMengajarItem, 'hari' | 'jamMulai' | 'jamSelesai' | 'ruang' | 'kelas' | 'isKegiatan'>) =>
+        `${(item.hari || '').toUpperCase()}|${(item.jamMulai || '').replace(':', '.')}|${(item.jamSelesai || '').replace(':', '.')}|${item.isKegiatan ? 'KEGIATAN' : (item.ruang || item.kelas || '').toUpperCase()}`;
+
+      const existingKeys = new Set(jadwalList.map(makeSlotKey));
+      const additions: JadwalMengajarItem[] = items
+        .filter((it) => !existingKeys.has(makeSlotKey(it)))
+        .map((it, idx) => ({
+          ...it,
+          id: `gen-${stamp}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        })) as JadwalMengajarItem[];
+
+      nextItems = [...jadwalList, ...additions];
+    } else {
+      nextItems = items.map((it, idx) => ({
+        ...it,
+        id: `gen-${stamp}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      })) as JadwalMengajarItem[];
+    }
+
+    try {
+      await dbSaveCollection('edu_jadwalList', nextItems);
+      setJadwalList(nextItems);
+      setPreGenerateBackup(snapshot);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'edu_jadwalList');
+    }
+  };
+
+  const handleRevertGeneratedSchedule = async () => {
+    if (!preGenerateBackup) return;
+    try {
+      await dbSaveCollection('edu_jadwalList', preGenerateBackup);
+      setJadwalList(preGenerateBackup);
+      setPreGenerateBackup(null);
+      setManageToast('Jadwal berhasil dikembalikan ke kondisi sebelum generate.');
+      setTimeout(() => setManageToast(null), 3500);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'edu_jadwalList');
+    }
+  };
+
   const [form, setForm] = useState<Omit<JadwalMengajarItem, 'id'>>({
     guruName: '',
     teacherCode: '',
@@ -593,6 +651,34 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
         )}
       </div>
 
+      {currentRole === 'admin' && preGenerateBackup && (
+        <div className="bg-emerald-950/90 border border-emerald-500/40 text-emerald-100 px-4 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2 shadow-md">
+          <div className="flex items-center gap-2 text-xs font-bold">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>
+              Jadwal otomatis baru telah diterapkan dan disimpan ke database ({jadwalList.length} entri).
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRevertGeneratedSchedule}
+              className="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+              <span>Batalkan &amp; Kembalikan Sebelumnya</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreGenerateBackup(null)}
+              className="text-[11px] font-bold text-emerald-300/80 hover:text-white cursor-pointer px-2"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      )}
+
       {activeTab === 'beban_jp' ? (
         <JadwalBebanJP
           timeSlots={timeSlots}
@@ -631,6 +717,7 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
           onUpdateHeader={handleUpdateHeader}
           onUpdateDockItems={handleUpdateDockItems}
           onResetLayoutDefaults={handleResetLayoutDefaults}
+          onApplyGeneratedSchedule={handleApplyGeneratedSchedule}
           masterSchedule={normalizedMasterSchedule}
         />
       ) : activeTab === 'settings' ? (

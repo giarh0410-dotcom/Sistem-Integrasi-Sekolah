@@ -810,6 +810,16 @@ export interface NilaiMapelRapor {
   capaianKompetensi: string;
   capaianKompetensiEn?: string;
   predikat: 'A' | 'B' | 'C' | 'D';
+  formatifMateri1?: number | null;
+  formatifMateri2?: number | null;
+  formatifMateri3?: number | null;
+  sumatifBab1?: number | null;
+  sumatifBab2?: number | null;
+  sumatifBab3?: number | null;
+  ujianPraktik?: number | null;
+  nilaiSts?: number | null;
+  nilaiSas?: number | null;
+  guruPengampuNama?: string;
 }
 
 export interface NilaiEkskulRapor {

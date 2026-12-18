@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import ExcelJS from 'exceljs';
+import { saveAs } from 'file-saver';
 import { 
   GraduationCap, 
   Printer, 
@@ -130,6 +132,149 @@ const AlFakhirLogo = ({ className = "w-32 h-auto" }: { className?: string }) => 
     </g>
   </svg>
 );
+
+interface DaftarNilaiRowDraft {
+  materi1: number | null;
+  materi2: number | null;
+  materi3: number | null;
+  bab1: number | null;
+  bab2: number | null;
+  bab3: number | null;
+  ujianPraktik: number | null;
+  sts: number | null;
+  sas: number | null;
+  nilaiRaportManual: number | null;
+  capaian: string;
+}
+
+const toNullableScore = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return null;
+  return Math.max(0, Math.min(100, parsed));
+};
+
+const calcAvgScores = (values: Array<number | null>): number | null => {
+  const valid = values.filter((v): v is number => v !== null && Number.isFinite(v));
+  if (valid.length === 0) return null;
+  const avg = valid.reduce((acc, cur) => acc + cur, 0) / valid.length;
+  return Math.round(avg * 10) / 10;
+};
+
+const formatDaftarScore = (value: number | null): string => {
+  if (value === null || !Number.isFinite(value)) return '';
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+};
+
+const formatDaftarSum = (value: number): string => {
+  if (!Number.isFinite(value) || value === 0) return '0';
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+};
+
+const getPredikatByScore = (score: number): 'A' | 'B' | 'C' | 'D' => {
+  if (score >= 88) return 'A';
+  if (score >= 78) return 'B';
+  if (score >= 68) return 'C';
+  return 'D';
+};
+
+const computeDaftarNilaiMetrics = (
+  row: {
+    materi1: number | null;
+    materi2: number | null;
+    materi3: number | null;
+    bab1: number | null;
+    bab2: number | null;
+    bab3: number | null;
+    ujianPraktik: number | null;
+    sts?: number | null;
+    sas: number | null;
+    nilaiRaportManual?: number | null;
+  },
+  kkm: number
+) => {
+  const rataFormatif = calcAvgScores([row.materi1, row.materi2, row.materi3]);
+  const rataSumatif = calcAvgScores([row.bab1, row.bab2, row.bab3]);
+  const components = [rataFormatif, rataSumatif, row.ujianPraktik, row.sts ?? null, row.sas].filter(
+    (v): v is number => v !== null
+  );
+  const autoRaport =
+    components.length > 0
+      ? Math.round(components.reduce((acc, cur) => acc + cur, 0) / components.length)
+      : null;
+  const nilaiRaport =
+    row.nilaiRaportManual !== undefined && row.nilaiRaportManual !== null
+      ? row.nilaiRaportManual
+      : autoRaport;
+  const isTuntas = nilaiRaport !== null && nilaiRaport >= kkm;
+  const isTidakTuntas = nilaiRaport !== null && nilaiRaport < kkm;
+  return {
+    rataFormatif,
+    rataSumatif,
+    autoRaport,
+    nilaiRaport,
+    isTuntas,
+    isTidakTuntas
+  };
+};
+
+const escapeDaftarHtml = (raw: string): string =>
+  String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const printDaftarNilaiIframe = (title: string, htmlBody: string) => {
+  const existing = document.getElementById('rapor-daftar-nilai-print-iframe');
+  if (existing) existing.remove();
+
+  const iframe = document.createElement('iframe');
+  iframe.id = 'rapor-daftar-nilai-print-iframe';
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentDocument || iframe.contentWindow?.document;
+  if (!doc) return;
+
+  doc.open();
+  doc.write(`<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeDaftarHtml(title)}</title>
+  <style>
+    @page { size: A4 landscape; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 0; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .header { margin-bottom: 10px; border-bottom: 2px solid #0f172a; padding-bottom: 6px; display: flex; justify-content: space-between; align-items: flex-end; }
+    .header h1 { margin: 0; font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; }
+    .header p { margin: 2px 0 0; font-size: 11px; color: #334155; }
+    table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+    th, td { border: 1px solid #0f172a; padding: 4px 5px; font-size: 10px; text-align: center; }
+    th { background: #cbd5e1; color: #0f172a; font-weight: 700; }
+    th.sub-white { background: #ffffff; }
+    th.ketuntasan-head, td.ketuntasan-cell { background: #cfe2f3; }
+    td.left { text-align: left; }
+    tfoot td { background: #cbd5e1; font-weight: 800; }
+    tfoot td.ketuntasan-cell { background: #cfe2f3; }
+  </style>
+</head>
+<body>${htmlBody}</body>
+</html>`);
+  doc.close();
+
+  setTimeout(() => {
+    iframe.contentWindow?.focus();
+    iframe.contentWindow?.print();
+  }, 250);
+};
 
 interface RaporViewProps {
   siswaList: Siswa[];
@@ -274,8 +419,14 @@ export const RaporView: React.FC<RaporViewProps> = ({
   const [inputNilaiMode, setInputNilaiMode] = useState<'massal' | 'manual_siswa'>('massal');
   const [inputMassalKelas, setInputMassalKelas] = useState<string>('');
   const [inputMassalMapel, setInputMassalMapel] = useState<string>('');
-  const [massalNilaiState, setMassalNilaiState] = useState<Record<string, { formatif: number; sumatif: number; akhir: number; capaian: string }>>({});
+  const [inputMassalGuruMapel, setInputMassalGuruMapel] = useState<string>('');
+  const [massalNilaiState, setMassalNilaiState] = useState<Record<string, DaftarNilaiRowDraft>>({});
   const [bulkQuickScore, setBulkQuickScore] = useState<string>('85');
+  const [bulkQuickTarget, setBulkQuickTarget] = useState<
+    'all' | 'materi1' | 'materi2' | 'materi3' | 'bab1' | 'bab2' | 'bab3' | 'ujianPraktik' | 'sts' | 'sas'
+  >('materi1');
+  const [customInputKkm, setCustomInputKkm] = useState<number>(75);
+  const [showMassalCapaian, setShowMassalCapaian] = useState<boolean>(false);
 
   // Input Nilai Manual Per Siswa State
   const [manualSiswaId, setManualSiswaId] = useState<string>('');
@@ -642,16 +793,163 @@ export const RaporView: React.FC<RaporViewProps> = ({
     return siswaList.filter(s => isSiswaInKelas(s, inputMassalKelas));
   }, [siswaList, inputMassalKelas]);
 
+  const getEmptyDaftarNilaiRow = (mapelName: string): DaftarNilaiRowDraft => ({
+    materi1: null,
+    materi2: null,
+    materi3: null,
+    bab1: null,
+    bab2: null,
+    bab3: null,
+    ujianPraktik: null,
+    sts: null,
+    sas: null,
+    nilaiRaportManual: null,
+    capaian: `Menunjukkan pemahaman baik dalam capaian pembelajaran ${mapelName}.`
+  });
+
+  const availableTahunAjaranList = useMemo(() => {
+    const set = new Set<string>(['2024/2025', '2025/2026', '2026/2027', '2027/2028']);
+    if (schoolSettings?.tahunAjaran?.trim()) set.add(schoolSettings.tahunAjaran.trim());
+    if (selectedTahunAjaran?.trim()) set.add(selectedTahunAjaran.trim());
+    raporList.forEach(r => {
+      if (r.tahunAjaran?.trim()) set.add(r.tahunAjaran.trim());
+    });
+    return Array.from(set).sort();
+  }, [schoolSettings?.tahunAjaran, selectedTahunAjaran, raporList]);
+
+  const availableGuruMapelOptions = useMemo(() => {
+    const set = new Set<string>();
+    guruList.forEach(g => {
+      if (g.nama?.trim()) set.add(g.nama.trim());
+    });
+    effectiveMapelList.forEach(m => {
+      if (m.guruPengampuNama?.trim()) set.add(m.guruPengampuNama.trim());
+    });
+    raporList.forEach(r => {
+      r.nilaiMapel.forEach(m => {
+        if (m.guruPengampuNama?.trim()) set.add(m.guruPengampuNama.trim());
+      });
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'id'));
+  }, [guruList, effectiveMapelList, raporList]);
+
+  useEffect(() => {
+    const normalizedTarget = inputMassalMapel.trim().toLowerCase();
+    const matched = effectiveMapelList.find(
+      m => m.namaMapel.trim().toLowerCase() === normalizedTarget
+    );
+    setCustomInputKkm(matched?.kkm ?? 75);
+
+    // Resolve saved guruPengampuNama in class first, otherwise fallback to subject/teacher master
+    let detectedGuru = '';
+    for (const s of siswaInMassalKelas) {
+      const savedRapor = raporList.find(
+        r => r.siswaId === s.id || r.siswaNama.trim().toLowerCase() === s.nama.trim().toLowerCase()
+      );
+      const savedMapel = savedRapor?.nilaiMapel.find(
+        m => m.namaMapel.trim().toLowerCase() === normalizedTarget
+      );
+      if (savedMapel?.guruPengampuNama?.trim()) {
+        detectedGuru = savedMapel.guruPengampuNama.trim();
+        break;
+      }
+    }
+    if (!detectedGuru && matched?.guruPengampuNama?.trim()) {
+      detectedGuru = matched.guruPengampuNama.trim();
+    }
+    if (!detectedGuru && normalizedTarget) {
+      const matchedGuru = guruList.find(g =>
+        (g.mataPelajaran || '').trim().toLowerCase().includes(normalizedTarget)
+      );
+      if (matchedGuru?.nama?.trim()) {
+        detectedGuru = matchedGuru.nama.trim();
+      }
+    }
+    setInputMassalGuruMapel(detectedGuru);
+  }, [inputMassalMapel, inputMassalKelas, effectiveMapelList, guruList, siswaInMassalKelas, raporList]);
+
   const handleInitMassalValues = () => {
-    const map: Record<string, { formatif: number; sumatif: number; akhir: number; capaian: string }> = {};
+    const normalizedTarget = inputMassalMapel.trim().toLowerCase();
+    const matchedSubjectMeta = effectiveMapelList.find(
+      m => m.namaMapel.trim().toLowerCase() === normalizedTarget
+    );
+    const activeKkm = matchedSubjectMeta?.kkm ?? customInputKkm ?? 75;
+    const map: Record<string, DaftarNilaiRowDraft> = {};
+
     siswaInMassalKelas.forEach(s => {
-      const rapor = raporList.find(r => r.siswaId === s.id || r.siswaNama.toLowerCase() === s.nama.toLowerCase()) || generateDefaultRaporForSiswa(s);
-      const mapelNilai = rapor.nilaiMapel.find(m => m.namaMapel.toLowerCase() === inputMassalMapel.toLowerCase());
-      const formatif = mapelNilai?.nilaiFormatif ?? 85;
-      const sumatif = mapelNilai?.nilaiSumatif ?? 87;
-      const akhir = mapelNilai?.nilaiAkhir ?? Math.round((formatif * 0.4) + (sumatif * 0.6));
-      const capaian = mapelNilai?.capaianKompetensi ?? `Menunjukkan pemahaman sangat baik dalam kompetensi pembelajaran ${inputMassalMapel}.`;
-      map[s.id] = { formatif, sumatif, akhir, capaian };
+      const savedRapor = raporList.find(
+        r => r.siswaId === s.id || r.siswaNama.trim().toLowerCase() === s.nama.trim().toLowerCase()
+      );
+      const savedMapel = savedRapor?.nilaiMapel.find(
+        m => m.namaMapel.trim().toLowerCase() === normalizedTarget
+      );
+
+      if (!savedMapel) {
+        map[s.id] = getEmptyDaftarNilaiRow(inputMassalMapel);
+        return;
+      }
+
+      const hasGranular =
+        savedMapel.formatifMateri1 !== undefined ||
+        savedMapel.formatifMateri2 !== undefined ||
+        savedMapel.formatifMateri3 !== undefined ||
+        savedMapel.sumatifBab1 !== undefined ||
+        savedMapel.sumatifBab2 !== undefined ||
+        savedMapel.sumatifBab3 !== undefined ||
+        savedMapel.ujianPraktik !== undefined ||
+        savedMapel.nilaiSts !== undefined ||
+        savedMapel.nilaiSas !== undefined;
+
+      if (hasGranular) {
+        const draft: DaftarNilaiRowDraft = {
+          materi1: toNullableScore(savedMapel.formatifMateri1),
+          materi2: toNullableScore(savedMapel.formatifMateri2),
+          materi3: toNullableScore(savedMapel.formatifMateri3),
+          bab1: toNullableScore(savedMapel.sumatifBab1),
+          bab2: toNullableScore(savedMapel.sumatifBab2),
+          bab3: toNullableScore(savedMapel.sumatifBab3),
+          ujianPraktik: toNullableScore(savedMapel.ujianPraktik),
+          sts: toNullableScore(savedMapel.nilaiSts),
+          sas: toNullableScore(savedMapel.nilaiSas),
+          nilaiRaportManual: null,
+          capaian:
+            savedMapel.capaianKompetensi ||
+            `Menunjukkan penguasaan baik dalam capaian pembelajaran ${inputMassalMapel}.`
+        };
+        const metrics = computeDaftarNilaiMetrics(draft, activeKkm);
+        if (
+          Number.isFinite(savedMapel.nilaiAkhir) &&
+          savedMapel.nilaiAkhir > 0 &&
+          metrics.autoRaport !== savedMapel.nilaiAkhir
+        ) {
+          draft.nilaiRaportManual = savedMapel.nilaiAkhir;
+        }
+        map[s.id] = draft;
+      } else {
+        const draft: DaftarNilaiRowDraft = {
+          materi1: toNullableScore(savedMapel.nilaiFormatif),
+          materi2: null,
+          materi3: null,
+          bab1: toNullableScore(savedMapel.nilaiSumatif),
+          bab2: null,
+          bab3: null,
+          ujianPraktik: null,
+          sts: null,
+          sas: null,
+          nilaiRaportManual: null,
+          capaian:
+            savedMapel.capaianKompetensi ||
+            `Menunjukkan penguasaan baik dalam capaian pembelajaran ${inputMassalMapel}.`
+        };
+        const metrics = computeDaftarNilaiMetrics(draft, activeKkm);
+        if (
+          Number.isFinite(savedMapel.nilaiAkhir) &&
+          metrics.autoRaport !== savedMapel.nilaiAkhir
+        ) {
+          draft.nilaiRaportManual = savedMapel.nilaiAkhir;
+        }
+        map[s.id] = draft;
+      }
     });
     setMassalNilaiState(map);
   };
@@ -662,6 +960,412 @@ export const RaporView: React.FC<RaporViewProps> = ({
       handleInitMassalValues();
     }
   }, [subTab, inputMassalKelas, inputMassalMapel, siswaInMassalKelas.length, raporList]);
+
+  // Summary Totals Row ("Jumlah") for Massal Input Table
+  const massalTableSummary = useMemo(() => {
+    let sumMateri1 = 0;
+    let sumMateri2 = 0;
+    let sumMateri3 = 0;
+    let sumRataFormatif = 0;
+    let sumBab1 = 0;
+    let sumBab2 = 0;
+    let sumBab3 = 0;
+    let sumRataSumatif = 0;
+    let countTuntas = 0;
+    let countTidakTuntas = 0;
+    let sumPraktik = 0;
+    let sumSts = 0;
+    let sumSas = 0;
+    let sumRaport = 0;
+
+    siswaInMassalKelas.forEach(s => {
+      const row = massalNilaiState[s.id] || getEmptyDaftarNilaiRow(inputMassalMapel);
+      const m = computeDaftarNilaiMetrics(row, customInputKkm);
+      if (row.materi1 !== null) sumMateri1 += row.materi1;
+      if (row.materi2 !== null) sumMateri2 += row.materi2;
+      if (row.materi3 !== null) sumMateri3 += row.materi3;
+      if (m.rataFormatif !== null) sumRataFormatif += m.rataFormatif;
+      if (row.bab1 !== null) sumBab1 += row.bab1;
+      if (row.bab2 !== null) sumBab2 += row.bab2;
+      if (row.bab3 !== null) sumBab3 += row.bab3;
+      if (m.rataSumatif !== null) sumRataSumatif += m.rataSumatif;
+      if (m.isTuntas) countTuntas += 1;
+      if (m.isTidakTuntas) countTidakTuntas += 1;
+      if (row.ujianPraktik !== null) sumPraktik += row.ujianPraktik;
+      if (row.sts !== null) sumSts += row.sts;
+      if (row.sas !== null) sumSas += row.sas;
+      if (m.nilaiRaport !== null) sumRaport += m.nilaiRaport;
+    });
+
+    const roundOne = (n: number) => Math.round(n * 10) / 10;
+    return {
+      sumMateri1: roundOne(sumMateri1),
+      sumMateri2: roundOne(sumMateri2),
+      sumMateri3: roundOne(sumMateri3),
+      sumRataFormatif: roundOne(sumRataFormatif),
+      sumBab1: roundOne(sumBab1),
+      sumBab2: roundOne(sumBab2),
+      sumBab3: roundOne(sumBab3),
+      sumRataSumatif: roundOne(sumRataSumatif),
+      countTuntas,
+      countTidakTuntas,
+      sumPraktik: roundOne(sumPraktik),
+      sumSts: roundOne(sumSts),
+      sumSas: roundOne(sumSas),
+      sumRaport: roundOne(sumRaport)
+    };
+  }, [siswaInMassalKelas, massalNilaiState, inputMassalMapel, customInputKkm]);
+
+  // Pull STS / SAS from CBT results
+  const handlePullSasFromCbt = () => {
+    const normalizedMapel = inputMassalMapel.trim().toLowerCase();
+    let matchedStsCount = 0;
+    let matchedSasCount = 0;
+    const next: Record<string, DaftarNilaiRowDraft> = { ...massalNilaiState };
+
+    siswaInMassalKelas.forEach(s => {
+      const candidates = hasilUjianList.filter(
+        h =>
+          h.siswaId === s.id ||
+          h.siswaNama.trim().toLowerCase() === s.nama.trim().toLowerCase()
+      );
+      if (candidates.length === 0) return;
+
+      const bySubjectList = candidates.filter(h => {
+        const examMapel = (h.mataPelajaran || h.judulUjian || '').trim().toLowerCase();
+        return (
+          examMapel === normalizedMapel ||
+          (normalizedMapel && examMapel.includes(normalizedMapel)) ||
+          (examMapel && normalizedMapel.includes(examMapel))
+        );
+      });
+
+      const activeList = bySubjectList.length > 0 ? bySubjectList : candidates;
+      const stsCandidate = activeList.find(h => /\b(sts|pts|tengah semester)\b/i.test(`${h.judulUjian || ''} ${h.mataPelajaran || ''}`));
+      const sasCandidate = activeList.find(h => !/\b(sts|pts|tengah semester)\b/i.test(`${h.judulUjian || ''} ${h.mataPelajaran || ''}`));
+
+      const prevRow = next[s.id] || getEmptyDaftarNilaiRow(inputMassalMapel);
+      const updatedRow: DaftarNilaiRowDraft = { ...prevRow, nilaiRaportManual: null };
+      let changed = false;
+
+      if (stsCandidate) {
+        updatedRow.sts = toNullableScore(stsCandidate.nilaiTotal);
+        matchedStsCount += 1;
+        changed = true;
+      }
+      if (sasCandidate) {
+        updatedRow.sas = toNullableScore(sasCandidate.nilaiTotal);
+        matchedSasCount += 1;
+        changed = true;
+      }
+
+      if (changed) {
+        next[s.id] = updatedRow;
+      }
+    });
+
+    setMassalNilaiState(next);
+    const totalMatched = matchedStsCount + matchedSasCount;
+    if (totalMatched > 0) {
+      const parts: string[] = [];
+      if (matchedStsCount > 0) parts.push(`STS (${matchedStsCount} siswa)`);
+      if (matchedSasCount > 0) parts.push(`SAS (${matchedSasCount} siswa)`);
+      showToast(`Nilai ${parts.join(' & ')} dari CBT berhasil ditarik (${inputMassalMapel}).`);
+    } else {
+      showToast(`Belum ada hasil CBT yang sesuai untuk siswa di kelas ${inputMassalKelas}.`);
+    }
+  };
+
+  // Export Daftar Nilai to Excel matching PDF layout
+  const handleExportDaftarNilaiExcel = async () => {
+    if (siswaInMassalKelas.length === 0) {
+      showToast('Tidak ada data siswa untuk diekspor.');
+      return;
+    }
+
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Daftar Nilai');
+
+    ws.mergeCells('A1:P1');
+    ws.getCell('A1').value = `DAFTAR NILAI MATA PELAJARAN ${inputMassalMapel.toUpperCase()}`;
+    ws.getCell('A1').font = { bold: true, size: 13 };
+    ws.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
+
+    ws.mergeCells('A2:P2');
+    ws.getCell('A2').value = `Kelas: ${inputMassalKelas} | Guru Mapel: ${inputMassalGuruMapel || '-'} | Semester ${selectedSemester} | Tahun Ajaran ${selectedTahunAjaran} | KKM: ${customInputKkm}`;
+    ws.getCell('A2').font = { size: 10 };
+    ws.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
+
+    // Header Row 4 & Row 5
+    ws.mergeCells('A4:A5');
+    ws.mergeCells('B4:B5');
+    ws.mergeCells('C4:E4');
+    ws.mergeCells('F4:F5');
+    ws.mergeCells('G4:I4');
+    ws.mergeCells('J4:J5');
+    ws.mergeCells('K4:L4');
+    ws.mergeCells('M4:M5');
+    ws.mergeCells('N4:N5');
+    ws.mergeCells('O4:O5');
+    ws.mergeCells('P4:P5');
+
+    ws.getCell('A4').value = 'No';
+    ws.getCell('B4').value = 'Nama Siswa';
+    ws.getCell('C4').value = 'Formatif Harian';
+    ws.getCell('C5').value = 'Materi 1';
+    ws.getCell('D5').value = 'Materi 2';
+    ws.getCell('E5').value = 'Materi 3';
+    ws.getCell('F4').value = 'Rata-rata Nilai Formatif Harian';
+    ws.getCell('G4').value = 'Sumatif Harian';
+    ws.getCell('G5').value = 'Bab 1';
+    ws.getCell('H5').value = 'Bab 2';
+    ws.getCell('I5').value = 'Bab 3';
+    ws.getCell('J4').value = 'Rata-rata Nilai Sumatif Harian';
+    ws.getCell('K4').value = 'Ketuntasan';
+    ws.getCell('K5').value = 'Tuntas';
+    ws.getCell('L5').value = 'Tidak Tuntas';
+    ws.getCell('M4').value = 'Ujian Praktik';
+    ws.getCell('N4').value = 'Nilai Sumatif Tengah Semester (STS)';
+    ws.getCell('O4').value = 'Nilai Sumatif Akhir Semester (SAS)';
+    ws.getCell('P4').value = 'Nilai Raport';
+
+    const thinBorder: Partial<ExcelJS.Borders> = {
+      top: { style: 'thin' },
+      left: { style: 'thin' },
+      bottom: { style: 'thin' },
+      right: { style: 'thin' }
+    };
+
+    [4, 5].forEach(r => {
+      const row = ws.getRow(r);
+      row.height = r === 4 ? 26 : 22;
+      for (let c = 1; c <= 16; c++) {
+        const cell = row.getCell(c);
+        const isKetuntasan = c === 11 || c === 12;
+        const isWhiteSub = r === 5 && ((c >= 3 && c <= 5) || (c >= 7 && c <= 9));
+        cell.font = { bold: true, size: 10 };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = thinBorder;
+        if (isKetuntasan) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFCFE2F3' } };
+        } else if (!isWhiteSub) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFCBD5E1' } };
+        }
+      }
+    });
+
+    siswaInMassalKelas.forEach((s, idx) => {
+      const draft = massalNilaiState[s.id] || getEmptyDaftarNilaiRow(inputMassalMapel);
+      const m = computeDaftarNilaiMetrics(draft, customInputKkm);
+      const row = ws.addRow([
+        idx + 1,
+        s.nama,
+        draft.materi1 ?? '',
+        draft.materi2 ?? '',
+        draft.materi3 ?? '',
+        m.rataFormatif ?? '',
+        draft.bab1 ?? '',
+        draft.bab2 ?? '',
+        draft.bab3 ?? '',
+        m.rataSumatif ?? '',
+        m.isTuntas ? '✓' : '',
+        m.isTidakTuntas ? '✓' : '',
+        draft.ujianPraktik ?? '',
+        draft.sts ?? '',
+        draft.sas ?? '',
+        m.nilaiRaport ?? ''
+      ]);
+      row.height = 20;
+      for (let c = 1; c <= 16; c++) {
+        const cell = row.getCell(c);
+        cell.border = thinBorder;
+        cell.font = { size: 10, bold: c === 16 };
+        cell.alignment = { horizontal: c === 2 ? 'left' : 'center', vertical: 'middle' };
+        if (c === 11 || c === 12) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFCFE2F3' } };
+        }
+      }
+    });
+
+    const footerRow = ws.addRow([
+      '',
+      'Jumlah',
+      massalTableSummary.sumMateri1,
+      massalTableSummary.sumMateri2,
+      massalTableSummary.sumMateri3,
+      massalTableSummary.sumRataFormatif,
+      massalTableSummary.sumBab1,
+      massalTableSummary.sumBab2,
+      massalTableSummary.sumBab3,
+      massalTableSummary.sumRataSumatif,
+      massalTableSummary.countTuntas,
+      massalTableSummary.countTidakTuntas,
+      massalTableSummary.sumPraktik,
+      massalTableSummary.sumSts,
+      massalTableSummary.sumSas,
+      massalTableSummary.sumRaport
+    ]);
+    footerRow.height = 22;
+    for (let c = 1; c <= 16; c++) {
+      const cell = footerRow.getCell(c);
+      cell.border = thinBorder;
+      cell.font = { bold: true, size: 10 };
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: c === 11 || c === 12 ? 'FFCFE2F3' : 'FFCBD5E1' }
+      };
+    }
+
+    ws.columns = [
+      { width: 5 },
+      { width: 28 },
+      { width: 10 },
+      { width: 10 },
+      { width: 10 },
+      { width: 14 },
+      { width: 10 },
+      { width: 10 },
+      { width: 10 },
+      { width: 14 },
+      { width: 9 },
+      { width: 12 },
+      { width: 12 },
+      { width: 15 },
+      { width: 15 },
+      { width: 12 }
+    ];
+
+    ws.addRow([]);
+    const sigLabelRow = ws.addRow([
+      '',
+      'Mengetahui, Kepala Sekolah',
+      '', '', '', '', '', '', '', '', '', '',
+      'Guru Mata Pelajaran',
+      '', '', ''
+    ]);
+    sigLabelRow.font = { size: 10 };
+    ws.addRow([]);
+    ws.addRow([]);
+    const sigNameRow = ws.addRow([
+      '',
+      schoolSettings?.kepalaSekolah || 'Kepala Sekolah',
+      '', '', '', '', '', '', '', '', '', '',
+      inputMassalGuruMapel || '_______________________',
+      '', '', ''
+    ]);
+    sigNameRow.font = { bold: true, size: 10 };
+
+    const buf = await wb.xlsx.writeBuffer();
+    saveAs(
+      new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+      `Daftar_Nilai_${inputMassalMapel.replace(/\s+/g, '_')}_${inputMassalKelas.replace(/\s+/g, '_')}_${selectedSemester}.xlsx`
+    );
+    showToast('File Excel Daftar Nilai berhasil diunduh.');
+  };
+
+  // Print Daftar Nilai PDF matching PDF layout
+  const handlePrintDaftarNilai = () => {
+    const rowsHtml = siswaInMassalKelas
+      .map((s, idx) => {
+        const draft = massalNilaiState[s.id] || getEmptyDaftarNilaiRow(inputMassalMapel);
+        const m = computeDaftarNilaiMetrics(draft, customInputKkm);
+        return `<tr>
+          <td>${idx + 1}</td>
+          <td class="left">${escapeDaftarHtml(s.nama)}</td>
+          <td>${formatDaftarScore(draft.materi1)}</td>
+          <td>${formatDaftarScore(draft.materi2)}</td>
+          <td>${formatDaftarScore(draft.materi3)}</td>
+          <td>${formatDaftarScore(m.rataFormatif)}</td>
+          <td>${formatDaftarScore(draft.bab1)}</td>
+          <td>${formatDaftarScore(draft.bab2)}</td>
+          <td>${formatDaftarScore(draft.bab3)}</td>
+          <td>${formatDaftarScore(m.rataSumatif)}</td>
+          <td class="ketuntasan-cell">${m.isTuntas ? '✓' : ''}</td>
+          <td class="ketuntasan-cell">${m.isTidakTuntas ? '✓' : ''}</td>
+          <td>${formatDaftarScore(draft.ujianPraktik)}</td>
+          <td>${formatDaftarScore(draft.sts)}</td>
+          <td>${formatDaftarScore(draft.sas)}</td>
+          <td><strong>${formatDaftarScore(m.nilaiRaport)}</strong></td>
+        </tr>`;
+      })
+      .join('');
+
+    const html = `
+      <div class="header">
+        <div>
+          <h1>Daftar Nilai — ${escapeDaftarHtml(inputMassalMapel)}</h1>
+          <p>${escapeDaftarHtml(schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir')} · Kelas ${escapeDaftarHtml(inputMassalKelas)} · Guru Mapel: <strong>${escapeDaftarHtml(inputMassalGuruMapel || '-')}</strong></p>
+        </div>
+        <div style="text-align:right">
+          <p>Semester ${escapeDaftarHtml(selectedSemester)} · Tahun Ajaran ${escapeDaftarHtml(selectedTahunAjaran)}</p>
+          <p>KKM: <strong>${customInputKkm}</strong></p>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th rowspan="2" style="width:28px">No</th>
+            <th rowspan="2" style="width:170px">Nama Siswa</th>
+            <th colspan="3">Formatif Harian</th>
+            <th rowspan="2">Rata-rata Nilai Formatif Harian</th>
+            <th colspan="3">Sumatif Harian</th>
+            <th rowspan="2">Rata-rata Nilai Sumatif Harian</th>
+            <th colspan="2" class="ketuntasan-head">Ketuntasan</th>
+            <th rowspan="2">Ujian Praktik</th>
+            <th rowspan="2">Nilai Sumatif Tengah Semester (STS)</th>
+            <th rowspan="2">Nilai Sumatif Akhir Semester (SAS)</th>
+            <th rowspan="2">Nilai Raport</th>
+          </tr>
+          <tr>
+            <th class="sub-white">Materi 1</th>
+            <th class="sub-white">Materi 2</th>
+            <th class="sub-white">Materi 3</th>
+            <th class="sub-white">Bab 1</th>
+            <th class="sub-white">Bab 2</th>
+            <th class="sub-white">Bab 3</th>
+            <th class="ketuntasan-head">Tuntas</th>
+            <th class="ketuntasan-head">Tidak Tuntas</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+        <tfoot>
+          <tr>
+            <td></td>
+            <td>Jumlah</td>
+            <td>${formatDaftarSum(massalTableSummary.sumMateri1)}</td>
+            <td>${formatDaftarSum(massalTableSummary.sumMateri2)}</td>
+            <td>${formatDaftarSum(massalTableSummary.sumMateri3)}</td>
+            <td>${formatDaftarSum(massalTableSummary.sumRataFormatif)}</td>
+            <td>${formatDaftarSum(massalTableSummary.sumBab1)}</td>
+            <td>${formatDaftarSum(massalTableSummary.sumBab2)}</td>
+            <td>${formatDaftarSum(massalTableSummary.sumBab3)}</td>
+            <td>${formatDaftarSum(massalTableSummary.sumRataSumatif)}</td>
+            <td class="ketuntasan-cell">${massalTableSummary.countTuntas}</td>
+            <td class="ketuntasan-cell">${massalTableSummary.countTidakTuntas}</td>
+            <td>${formatDaftarSum(massalTableSummary.sumPraktik)}</td>
+            <td>${formatDaftarSum(massalTableSummary.sumSts)}</td>
+            <td>${formatDaftarSum(massalTableSummary.sumSas)}</td>
+            <td>${formatDaftarSum(massalTableSummary.sumRaport)}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <div style="margin-top:22px; display:flex; justify-content:space-between; padding:0 24px; font-size:11px;">
+        <div>
+          <p style="margin:0;">Mengetahui,</p>
+          <p style="margin:2px 0 38px;">Kepala Sekolah</p>
+          <p style="margin:0; font-weight:700; text-decoration:underline;">${escapeDaftarHtml(schoolSettings?.kepalaSekolah || '_______________________')}</p>
+        </div>
+        <div>
+          <p style="margin:0;">${escapeDaftarHtml(tempatTitimangsa || 'Depok')}, ${escapeDaftarHtml(tanggalTitimangsa || '')}</p>
+          <p style="margin:2px 0 38px;">Guru Mata Pelajaran</p>
+          <p style="margin:0; font-weight:700; text-decoration:underline;">${escapeDaftarHtml(inputMassalGuruMapel || '_______________________')}</p>
+        </div>
+      </div>
+    `;
+    printDaftarNilaiIframe(`Daftar Nilai ${inputMassalMapel} - ${inputMassalKelas} (${selectedSemester} ${selectedTahunAjaran})`, html);
+  };
 
   // Auto-load manual student draft whenever manualSiswaId or raporList changes
   useEffect(() => {
@@ -746,14 +1450,22 @@ export const RaporView: React.FC<RaporViewProps> = ({
     );
 
     const updated = [...raporList];
+    let savedCount = 0;
+
     siswaInMassalKelas.forEach((s, i) => {
-      const fallbackNilai = {
-        formatif: 85,
-        sumatif: 87,
-        akhir: 86,
-        capaian: `Menunjukkan penguasaan sangat baik dalam capaian pembelajaran ${inputMassalMapel}.`
-      };
-      const currentValues = massalNilaiState[s.id] || fallbackNilai;
+      const currentValues = massalNilaiState[s.id] || getEmptyDaftarNilaiRow(inputMassalMapel);
+      const metrics = computeDaftarNilaiMetrics(currentValues, customInputKkm);
+      const hasAnyValue =
+        currentValues.materi1 !== null ||
+        currentValues.materi2 !== null ||
+        currentValues.materi3 !== null ||
+        currentValues.bab1 !== null ||
+        currentValues.bab2 !== null ||
+        currentValues.bab3 !== null ||
+        currentValues.ujianPraktik !== null ||
+        currentValues.sts !== null ||
+        currentValues.sas !== null ||
+        currentValues.nilaiRaportManual !== null;
 
       const idx = updated.findIndex(
         r => r.siswaId === s.id || r.siswaNama.trim().toLowerCase() === s.nama.trim().toLowerCase()
@@ -763,21 +1475,47 @@ export const RaporView: React.FC<RaporViewProps> = ({
       const existingMapelIdx = baseRapor.nilaiMapel.findIndex(
         m => m.namaMapel.trim().toLowerCase() === normalizedTargetMapel
       );
-      const predikat: 'A' | 'B' | 'C' | 'D' =
-        currentValues.akhir >= 88 ? 'A' : currentValues.akhir >= 78 ? 'B' : currentValues.akhir >= 68 ? 'C' : 'D';
-
       const existingMapel = existingMapelIdx >= 0 ? baseRapor.nilaiMapel[existingMapelIdx] : undefined;
+
+      if (!hasAnyValue && !existingMapel) {
+        return;
+      }
+
+      const formatifAkhir = metrics.rataFormatif !== null ? Math.round(metrics.rataFormatif) : 0;
+      const sumatifParts = [metrics.rataSumatif, currentValues.ujianPraktik, currentValues.sts, currentValues.sas].filter(
+        (v): v is number => v !== null
+      );
+      const sumatifAkhir =
+        sumatifParts.length > 0
+          ? Math.round(sumatifParts.reduce((a, b) => a + b, 0) / sumatifParts.length)
+          : metrics.nilaiRaport ?? 0;
+      const finalScore = metrics.nilaiRaport !== null ? Math.round(metrics.nilaiRaport) : 0;
+      const predikat = getPredikatByScore(finalScore);
+
       const mapelObj: NilaiMapelRapor = {
         ...(existingMapel || {}),
         mapelId: existingMapel?.mapelId || matchedSubjectMeta?.id || `m-${Date.now()}-${i}`,
         namaMapel: existingMapel?.namaMapel || inputMassalMapel,
         kelompok: existingMapel?.kelompok || 'Kelompok A (Umum / Wajib)',
-        kkm: existingMapel?.kkm ?? matchedSubjectMeta?.kkm ?? 75,
-        nilaiFormatif: currentValues.formatif,
-        nilaiSumatif: currentValues.sumatif,
-        nilaiAkhir: currentValues.akhir,
-        capaianKompetensi: currentValues.capaian,
-        predikat
+        kkm: customInputKkm,
+        nilaiFormatif: formatifAkhir,
+        nilaiSumatif: sumatifAkhir,
+        nilaiAkhir: finalScore,
+        capaianKompetensi:
+          currentValues.capaian ||
+          existingMapel?.capaianKompetensi ||
+          `Menunjukkan penguasaan ${finalScore >= 88 ? 'sangat baik' : finalScore >= 78 ? 'baik' : 'cukup'} dalam capaian pembelajaran ${inputMassalMapel}.`,
+        predikat,
+        formatifMateri1: currentValues.materi1 ?? null,
+        formatifMateri2: currentValues.materi2 ?? null,
+        formatifMateri3: currentValues.materi3 ?? null,
+        sumatifBab1: currentValues.bab1 ?? null,
+        sumatifBab2: currentValues.bab2 ?? null,
+        sumatifBab3: currentValues.bab3 ?? null,
+        ujianPraktik: currentValues.ujianPraktik ?? null,
+        nilaiSts: currentValues.sts ?? null,
+        nilaiSas: currentValues.sas ?? null,
+        guruPengampuNama: inputMassalGuruMapel || existingMapel?.guruPengampuNama || ''
       };
 
       const newMapelList = [...baseRapor.nilaiMapel];
@@ -789,6 +1527,8 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
       const updatedRapor: RaporSiswa = {
         ...baseRapor,
+        semester: selectedSemester,
+        tahunAjaran: selectedTahunAjaran,
         nilaiMapel: newMapelList,
         updatedAt: new Date().toISOString()
       };
@@ -798,11 +1538,17 @@ export const RaporView: React.FC<RaporViewProps> = ({
       } else {
         updated.push(updatedRapor);
       }
+      savedCount += 1;
     });
+
+    if (savedCount === 0) {
+      showToast('Isi minimal satu nilai siswa terlebih dahulu sebelum menyimpan.');
+      return;
+    }
 
     setRaporList(updated);
     const kelasLabel = inputMassalKelas === 'Semua' ? 'semua kelas' : `kelas ${inputMassalKelas}`;
-    showToast(`Nilai mata pelajaran ${inputMassalMapel} untuk ${kelasLabel} (${siswaInMassalKelas.length} siswa) berhasil disimpan!`);
+    showToast(`Daftar Nilai ${inputMassalMapel} untuk ${kelasLabel} (${savedCount} siswa) berhasil disimpan!`);
   };
 
   // ==========================================
@@ -3006,10 +3752,10 @@ export const RaporView: React.FC<RaporViewProps> = ({
           <div className="p-4 bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Input Nilai Rapor (Massal & Manual)
+                Input Nilai Manual & Daftar Nilai Siswa
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Masukkan nilai Formatif, Sumatif, Nilai Akhir secara manual per mata pelajaran kelas atau lengkapi seluruh nilai untuk satu siswa.
+                Lengkapi nilai Formatif Harian (Materi 1–3), Sumatif Harian (Bab 1–3), Ketuntasan, Ujian Praktik, STS, SAS, dan Nilai Raport.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
@@ -3050,167 +3796,353 @@ export const RaporView: React.FC<RaporViewProps> = ({
             </div>
           </div>
 
-          {/* MODE 1: INPUT MASSAL PER MAPEL */}
+          {/* MODE 1: INPUT MASSAL PER MAPEL (SESUAI FORMAT DAFTAR NILAI) */}
           {inputNilaiMode === 'massal' && (
             <>
-              <div className="p-4 bg-white dark:bg-slate-900/40 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-end justify-between gap-3">
-                <div className="flex items-end gap-3 flex-wrap">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Pilih Kelas / Rombel:</label>
-                    <select
-                      value={inputMassalKelas}
-                      onChange={e => setInputMassalKelas(e.target.value)}
-                      className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
-                    >
-                      <option value="Semua">Semua Kelas ({siswaList.length} Siswa)</option>
-                      {availableKelasList.map(k => (
-                        <option key={k} value={k}>
-                          {k} ({siswaList.filter(s => isSiswaInKelas(s, k)).length} Siswa)
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+              <div className="p-4 bg-white dark:bg-slate-900/40 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div className="flex items-end gap-3 flex-wrap">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Pilih Kelas / Rombel:</label>
+                      <select
+                        value={inputMassalKelas}
+                        onChange={e => setInputMassalKelas(e.target.value)}
+                        className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                      >
+                        <option value="Semua">Semua Kelas ({siswaList.length} Siswa)</option>
+                        {availableKelasList.map(k => (
+                          <option key={k} value={k}>
+                            {k} ({siswaList.filter(s => isSiswaInKelas(s, k)).length} Siswa)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Mata Pelajaran:</label>
-                    <select
-                      value={inputMassalMapel}
-                      onChange={e => setInputMassalMapel(e.target.value)}
-                      className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
-                    >
-                      {effectiveMapelList.map(m => (
-                        <option key={m.id} value={m.namaMapel}>{m.namaMapel}</option>
-                      ))}
-                    </select>
-                  </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Mata Pelajaran:</label>
+                      <select
+                        value={inputMassalMapel}
+                        onChange={e => setInputMassalMapel(e.target.value)}
+                        className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                      >
+                        {effectiveMapelList.map(m => (
+                          <option key={m.id} value={m.namaMapel}>{m.namaMapel}</option>
+                        ))}
+                      </select>
+                    </div>
 
-                  <div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Guru Mapel:</label>
+                      <select
+                        value={inputMassalGuruMapel}
+                        onChange={e => setInputMassalGuruMapel(e.target.value)}
+                        className="min-w-[180px] text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                      >
+                        <option value="">-- Pilih Guru Mapel --</option>
+                        {availableGuruMapelOptions.map(namaGuru => (
+                          <option key={namaGuru} value={namaGuru}>{namaGuru}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Semester:</label>
+                      <select
+                        value={selectedSemester}
+                        onChange={e => setSelectedSemester(e.target.value as 'Ganjil' | 'Genap')}
+                        className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                      >
+                        <option value="Ganjil">Ganjil</option>
+                        <option value="Genap">Genap</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Tahun Ajaran:</label>
+                      <select
+                        value={selectedTahunAjaran}
+                        onChange={e => setSelectedTahunAjaran(e.target.value)}
+                        className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                      >
+                        {availableTahunAjaranList.map(ta => (
+                          <option key={ta} value={ta}>{ta}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">KKM / KKTP:</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={customInputKkm}
+                        onChange={e => setCustomInputKkm(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
+                        className="w-20 text-center py-2 px-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono font-bold text-slate-900 dark:text-white"
+                      />
+                    </div>
+
                     <button
                       type="button"
                       onClick={() => {
                         handleInitMassalValues();
                         showToast(`Data siswa kelas ${inputMassalKelas} dimuat ulang.`);
                       }}
-                      className="px-3.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg transition-colors cursor-pointer"
+                      className="px-3 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
                     >
-                      Muat Data Kelas
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Muat Ulang</span>
                     </button>
                   </div>
 
-                  {/* Quick Bulk Set Score */}
-                  <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200 dark:border-slate-700">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handlePullSasFromCbt}
+                      className="px-3 py-2 text-xs font-semibold bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                      title="Ambil nilai STS/SAS otomatis dari hasil Ujian CBT"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Ambil STS/SAS CBT</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportDaftarNilaiExcel}
+                      className="px-3 py-2 text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      <span>Ekspor Excel</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handlePrintDaftarNilai}
+                      className="px-3 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Cetak PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveMassalNilai}
+                      className="px-4 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Simpan Nilai Semua Siswa</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Second toolbar row: Isi Cepat Kolom, Capaian Toggle & Terapkan TP */}
+                <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold text-slate-500 uppercase">Isi Cepat:</span>
+                    <select
+                      value={bulkQuickTarget}
+                      onChange={e => setBulkQuickTarget(e.target.value as any)}
+                      className="py-1.5 px-2.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white cursor-pointer"
+                    >
+                      <option value="materi1">Formatif Materi 1</option>
+                      <option value="materi2">Formatif Materi 2</option>
+                      <option value="materi3">Formatif Materi 3</option>
+                      <option value="bab1">Sumatif Bab 1</option>
+                      <option value="bab2">Sumatif Bab 2</option>
+                      <option value="bab3">Sumatif Bab 3</option>
+                      <option value="ujianPraktik">Ujian Praktik</option>
+                      <option value="sts">Nilai STS</option>
+                      <option value="sas">Nilai SAS</option>
+                      <option value="all">Semua Komponen</option>
+                    </select>
                     <input
                       type="number"
                       min="0"
                       max="100"
                       value={bulkQuickScore}
                       onChange={e => setBulkQuickScore(e.target.value)}
-                      className="w-16 text-center py-2 px-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono font-bold text-slate-900 dark:text-white"
-                      title="Nilai cepat untuk diterapkan ke semua siswa di tabel"
+                      className="w-16 text-center py-1.5 px-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono font-bold text-slate-900 dark:text-white"
                     />
                     <button
                       type="button"
                       onClick={() => {
                         const score = Math.max(0, Math.min(100, Number(bulkQuickScore) || 0));
-                        const next: typeof massalNilaiState = {};
+                        const next: Record<string, DaftarNilaiRowDraft> = {};
                         siswaInMassalKelas.forEach(s => {
-                          const cur = massalNilaiState[s.id];
-                          next[s.id] = {
-                            formatif: score,
-                            sumatif: score,
-                            akhir: score,
-                            capaian: cur?.capaian || `Menunjukkan penguasaan ${score >= 88 ? 'sangat baik' : score >= 78 ? 'baik' : 'cukup'} dalam capaian pembelajaran ${inputMassalMapel}.`
-                          };
+                          const cur = massalNilaiState[s.id] || getEmptyDaftarNilaiRow(inputMassalMapel);
+                          if (bulkQuickTarget === 'all') {
+                            next[s.id] = {
+                              ...cur,
+                              materi1: score,
+                              materi2: score,
+                              materi3: score,
+                              bab1: score,
+                              bab2: score,
+                              bab3: score,
+                              ujianPraktik: score,
+                              sts: score,
+                              sas: score,
+                              nilaiRaportManual: null
+                            };
+                          } else {
+                            next[s.id] = {
+                              ...cur,
+                              [bulkQuickTarget]: score,
+                              nilaiRaportManual: null
+                            };
+                          }
                         });
                         setMassalNilaiState(next);
                         showToast(`Nilai ${score} diterapkan ke ${siswaInMassalKelas.length} siswa.`);
                       }}
-                      className="px-3 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                      className="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Terapkan ke Semua
                     </button>
+
+                    {tpList.some(tp => tp.mataPelajaran.trim().toLowerCase() === inputMassalMapel.trim().toLowerCase()) && (
+                      <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200 dark:border-slate-700">
+                        <select
+                          value={selectedMassalTpId}
+                          onChange={e => setSelectedMassalTpId(e.target.value)}
+                          className="max-w-[200px] py-1.5 px-2.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white cursor-pointer"
+                        >
+                          <option value="">Pilih Tujuan Pembelajaran...</option>
+                          {tpList
+                            .filter(tp => tp.mataPelajaran.trim().toLowerCase() === inputMassalMapel.trim().toLowerCase())
+                            .map(tp => (
+                              <option key={tp.id} value={tp.id}>
+                                {tp.tingkatKelas} ({tp.semester}) · {tp.tujuanPembelajaran.slice(0, 38)}...
+                              </option>
+                            ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const matchedTp = tpList.find(t => t.id === selectedMassalTpId);
+                            if (!matchedTp) {
+                              showToast('Pilih Tujuan Pembelajaran terlebih dahulu.');
+                              return;
+                            }
+                            const next: Record<string, DaftarNilaiRowDraft> = {};
+                            siswaInMassalKelas.forEach(s => {
+                              const cur = massalNilaiState[s.id] || getEmptyDaftarNilaiRow(inputMassalMapel);
+                              next[s.id] = { ...cur, capaian: matchedTp.tujuanPembelajaran };
+                            });
+                            setMassalNilaiState(next);
+                            showToast(`Tujuan Pembelajaran diterapkan ke ${siswaInMassalKelas.length} siswa.`);
+                          }}
+                          className="px-3 py-1.5 text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          Terapkan TP
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Quick Apply Tujuan Pembelajaran */}
-                  {tpList.some(tp => tp.mataPelajaran.trim().toLowerCase() === inputMassalMapel.trim().toLowerCase()) && (
-                    <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200 dark:border-slate-700">
-                      <select
-                        value={selectedMassalTpId}
-                        onChange={e => setSelectedMassalTpId(e.target.value)}
-                        className="max-w-[210px] py-2 px-2.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white cursor-pointer"
-                      >
-                        <option value="">Pilih Tujuan Pembelajaran...</option>
-                        {tpList
-                          .filter(tp => tp.mataPelajaran.trim().toLowerCase() === inputMassalMapel.trim().toLowerCase())
-                          .map(tp => (
-                            <option key={tp.id} value={tp.id}>
-                              {tp.tingkatKelas} ({tp.semester}) · {tp.tujuanPembelajaran.slice(0, 42)}...
-                            </option>
-                          ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const matchedTp = tpList.find(t => t.id === selectedMassalTpId);
-                          if (!matchedTp) {
-                            showToast('Pilih Tujuan Pembelajaran terlebih dahulu.');
-                            return;
-                          }
-                          const next: typeof massalNilaiState = {};
-                          siswaInMassalKelas.forEach(s => {
-                            const cur = massalNilaiState[s.id] || {
-                              formatif: 85,
-                              sumatif: 87,
-                              akhir: 86,
-                              capaian: '',
-                            };
-                            next[s.id] = {
-                              ...cur,
-                              capaian: matchedTp.tujuanPembelajaran,
-                            };
-                          });
-                          setMassalNilaiState(next);
-                          showToast(`Tujuan Pembelajaran diterapkan ke capaian kompetensi ${siswaInMassalKelas.length} siswa.`);
-                        }}
-                        className="px-3 py-2 text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        Terapkan TP
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <button
-                    type="button"
-                    onClick={handleSaveMassalNilai}
-                    className="px-4 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    <span>Simpan Nilai Semua Siswa</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowMassalCapaian(prev => !prev)}
+                      className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                        showMassalCapaian
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {showMassalCapaian ? 'Sembunyikan Kolom Capaian' : 'Tampilkan Kolom Capaian'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const emptyMap: Record<string, DaftarNilaiRowDraft> = {};
+                        siswaInMassalKelas.forEach(s => {
+                          emptyMap[s.id] = getEmptyDaftarNilaiRow(inputMassalMapel);
+                        });
+                        setMassalNilaiState(emptyMap);
+                        showToast('Seluruh sel nilai di tabel dikosongkan (belum disimpan ke database).');
+                      }}
+                      className="px-3 py-1.5 text-xs font-semibold bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 rounded-lg transition-colors cursor-pointer"
+                    >
+                      Kosongkan Tabel
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              {/* Table Input Massal */}
-              <div className="bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+              {/* Table Input Massal matching DAFTAR NILAI PDF */}
+              <div className="bg-white dark:bg-slate-900/60 rounded-xl border border-slate-300 dark:border-slate-700 overflow-hidden shadow-sm">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
+                  <table className="w-full text-xs border-collapse">
                     <thead>
-                      <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px]">
-                        <th className="py-3 px-4 w-12 text-center">No</th>
-                        <th className="py-3 px-4 w-60">Nama Siswa</th>
-                        <th className="py-3 px-4 w-28 text-center">Formatif (40%)</th>
-                        <th className="py-3 px-4 w-28 text-center">Sumatif (60%)</th>
-                        <th className="py-3 px-4 w-32 text-center">Nilai Akhir (Manual)</th>
-                        <th className="py-3 px-4 w-20 text-center">Predikat</th>
-                        <th className="py-3 px-4">Deskripsi Capaian Kompetensi (Kurikulum Merdeka)</th>
+                      <tr className="bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-bold text-[11px]">
+                        <th rowSpan={2} className="py-2.5 px-2 w-10 text-center border border-slate-300 dark:border-slate-700">
+                          No
+                        </th>
+                        <th rowSpan={2} className="py-2.5 px-3 min-w-[190px] text-center border border-slate-300 dark:border-slate-700">
+                          Nama Siswa
+                        </th>
+                        <th colSpan={3} className="py-2 px-2 text-center border border-slate-300 dark:border-slate-700">
+                          Formatif Harian
+                        </th>
+                        <th rowSpan={2} className="py-2 px-2 w-24 text-center border border-slate-300 dark:border-slate-700 leading-tight">
+                          Rata-rata Nilai Formatif Harian
+                        </th>
+                        <th colSpan={3} className="py-2 px-2 text-center border border-slate-300 dark:border-slate-700">
+                          Sumatif Harian
+                        </th>
+                        <th rowSpan={2} className="py-2 px-2 w-24 text-center border border-slate-300 dark:border-slate-700 leading-tight">
+                          Rata-rata Nilai Sumatif Harian
+                        </th>
+                        <th colSpan={2} className="py-2 px-2 text-center border border-slate-300 dark:border-slate-700 bg-sky-200/80 dark:bg-sky-900/60 text-slate-900 dark:text-sky-100">
+                          Ketuntasan
+                        </th>
+                        <th rowSpan={2} className="py-2 px-2 w-20 text-center border border-slate-300 dark:border-slate-700 leading-tight">
+                          Ujian Praktik
+                        </th>
+                        <th rowSpan={2} className="py-2 px-2 w-24 text-center border border-slate-300 dark:border-slate-700 leading-tight">
+                          Nilai Sumatif Tengah Semester (STS)
+                        </th>
+                        <th rowSpan={2} className="py-2 px-2 w-24 text-center border border-slate-300 dark:border-slate-700 leading-tight">
+                          Nilai Sumatif Akhir Semester (SAS)
+                        </th>
+                        <th rowSpan={2} className="py-2 px-2 w-20 text-center border border-slate-300 dark:border-slate-700 leading-tight">
+                          Nilai Raport
+                        </th>
+                        {showMassalCapaian && (
+                          <th rowSpan={2} className="py-2 px-3 min-w-[220px] text-center border border-slate-300 dark:border-slate-700">
+                            Capaian Kompetensi
+                          </th>
+                        )}
+                      </tr>
+                      <tr className="text-[11px] font-semibold">
+                        <th className="py-1.5 px-1.5 w-16 text-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">
+                          Materi 1
+                        </th>
+                        <th className="py-1.5 px-1.5 w-16 text-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">
+                          Materi 2
+                        </th>
+                        <th className="py-1.5 px-1.5 w-16 text-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">
+                          Materi 3
+                        </th>
+                        <th className="py-1.5 px-1.5 w-16 text-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">
+                          Bab 1
+                        </th>
+                        <th className="py-1.5 px-1.5 w-16 text-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">
+                          Bab 2
+                        </th>
+                        <th className="py-1.5 px-1.5 w-16 text-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">
+                          Bab 3
+                        </th>
+                        <th className="py-1.5 px-2 w-16 text-center border border-slate-300 dark:border-slate-700 bg-sky-200/80 dark:bg-sky-900/60 text-slate-900 dark:text-sky-100">
+                          Tuntas
+                        </th>
+                        <th className="py-1.5 px-2 w-20 text-center border border-slate-300 dark:border-slate-700 bg-sky-200/80 dark:bg-sky-900/60 text-slate-900 dark:text-sky-100">
+                          Tidak Tuntas
+                        </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tbody>
                       {siswaInMassalKelas.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="py-10 text-center space-y-2">
+                          <td colSpan={showMassalCapaian ? 17 : 16} className="py-10 text-center space-y-2 border border-slate-200 dark:border-slate-800">
                             <div className="text-slate-400">
                               Tidak ada siswa yang terdaftar di kelas <span className="font-semibold text-slate-200">{inputMassalKelas}</span>.
                             </div>
@@ -3234,114 +4166,245 @@ export const RaporView: React.FC<RaporViewProps> = ({
                         </tr>
                       ) : (
                         siswaInMassalKelas.map((s, idx) => {
-                          const current = massalNilaiState[s.id] || {
-                            formatif: 85,
-                            sumatif: 87,
-                            akhir: 86,
-                            capaian: `Menunjukkan penguasaan sangat baik dalam capaian pembelajaran ${inputMassalMapel}.`
+                          const current = massalNilaiState[s.id] || getEmptyDaftarNilaiRow(inputMassalMapel);
+                          const metrics = computeDaftarNilaiMetrics(current, customInputKkm);
+
+                          const updateField = (
+                            field: keyof Omit<DaftarNilaiRowDraft, 'capaian'>,
+                            rawValue: string
+                          ) => {
+                            const parsed = toNullableScore(rawValue);
+                            setMassalNilaiState(prev => {
+                              const prevRow = prev[s.id] || getEmptyDaftarNilaiRow(inputMassalMapel);
+                              return {
+                                ...prev,
+                                [s.id]: {
+                                  ...prevRow,
+                                  [field]: parsed,
+                                  ...(field !== 'nilaiRaportManual' ? { nilaiRaportManual: null } : {})
+                                }
+                              };
+                            });
                           };
-                          const pred = current.akhir >= 88 ? 'A' : current.akhir >= 78 ? 'B' : current.akhir >= 68 ? 'C' : 'D';
+
+                          const scoreInputClass =
+                            'w-full h-8 text-center px-1 bg-transparent hover:bg-slate-100/70 dark:hover:bg-slate-800/70 focus:bg-white dark:focus:bg-slate-800 border border-transparent focus:border-blue-500 rounded font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-white focus:outline-none';
+
                           return (
-                            <tr key={s.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
-                              <td className="py-3 px-4 text-center font-mono tabular-nums text-slate-400">{idx + 1}</td>
-                              <td className="py-3 px-4">
-                                <span className="font-bold text-slate-900 dark:text-white block">{s.nama}</span>
-                                <span className="text-[11px] text-slate-400 font-mono">NISN: {s.nisn} · {s.kelas}</span>
+                            <tr key={s.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                              <td className="py-1.5 px-2 text-center font-mono tabular-nums text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
+                                {idx + 1}
                               </td>
-                              <td className="py-3 px-4 text-center">
+                              <td className="py-1.5 px-3 text-left border border-slate-300 dark:border-slate-700">
+                                <span className="font-semibold text-slate-900 dark:text-white block leading-snug">{s.nama}</span>
+                                <span className="text-[10px] text-slate-400 font-mono">
+                                  {s.nisn || s.nis} · {s.kelas}
+                                </span>
+                              </td>
+                              <td className="p-0.5 border border-slate-300 dark:border-slate-700">
                                 <input
                                   type="number"
                                   min="0"
                                   max="100"
-                                  value={current.formatif}
-                                  onChange={e => {
-                                    const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-                                    const newAkhir = Math.round((val * 0.4) + (current.sumatif * 0.6));
-                                    setMassalNilaiState(prev => ({
-                                      ...prev,
-                                      [s.id]: {
-                                        ...current,
-                                        formatif: val,
-                                        akhir: newAkhir
-                                      }
-                                    }));
-                                  }}
-                                  className="w-20 text-center py-1.5 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono tabular-nums font-bold text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
+                                  placeholder="-"
+                                  value={current.materi1 ?? ''}
+                                  onChange={e => updateField('materi1', e.target.value)}
+                                  className={scoreInputClass}
                                 />
                               </td>
-                              <td className="py-3 px-4 text-center">
+                              <td className="p-0.5 border border-slate-300 dark:border-slate-700">
                                 <input
                                   type="number"
                                   min="0"
                                   max="100"
-                                  value={current.sumatif}
-                                  onChange={e => {
-                                    const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-                                    const newAkhir = Math.round((current.formatif * 0.4) + (val * 0.6));
-                                    setMassalNilaiState(prev => ({
-                                      ...prev,
-                                      [s.id]: {
-                                        ...current,
-                                        sumatif: val,
-                                        akhir: newAkhir
-                                      }
-                                    }));
-                                  }}
-                                  className="w-20 text-center py-1.5 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono tabular-nums font-bold text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
+                                  placeholder="-"
+                                  value={current.materi2 ?? ''}
+                                  onChange={e => updateField('materi2', e.target.value)}
+                                  className={scoreInputClass}
                                 />
                               </td>
-                              <td className="py-3 px-4 text-center">
+                              <td className="p-0.5 border border-slate-300 dark:border-slate-700">
                                 <input
                                   type="number"
                                   min="0"
                                   max="100"
-                                  value={current.akhir}
-                                  onChange={e => {
-                                    const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-                                    setMassalNilaiState(prev => ({
-                                      ...prev,
-                                      [s.id]: {
-                                        ...current,
-                                        akhir: val
-                                      }
-                                    }));
-                                  }}
-                                  className={`w-20 text-center py-1.5 px-2 border rounded-lg font-mono tabular-nums font-extrabold focus:outline-none focus:border-blue-500 ${
-                                    current.akhir >= 88
-                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
-                                      : current.akhir >= 78
-                                      ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800'
-                                      : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                                  placeholder="-"
+                                  value={current.materi3 ?? ''}
+                                  onChange={e => updateField('materi3', e.target.value)}
+                                  className={scoreInputClass}
+                                />
+                              </td>
+                              <td className="py-1.5 px-2 text-center font-mono tabular-nums font-bold text-slate-800 dark:text-slate-100 bg-slate-50/70 dark:bg-slate-800/40 border border-slate-300 dark:border-slate-700">
+                                {formatDaftarScore(metrics.rataFormatif)}
+                              </td>
+                              <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  placeholder="-"
+                                  value={current.bab1 ?? ''}
+                                  onChange={e => updateField('bab1', e.target.value)}
+                                  className={scoreInputClass}
+                                />
+                              </td>
+                              <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  placeholder="-"
+                                  value={current.bab2 ?? ''}
+                                  onChange={e => updateField('bab2', e.target.value)}
+                                  className={scoreInputClass}
+                                />
+                              </td>
+                              <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  placeholder="-"
+                                  value={current.bab3 ?? ''}
+                                  onChange={e => updateField('bab3', e.target.value)}
+                                  className={scoreInputClass}
+                                />
+                              </td>
+                              <td className="py-1.5 px-2 text-center font-mono tabular-nums font-bold text-slate-800 dark:text-slate-100 bg-slate-50/70 dark:bg-slate-800/40 border border-slate-300 dark:border-slate-700">
+                                {formatDaftarScore(metrics.rataSumatif)}
+                              </td>
+                              <td className="py-1.5 px-2 text-center font-bold border border-slate-300 dark:border-slate-700 bg-sky-100/75 dark:bg-sky-950/45 text-emerald-700 dark:text-emerald-300">
+                                {metrics.isTuntas ? '✓' : ''}
+                              </td>
+                              <td className="py-1.5 px-2 text-center font-bold border border-slate-300 dark:border-slate-700 bg-sky-100/75 dark:bg-sky-950/45 text-rose-600 dark:text-rose-400">
+                                {metrics.isTidakTuntas ? '✓' : ''}
+                              </td>
+                              <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  placeholder="-"
+                                  value={current.ujianPraktik ?? ''}
+                                  onChange={e => updateField('ujianPraktik', e.target.value)}
+                                  className={scoreInputClass}
+                                />
+                              </td>
+                              <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  placeholder="-"
+                                  value={current.sts ?? ''}
+                                  onChange={e => updateField('sts', e.target.value)}
+                                  className={scoreInputClass}
+                                />
+                              </td>
+                              <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  placeholder="-"
+                                  value={current.sas ?? ''}
+                                  onChange={e => updateField('sas', e.target.value)}
+                                  className={scoreInputClass}
+                                />
+                              </td>
+                              <td className="p-0.5 border border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/30">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  placeholder="-"
+                                  value={metrics.nilaiRaport ?? ''}
+                                  onChange={e => updateField('nilaiRaportManual', e.target.value)}
+                                  title="Dihitung otomatis dari rata-rata komponen terisi, atau isi manual untuk menyesuaikan"
+                                  className={`w-full h-8 text-center px-1 rounded font-mono tabular-nums text-xs font-extrabold focus:outline-none border ${
+                                    metrics.nilaiRaport === null
+                                      ? 'bg-transparent border-transparent text-slate-400 focus:border-blue-500'
+                                      : metrics.nilaiRaport >= customInputKkm
+                                      ? 'bg-emerald-50/80 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                                      : 'bg-rose-50/80 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
                                   }`}
-                                  title="Dapat diubah manual secara langsung"
                                 />
                               </td>
-                              <td className="py-3 px-4 text-center font-bold text-slate-900 dark:text-white">
-                                {pred}
-                              </td>
-                              <td className="py-3 px-4">
-                                <input
-                                  type="text"
-                                  value={current.capaian}
-                                  onChange={e => {
-                                    const val = e.target.value;
-                                    setMassalNilaiState(prev => ({
-                                      ...prev,
-                                      [s.id]: {
-                                        ...current,
-                                        capaian: val
-                                      }
-                                    }));
-                                  }}
-                                  className="w-full py-1.5 px-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500"
-                                  placeholder="Tuliskan capaian kompetensi..."
-                                />
-                              </td>
+                              {showMassalCapaian && (
+                                <td className="p-1 border border-slate-300 dark:border-slate-700">
+                                  <input
+                                    type="text"
+                                    value={current.capaian}
+                                    onChange={e => {
+                                      const val = e.target.value;
+                                      setMassalNilaiState(prev => ({
+                                        ...prev,
+                                        [s.id]: { ...current, capaian: val }
+                                      }));
+                                    }}
+                                    className="w-full py-1 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500"
+                                    placeholder="Tuliskan capaian kompetensi..."
+                                  />
+                                </td>
+                              )}
                             </tr>
                           );
                         })
                       )}
                     </tbody>
+                    {siswaInMassalKelas.length > 0 && (
+                      <tfoot>
+                        <tr className="bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white font-extrabold text-xs">
+                          <td className="py-2.5 px-2 text-center border border-slate-300 dark:border-slate-700"></td>
+                          <td className="py-2.5 px-3 text-center border border-slate-300 dark:border-slate-700">Jumlah</td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">
+                            {formatDaftarSum(massalTableSummary.sumMateri1)}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">
+                            {formatDaftarSum(massalTableSummary.sumMateri2)}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">
+                            {formatDaftarSum(massalTableSummary.sumMateri3)}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">
+                            {formatDaftarSum(massalTableSummary.sumRataFormatif)}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">
+                            {formatDaftarSum(massalTableSummary.sumBab1)}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">
+                            {formatDaftarSum(massalTableSummary.sumBab2)}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">
+                            {formatDaftarSum(massalTableSummary.sumBab3)}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">
+                            {formatDaftarSum(massalTableSummary.sumRataSumatif)}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700 bg-sky-200/80 dark:bg-sky-900/60 text-emerald-800 dark:text-emerald-200">
+                            {massalTableSummary.countTuntas}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700 bg-sky-200/80 dark:bg-sky-900/60 text-rose-800 dark:text-rose-200">
+                            {massalTableSummary.countTidakTuntas}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">
+                            {formatDaftarSum(massalTableSummary.sumPraktik)}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">
+                            {formatDaftarSum(massalTableSummary.sumSts)}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">
+                            {formatDaftarSum(massalTableSummary.sumSas)}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">
+                            {formatDaftarSum(massalTableSummary.sumRaport)}
+                          </td>
+                          {showMassalCapaian && (
+                            <td className="py-2.5 px-3 border border-slate-300 dark:border-slate-700"></td>
+                          )}
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
               </div>
@@ -3387,6 +4450,43 @@ export const RaporView: React.FC<RaporViewProps> = ({
                       ))}
                     </select>
                   </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Semester:</label>
+                    <select
+                      value={manualRaporDraft?.semester || selectedSemester}
+                      onChange={e => {
+                        const nextSem = e.target.value as 'Ganjil' | 'Genap';
+                        setSelectedSemester(nextSem);
+                        if (manualRaporDraft) {
+                          setManualRaporDraft({ ...manualRaporDraft, semester: nextSem });
+                        }
+                      }}
+                      className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                    >
+                      <option value="Ganjil">Ganjil</option>
+                      <option value="Genap">Genap</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Tahun Ajaran:</label>
+                    <select
+                      value={manualRaporDraft?.tahunAjaran || selectedTahunAjaran}
+                      onChange={e => {
+                        const nextTA = e.target.value;
+                        setSelectedTahunAjaran(nextTA);
+                        if (manualRaporDraft) {
+                          setManualRaporDraft({ ...manualRaporDraft, tahunAjaran: nextTA });
+                        }
+                      }}
+                      className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-semibold cursor-pointer"
+                    >
+                      {availableTahunAjaranList.map(ta => (
+                        <option key={ta} value={ta}>{ta}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 {manualRaporDraft && (
@@ -3413,8 +4513,8 @@ export const RaporView: React.FC<RaporViewProps> = ({
 
               {manualRaporDraft ? (
                 <div className="space-y-4">
-                  {/* Nilai Semua Mata Pelajaran (Editable + Tambah/Hapus Baris) */}
-                  <div className="bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+                  {/* Nilai Semua Mata Pelajaran (Sesuai Format Daftar Nilai) */}
+                  <div className="bg-white dark:bg-slate-900/60 rounded-xl border border-slate-300 dark:border-slate-700 overflow-hidden shadow-sm">
                     <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-800/40">
                       <div className="text-xs font-bold text-slate-900 dark:text-white">
                         Daftar Nilai Mata Pelajaran — {manualRaporDraft.siswaNama} ({manualRaporDraft.nilaiMapel.length} Mapel)
@@ -3436,11 +4536,20 @@ export const RaporView: React.FC<RaporViewProps> = ({
                               namaMapel: name,
                               kelompok: 'Kelompok A (Umum / Wajib)',
                               kkm: 75,
-                              nilaiFormatif: 85,
-                              nilaiSumatif: 85,
-                              nilaiAkhir: 85,
+                              nilaiFormatif: 0,
+                              nilaiSumatif: 0,
+                              nilaiAkhir: 0,
                               capaianKompetensi: `Menunjukkan pemahaman baik dalam capaian pembelajaran ${name}.`,
-                              predikat: 'B'
+                              predikat: 'D',
+                              formatifMateri1: null,
+                              formatifMateri2: null,
+                              formatifMateri3: null,
+                              sumatifBab1: null,
+                              sumatifBab2: null,
+                              sumatifBab3: null,
+                              ujianPraktik: null,
+                              nilaiSts: null,
+                              nilaiSas: null
                             };
                             setManualRaporDraft({
                               ...manualRaporDraft,
@@ -3457,131 +4566,310 @@ export const RaporView: React.FC<RaporViewProps> = ({
                     </div>
 
                     <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs border-collapse">
+                      <table className="w-full text-xs border-collapse">
                         <thead>
-                          <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px]">
-                            <th className="py-2.5 px-3 w-10 text-center">No</th>
-                            <th className="py-2.5 px-3 w-52">Mata Pelajaran</th>
-                            <th className="py-2.5 px-2 w-24 text-center">Formatif</th>
-                            <th className="py-2.5 px-2 w-24 text-center">Sumatif</th>
-                            <th className="py-2.5 px-2 w-24 text-center">Nilai Akhir</th>
-                            <th className="py-2.5 px-2 w-20 text-center">Predikat</th>
-                            <th className="py-2.5 px-3">Capaian Kompetensi</th>
-                            <th className="py-2.5 px-2 w-12 text-center">Hapus</th>
+                          <tr className="bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-bold text-[11px]">
+                            <th rowSpan={2} className="py-2.5 px-2 w-10 text-center border border-slate-300 dark:border-slate-700">No</th>
+                            <th rowSpan={2} className="py-2.5 px-3 min-w-[180px] text-center border border-slate-300 dark:border-slate-700">Mata Pelajaran</th>
+                            <th colSpan={3} className="py-2 px-2 text-center border border-slate-300 dark:border-slate-700">Formatif Harian</th>
+                            <th rowSpan={2} className="py-2 px-2 w-24 text-center border border-slate-300 dark:border-slate-700 leading-tight">Rata-rata Nilai Formatif Harian</th>
+                            <th colSpan={3} className="py-2 px-2 text-center border border-slate-300 dark:border-slate-700">Sumatif Harian</th>
+                            <th rowSpan={2} className="py-2 px-2 w-24 text-center border border-slate-300 dark:border-slate-700 leading-tight">Rata-rata Nilai Sumatif Harian</th>
+                            <th colSpan={2} className="py-2 px-2 text-center border border-slate-300 dark:border-slate-700 bg-sky-200/80 dark:bg-sky-900/60 text-slate-900 dark:text-sky-100">Ketuntasan</th>
+                            <th rowSpan={2} className="py-2 px-2 w-20 text-center border border-slate-300 dark:border-slate-700 leading-tight">Ujian Praktik</th>
+                            <th rowSpan={2} className="py-2 px-2 w-24 text-center border border-slate-300 dark:border-slate-700 leading-tight">Nilai Sumatif Tengah Semester (STS)</th>
+                            <th rowSpan={2} className="py-2 px-2 w-24 text-center border border-slate-300 dark:border-slate-700 leading-tight">Nilai Sumatif Akhir Semester (SAS)</th>
+                            <th rowSpan={2} className="py-2 px-2 w-20 text-center border border-slate-300 dark:border-slate-700 leading-tight">Nilai Raport</th>
+                            <th rowSpan={2} className="py-2 px-2 w-12 text-center border border-slate-300 dark:border-slate-700">Hapus</th>
+                          </tr>
+                          <tr className="text-[11px] font-semibold">
+                            <th className="py-1.5 px-1.5 w-14 text-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">Materi 1</th>
+                            <th className="py-1.5 px-1.5 w-14 text-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">Materi 2</th>
+                            <th className="py-1.5 px-1.5 w-14 text-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">Materi 3</th>
+                            <th className="py-1.5 px-1.5 w-14 text-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">Bab 1</th>
+                            <th className="py-1.5 px-1.5 w-14 text-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">Bab 2</th>
+                            <th className="py-1.5 px-1.5 w-14 text-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">Bab 3</th>
+                            <th className="py-1.5 px-2 w-16 text-center border border-slate-300 dark:border-slate-700 bg-sky-200/80 dark:bg-sky-900/60 text-slate-900 dark:text-sky-100">Tuntas</th>
+                            <th className="py-1.5 px-2 w-20 text-center border border-slate-300 dark:border-slate-700 bg-sky-200/80 dark:bg-sky-900/60 text-slate-900 dark:text-sky-100">Tidak Tuntas</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                          {manualRaporDraft.nilaiMapel.map((m, idx) => (
-                            <tr key={m.mapelId} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                              <td className="py-2.5 px-3 text-center font-mono tabular-nums text-slate-400">{idx + 1}</td>
-                              <td className="py-2.5 px-3">
-                                <input
-                                  type="text"
-                                  value={m.namaMapel}
-                                  onChange={e => {
-                                    const updated = [...manualRaporDraft.nilaiMapel];
-                                    updated[idx] = { ...m, namaMapel: e.target.value };
-                                    setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
-                                  }}
-                                  className="w-full py-1.5 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-semibold text-slate-900 dark:text-white"
-                                />
-                              </td>
-                              <td className="py-2.5 px-2 text-center">
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max="100"
-                                  value={m.nilaiFormatif}
-                                  onChange={e => {
-                                    const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-                                    const akhir = Math.round((val * 0.4) + (m.nilaiSumatif * 0.6));
-                                    const predikat: 'A' | 'B' | 'C' | 'D' = akhir >= 88 ? 'A' : akhir >= 78 ? 'B' : akhir >= 68 ? 'C' : 'D';
-                                    const updated = [...manualRaporDraft.nilaiMapel];
-                                    updated[idx] = { ...m, nilaiFormatif: val, nilaiAkhir: akhir, predikat };
-                                    setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
-                                  }}
-                                  className="w-16 text-center py-1.5 px-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono tabular-nums font-bold text-slate-900 dark:text-white"
-                                />
-                              </td>
-                              <td className="py-2.5 px-2 text-center">
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max="100"
-                                  value={m.nilaiSumatif}
-                                  onChange={e => {
-                                    const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-                                    const akhir = Math.round((m.nilaiFormatif * 0.4) + (val * 0.6));
-                                    const predikat: 'A' | 'B' | 'C' | 'D' = akhir >= 88 ? 'A' : akhir >= 78 ? 'B' : akhir >= 68 ? 'C' : 'D';
-                                    const updated = [...manualRaporDraft.nilaiMapel];
-                                    updated[idx] = { ...m, nilaiSumatif: val, nilaiAkhir: akhir, predikat };
-                                    setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
-                                  }}
-                                  className="w-16 text-center py-1.5 px-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono tabular-nums font-bold text-slate-900 dark:text-white"
-                                />
-                              </td>
-                              <td className="py-2.5 px-2 text-center">
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max="100"
-                                  value={m.nilaiAkhir}
-                                  onChange={e => {
-                                    const akhir = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-                                    const predikat: 'A' | 'B' | 'C' | 'D' = akhir >= 88 ? 'A' : akhir >= 78 ? 'B' : akhir >= 68 ? 'C' : 'D';
-                                    const updated = [...manualRaporDraft.nilaiMapel];
-                                    updated[idx] = { ...m, nilaiAkhir: akhir, predikat };
-                                    setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
-                                  }}
-                                  className="w-16 text-center py-1.5 px-1.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-lg font-mono tabular-nums font-extrabold text-blue-700 dark:text-blue-300"
-                                />
-                              </td>
-                              <td className="py-2.5 px-2 text-center">
-                                <select
-                                  value={m.predikat}
-                                  onChange={e => {
-                                    const updated = [...manualRaporDraft.nilaiMapel];
-                                    updated[idx] = { ...m, predikat: e.target.value as 'A' | 'B' | 'C' | 'D' };
-                                    setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
-                                  }}
-                                  className="py-1.5 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-bold text-slate-900 dark:text-white"
-                                >
-                                  <option value="A">A</option>
-                                  <option value="B">B</option>
-                                  <option value="C">C</option>
-                                  <option value="D">D</option>
-                                </select>
-                              </td>
-                              <td className="py-2.5 px-3">
-                                <input
-                                  type="text"
-                                  value={m.capaianKompetensi}
-                                  onChange={e => {
-                                    const updated = [...manualRaporDraft.nilaiMapel];
-                                    updated[idx] = { ...m, capaianKompetensi: e.target.value };
-                                    setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
-                                  }}
-                                  className="w-full py-1.5 px-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-200"
-                                />
-                              </td>
-                              <td className="py-2.5 px-2 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setManualRaporDraft({
-                                      ...manualRaporDraft,
-                                      nilaiMapel: manualRaporDraft.nilaiMapel.filter((_, i) => i !== idx)
-                                    });
-                                  }}
-                                  className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer"
-                                  title="Hapus Mata Pelajaran"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
+                        <tbody>
+                          {manualRaporDraft.nilaiMapel.map((m, idx) => {
+                            const hasGranular =
+                              m.formatifMateri1 !== undefined ||
+                              m.formatifMateri2 !== undefined ||
+                              m.formatifMateri3 !== undefined ||
+                              m.sumatifBab1 !== undefined ||
+                              m.sumatifBab2 !== undefined ||
+                              m.sumatifBab3 !== undefined ||
+                              m.ujianPraktik !== undefined ||
+                              m.nilaiSts !== undefined ||
+                              m.nilaiSas !== undefined;
+                            const m1 = hasGranular ? toNullableScore(m.formatifMateri1) : toNullableScore(m.nilaiFormatif);
+                            const m2 = hasGranular ? toNullableScore(m.formatifMateri2) : null;
+                            const m3 = hasGranular ? toNullableScore(m.formatifMateri3) : null;
+                            const b1 = hasGranular ? toNullableScore(m.sumatifBab1) : toNullableScore(m.nilaiSumatif);
+                            const b2 = hasGranular ? toNullableScore(m.sumatifBab2) : null;
+                            const b3 = hasGranular ? toNullableScore(m.sumatifBab3) : null;
+                            const up = hasGranular ? toNullableScore(m.ujianPraktik) : null;
+                            const sts = hasGranular ? toNullableScore(m.nilaiSts) : null;
+                            const sas = hasGranular ? toNullableScore(m.nilaiSas) : null;
+
+                            const rowMetrics = computeDaftarNilaiMetrics(
+                              {
+                                materi1: m1,
+                                materi2: m2,
+                                materi3: m3,
+                                bab1: b1,
+                                bab2: b2,
+                                bab3: b3,
+                                ujianPraktik: up,
+                                sts,
+                                sas,
+                                nilaiRaportManual:
+                                  hasGranular || (m.nilaiAkhir > 0 && m.nilaiAkhir !== Math.round(((m1 || 0) + (b1 || 0)) / 2))
+                                    ? m.nilaiAkhir
+                                    : null
+                              },
+                              m.kkm || 75
+                            );
+                            const displayRaport =
+                              rowMetrics.nilaiRaport !== null ? rowMetrics.nilaiRaport : m.nilaiAkhir > 0 ? m.nilaiAkhir : null;
+                            const isRowTuntas = displayRaport !== null && displayRaport >= (m.kkm || 75);
+                            const isRowTidakTuntas = displayRaport !== null && displayRaport < (m.kkm || 75);
+
+                            const updateManualComponent = (
+                              patch: Partial<{
+                                formatifMateri1: number | null;
+                                formatifMateri2: number | null;
+                                formatifMateri3: number | null;
+                                sumatifBab1: number | null;
+                                sumatifBab2: number | null;
+                                sumatifBab3: number | null;
+                                ujianPraktik: number | null;
+                                nilaiSts: number | null;
+                                nilaiSas: number | null;
+                              }>
+                            ) => {
+                              const nextM1 = patch.formatifMateri1 !== undefined ? patch.formatifMateri1 : m1;
+                              const nextM2 = patch.formatifMateri2 !== undefined ? patch.formatifMateri2 : m2;
+                              const nextM3 = patch.formatifMateri3 !== undefined ? patch.formatifMateri3 : m3;
+                              const nextB1 = patch.sumatifBab1 !== undefined ? patch.sumatifBab1 : b1;
+                              const nextB2 = patch.sumatifBab2 !== undefined ? patch.sumatifBab2 : b2;
+                              const nextB3 = patch.sumatifBab3 !== undefined ? patch.sumatifBab3 : b3;
+                              const nextUp = patch.ujianPraktik !== undefined ? patch.ujianPraktik : up;
+                              const nextSts = patch.nilaiSts !== undefined ? patch.nilaiSts : sts;
+                              const nextSas = patch.nilaiSas !== undefined ? patch.nilaiSas : sas;
+
+                              const nextMetrics = computeDaftarNilaiMetrics(
+                                {
+                                  materi1: nextM1,
+                                  materi2: nextM2,
+                                  materi3: nextM3,
+                                  bab1: nextB1,
+                                  bab2: nextB2,
+                                  bab3: nextB3,
+                                  ujianPraktik: nextUp,
+                                  sts: nextSts,
+                                  sas: nextSas
+                                },
+                                m.kkm || 75
+                              );
+
+                              const fScore = nextMetrics.rataFormatif !== null ? Math.round(nextMetrics.rataFormatif) : 0;
+                              const sParts = [nextMetrics.rataSumatif, nextUp, nextSts, nextSas].filter((v): v is number => v !== null);
+                              const sScore = sParts.length > 0 ? Math.round(sParts.reduce((a, b) => a + b, 0) / sParts.length) : 0;
+                              const aScore = nextMetrics.nilaiRaport !== null ? Math.round(nextMetrics.nilaiRaport) : 0;
+
+                              const updatedList = [...manualRaporDraft.nilaiMapel];
+                              updatedList[idx] = {
+                                ...m,
+                                formatifMateri1: nextM1,
+                                formatifMateri2: nextM2,
+                                formatifMateri3: nextM3,
+                                sumatifBab1: nextB1,
+                                sumatifBab2: nextB2,
+                                sumatifBab3: nextB3,
+                                ujianPraktik: nextUp,
+                                nilaiSts: nextSts,
+                                nilaiSas: nextSas,
+                                nilaiFormatif: fScore,
+                                nilaiSumatif: sScore,
+                                nilaiAkhir: aScore,
+                                predikat: getPredikatByScore(aScore)
+                              };
+                              setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updatedList });
+                            };
+
+                            const cellInputClass =
+                              'w-full h-8 text-center px-1 bg-transparent hover:bg-slate-100/70 dark:hover:bg-slate-800/70 focus:bg-white dark:focus:bg-slate-800 border border-transparent focus:border-blue-500 rounded font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-white focus:outline-none';
+
+                            return (
+                              <tr key={m.mapelId} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                                <td className="py-1.5 px-2 text-center font-mono tabular-nums text-slate-500 border border-slate-300 dark:border-slate-700">{idx + 1}</td>
+                                <td className="p-1 border border-slate-300 dark:border-slate-700 space-y-1">
+                                  <input
+                                    type="text"
+                                    value={m.namaMapel}
+                                    onChange={e => {
+                                      const updated = [...manualRaporDraft.nilaiMapel];
+                                      updated[idx] = { ...m, namaMapel: e.target.value };
+                                      setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
+                                    }}
+                                    className="w-full py-1 px-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded font-semibold text-slate-900 dark:text-white"
+                                  />
+                                  <select
+                                    value={
+                                      m.guruPengampuNama ??
+                                      effectiveMapelList.find(
+                                        em => em.namaMapel.trim().toLowerCase() === m.namaMapel.trim().toLowerCase()
+                                      )?.guruPengampuNama ??
+                                      ''
+                                    }
+                                    onChange={e => {
+                                      const updated = [...manualRaporDraft.nilaiMapel];
+                                      updated[idx] = { ...m, guruPengampuNama: e.target.value };
+                                      setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
+                                    }}
+                                    className="w-full py-0.5 px-1.5 bg-slate-50/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded text-[10px] text-slate-600 dark:text-slate-300 cursor-pointer"
+                                    title="Pilih Guru Mapel"
+                                  >
+                                    <option value="">Guru Mapel...</option>
+                                    {availableGuruMapelOptions.map(namaGuru => (
+                                      <option key={namaGuru} value={namaGuru}>{namaGuru}</option>
+                                    ))}
+                                  </select>
+                                </td>
+                                <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                  <input type="number" min="0" max="100" placeholder="-" value={m1 ?? ''} onChange={e => updateManualComponent({ formatifMateri1: toNullableScore(e.target.value) })} className={cellInputClass} />
+                                </td>
+                                <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                  <input type="number" min="0" max="100" placeholder="-" value={m2 ?? ''} onChange={e => updateManualComponent({ formatifMateri2: toNullableScore(e.target.value) })} className={cellInputClass} />
+                                </td>
+                                <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                  <input type="number" min="0" max="100" placeholder="-" value={m3 ?? ''} onChange={e => updateManualComponent({ formatifMateri3: toNullableScore(e.target.value) })} className={cellInputClass} />
+                                </td>
+                                <td className="py-1.5 px-2 text-center font-mono tabular-nums font-bold text-slate-800 dark:text-slate-100 bg-slate-50/70 dark:bg-slate-800/40 border border-slate-300 dark:border-slate-700">
+                                  {formatDaftarScore(rowMetrics.rataFormatif)}
+                                </td>
+                                <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                  <input type="number" min="0" max="100" placeholder="-" value={b1 ?? ''} onChange={e => updateManualComponent({ sumatifBab1: toNullableScore(e.target.value) })} className={cellInputClass} />
+                                </td>
+                                <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                  <input type="number" min="0" max="100" placeholder="-" value={b2 ?? ''} onChange={e => updateManualComponent({ sumatifBab2: toNullableScore(e.target.value) })} className={cellInputClass} />
+                                </td>
+                                <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                  <input type="number" min="0" max="100" placeholder="-" value={b3 ?? ''} onChange={e => updateManualComponent({ sumatifBab3: toNullableScore(e.target.value) })} className={cellInputClass} />
+                                </td>
+                                <td className="py-1.5 px-2 text-center font-mono tabular-nums font-bold text-slate-800 dark:text-slate-100 bg-slate-50/70 dark:bg-slate-800/40 border border-slate-300 dark:border-slate-700">
+                                  {formatDaftarScore(rowMetrics.rataSumatif)}
+                                </td>
+                                <td className="py-1.5 px-2 text-center font-bold border border-slate-300 dark:border-slate-700 bg-sky-100/75 dark:bg-sky-950/45 text-emerald-700 dark:text-emerald-300">
+                                  {isRowTuntas ? '✓' : ''}
+                                </td>
+                                <td className="py-1.5 px-2 text-center font-bold border border-slate-300 dark:border-slate-700 bg-sky-100/75 dark:bg-sky-950/45 text-rose-600 dark:text-rose-400">
+                                  {isRowTidakTuntas ? '✓' : ''}
+                                </td>
+                                <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                  <input type="number" min="0" max="100" placeholder="-" value={up ?? ''} onChange={e => updateManualComponent({ ujianPraktik: toNullableScore(e.target.value) })} className={cellInputClass} />
+                                </td>
+                                <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                  <input type="number" min="0" max="100" placeholder="-" value={sts ?? ''} onChange={e => updateManualComponent({ nilaiSts: toNullableScore(e.target.value) })} className={cellInputClass} />
+                                </td>
+                                <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                  <input type="number" min="0" max="100" placeholder="-" value={sas ?? ''} onChange={e => updateManualComponent({ nilaiSas: toNullableScore(e.target.value) })} className={cellInputClass} />
+                                </td>
+                                <td className="p-0.5 border border-slate-300 dark:border-slate-700">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max="100"
+                                    placeholder="-"
+                                    value={displayRaport ?? ''}
+                                    onChange={e => {
+                                      const val = toNullableScore(e.target.value) ?? 0;
+                                      const updated = [...manualRaporDraft.nilaiMapel];
+                                      updated[idx] = { ...m, nilaiAkhir: val, predikat: getPredikatByScore(val) };
+                                      setManualRaporDraft({ ...manualRaporDraft, nilaiMapel: updated });
+                                    }}
+                                    className="w-full h-8 text-center px-1 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded font-mono tabular-nums font-extrabold text-blue-700 dark:text-blue-300"
+                                  />
+                                </td>
+                                <td className="py-1.5 px-2 text-center border border-slate-300 dark:border-slate-700">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setManualRaporDraft({
+                                        ...manualRaporDraft,
+                                        nilaiMapel: manualRaporDraft.nilaiMapel.filter((_, i) => i !== idx)
+                                      });
+                                    }}
+                                    className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer"
+                                    title="Hapus Mata Pelajaran"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
+                        {manualRaporDraft.nilaiMapel.length > 0 && (() => {
+                          let sM1 = 0, sM2 = 0, sM3 = 0, sRF = 0, sB1 = 0, sB2 = 0, sB3 = 0, sRS = 0, cT = 0, cTT = 0, sUP = 0, sSTS = 0, sSAS = 0, sRap = 0;
+                          manualRaporDraft.nilaiMapel.forEach(m => {
+                            const hasG = m.formatifMateri1 !== undefined || m.sumatifBab1 !== undefined || m.ujianPraktik !== undefined || m.nilaiSts !== undefined || m.nilaiSas !== undefined;
+                            const rm1 = hasG ? toNullableScore(m.formatifMateri1) : toNullableScore(m.nilaiFormatif);
+                            const rm2 = hasG ? toNullableScore(m.formatifMateri2) : null;
+                            const rm3 = hasG ? toNullableScore(m.formatifMateri3) : null;
+                            const rb1 = hasG ? toNullableScore(m.sumatifBab1) : toNullableScore(m.nilaiSumatif);
+                            const rb2 = hasG ? toNullableScore(m.sumatifBab2) : null;
+                            const rb3 = hasG ? toNullableScore(m.sumatifBab3) : null;
+                            const rup = hasG ? toNullableScore(m.ujianPraktik) : null;
+                            const rsts = hasG ? toNullableScore(m.nilaiSts) : null;
+                            const rsas = hasG ? toNullableScore(m.nilaiSas) : null;
+                            const met = computeDaftarNilaiMetrics({ materi1: rm1, materi2: rm2, materi3: rm3, bab1: rb1, bab2: rb2, bab3: rb3, ujianPraktik: rup, sts: rsts, sas: rsas }, m.kkm || 75);
+                            const valR = met.nilaiRaport !== null ? met.nilaiRaport : m.nilaiAkhir > 0 ? m.nilaiAkhir : null;
+                            if (rm1 !== null) sM1 += rm1;
+                            if (rm2 !== null) sM2 += rm2;
+                            if (rm3 !== null) sM3 += rm3;
+                            if (met.rataFormatif !== null) sRF += met.rataFormatif;
+                            if (rb1 !== null) sB1 += rb1;
+                            if (rb2 !== null) sB2 += rb2;
+                            if (rb3 !== null) sB3 += rb3;
+                            if (met.rataSumatif !== null) sRS += met.rataSumatif;
+                            if (valR !== null) {
+                              sRap += valR;
+                              if (valR >= (m.kkm || 75)) cT += 1;
+                              else cTT += 1;
+                            }
+                            if (rup !== null) sUP += rup;
+                            if (rsts !== null) sSTS += rsts;
+                            if (rsas !== null) sSAS += rsas;
+                          });
+                          return (
+                            <tfoot>
+                              <tr className="bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white font-extrabold text-xs">
+                                <td className="py-2 px-2 border border-slate-300 dark:border-slate-700"></td>
+                                <td className="py-2 px-3 text-center border border-slate-300 dark:border-slate-700">Jumlah</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">{formatDaftarSum(sM1)}</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">{formatDaftarSum(sM2)}</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">{formatDaftarSum(sM3)}</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">{formatDaftarSum(Math.round(sRF * 10) / 10)}</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">{formatDaftarSum(sB1)}</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">{formatDaftarSum(sB2)}</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">{formatDaftarSum(sB3)}</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">{formatDaftarSum(Math.round(sRS * 10) / 10)}</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700 bg-sky-200/80 dark:bg-sky-900/60 text-emerald-800 dark:text-emerald-200">{cT}</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700 bg-sky-200/80 dark:bg-sky-900/60 text-rose-800 dark:text-rose-200">{cTT}</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">{formatDaftarSum(sUP)}</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">{formatDaftarSum(sSTS)}</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">{formatDaftarSum(sSAS)}</td>
+                                <td className="py-2 px-2 text-center font-mono tabular-nums border border-slate-300 dark:border-slate-700">{formatDaftarSum(sRap)}</td>
+                                <td className="py-2 px-2 border border-slate-300 dark:border-slate-700"></td>
+                              </tr>
+                            </tfoot>
+                          );
+                        })()}
                       </table>
                     </div>
                   </div>

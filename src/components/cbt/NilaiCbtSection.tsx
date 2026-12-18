@@ -16,9 +16,11 @@ import {
   RefreshCw,
   Save,
   Search,
+  Trash2,
   TrendingUp,
   Upload,
-  Users
+  Users,
+  X
 } from 'lucide-react';
 import {
   BankSoal,
@@ -38,6 +40,7 @@ interface NilaiCbtSectionProps {
   onChangeMode: (next: NilaiCbtMode) => void;
   hasilUjianList: HasilUjian[];
   onUpsertHasilUjianList: (updatedOrNewItems: HasilUjian[]) => void;
+  onDeleteHasilUjianIds?: (idsToDelete: string[]) => void;
   siswaList: Siswa[];
   rombelList: RombelKelas[];
   mapelList: MataPelajaranItem[];
@@ -230,6 +233,7 @@ export const NilaiCbtSection: React.FC<NilaiCbtSectionProps> = ({
   onChangeMode,
   hasilUjianList,
   onUpsertHasilUjianList,
+  onDeleteHasilUjianIds,
   siswaList,
   rombelList,
   mapelList,
@@ -293,7 +297,33 @@ export const NilaiCbtSection: React.FC<NilaiCbtSectionProps> = ({
 
   // Draft rows keyed by `${siswaId}` for Input Nilai
   const [draftMap, setDraftMap] = useState<Record<string, DraftInputRow>>({});
+  const [selectedDeleteSiswaIds, setSelectedDeleteSiswaIds] = useState<string[]>([]);
   const [isImporting, setIsImporting] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState<
+    | {
+        type: 'single';
+        siswaId: string;
+        siswaNama: string;
+        nis: string;
+        kelas: string;
+        nilaiDisplay: string;
+        ids: string[];
+      }
+    | {
+        type: 'selected';
+        siswaIds: string[];
+        siswaNames: string[];
+        ids: string[];
+        filledCount: number;
+      }
+    | {
+        type: 'bulk';
+        siswaIds: string[];
+        ids: string[];
+        filledCount: number;
+      }
+    | null
+  >(null);
 
   // Sync default kelas & mapel when lists populate
   useEffect(() => {
@@ -335,9 +365,10 @@ export const NilaiCbtSection: React.FC<NilaiCbtSectionProps> = ({
     return foundMapel?.kkm && foundMapel.kkm > 0 ? foundMapel.kkm : 75;
   }, [customKkmStr, mapelList, selectedMapel]);
 
-  // Latest HasilUjian per student for the selected mapel (or matching bank)
-  const hasilBySiswaForMapel = useMemo(() => {
+  // Latest HasilUjian and all matching IDs per student for the selected mapel (or matching bank)
+  const { hasilBySiswaForMapel, allMatchingHasilIdsBySiswa } = useMemo(() => {
     const map = new Map<string, HasilUjian>();
+    const idsMap = new Map<string, Set<string>>();
     const targetMapelNorm = selectedMapel.trim().toLowerCase();
 
     hasilUjianList.forEach(h => {
@@ -354,10 +385,22 @@ export const NilaiCbtSection: React.FC<NilaiCbtSectionProps> = ({
         if (!existing || new Date(h.waktuSubmit).getTime() >= new Date(existing.waktuSubmit).getTime()) {
           map.set(k, h);
         }
+        const idSet = idsMap.get(k) || new Set<string>();
+        idSet.add(h.id);
+        idsMap.set(k, idSet);
       });
     });
-    return map;
+    return { hasilBySiswaForMapel: map, allMatchingHasilIdsBySiswa: idsMap };
   }, [hasilUjianList, selectedMapel, selectedBankId, resolveHasilMapel]);
+
+  const getMatchingHasilIdsForSiswa = (s: Siswa): string[] => {
+    const combined = new Set<string>();
+    allMatchingHasilIdsBySiswa.get(s.id)?.forEach(id => combined.add(id));
+    if (s.nis) {
+      allMatchingHasilIdsBySiswa.get(s.nis)?.forEach(id => combined.add(id));
+    }
+    return Array.from(combined);
+  };
 
   // Students in selected class (or all if selectedKelas === 'Semua')
   const classStudents = useMemo(() => {
@@ -501,6 +544,177 @@ export const NilaiCbtSection: React.FC<NilaiCbtSectionProps> = ({
     } else {
       showToast(`${adjusted} nilai di bawah KKM disesuaikan ke ${resolvedKkm}. Klik "Simpan Semua Nilai" untuk menyimpan.`);
     }
+  };
+
+  // Delete single student's score/draft in Input Nilai
+  const handleRequestDeleteRow = (siswa: Siswa, draft: DraftInputRow, existing?: HasilUjian) => {
+    const matchingIds = getMatchingHasilIdsForSiswa(siswa);
+    if (matchingIds.length === 0) {
+      if (draft.nilaiStr.trim() === '' && draft.catatan.trim() === '') return;
+      setDraftMap(prev => ({
+        ...prev,
+        [siswa.id]: { nilaiStr: '', catatan: '' }
+      }));
+      showToast(`Draf nilai ${siswa.nama} dikosongkan.`);
+      return;
+    }
+
+    setDeleteConfirm({
+      type: 'single',
+      siswaId: siswa.id,
+      siswaNama: siswa.nama,
+      nis: siswa.nis || siswa.nisn || '-',
+      kelas: siswa.kelas || siswa.rombel || '-',
+      nilaiDisplay: existing ? String(existing.nilaiTotal) : draft.nilaiStr || '-',
+      ids: matchingIds
+    });
+  };
+
+  // Reset checkbox selection when switching filters/mode
+  useEffect(() => {
+    setSelectedDeleteSiswaIds([]);
+  }, [selectedKelas, selectedMapel, selectedBankId, mode]);
+
+  // Delete selected students' scores/drafts from checkboxes
+  const handleRequestDeleteSelected = (targetSiswaIds: string[]) => {
+    if (targetSiswaIds.length === 0) {
+      showToast('Pilih minimal satu siswa dengan mencentang kotak di tabel.', 'error');
+      return;
+    }
+
+    const selectedSet = new Set(targetSiswaIds);
+    const allIds = new Set<string>();
+    const affectedSiswaIds: string[] = [];
+    const affectedNames: string[] = [];
+    let filledCount = 0;
+
+    filteredClassStudents.forEach(s => {
+      if (!selectedSet.has(s.id)) return;
+      const ids = getMatchingHasilIdsForSiswa(s);
+      const draft = draftMap[s.id];
+      const hasDraft = Boolean(draft && (draft.nilaiStr.trim() !== '' || draft.catatan.trim() !== ''));
+      if (ids.length > 0 || hasDraft) {
+        affectedSiswaIds.push(s.id);
+        affectedNames.push(s.nama);
+        if (ids.length > 0 || (draft && draft.nilaiStr.trim() !== '')) {
+          filledCount += 1;
+        }
+        ids.forEach(id => allIds.add(id));
+      }
+    });
+
+    if (affectedSiswaIds.length === 0) {
+      showToast('Tidak ada nilai atau draf pada siswa yang dipilih.', 'error');
+      setSelectedDeleteSiswaIds([]);
+      return;
+    }
+
+    if (allIds.size === 0) {
+      setDraftMap(prev => {
+        const next = { ...prev };
+        affectedSiswaIds.forEach(id => {
+          next[id] = { nilaiStr: '', catatan: '' };
+        });
+        return next;
+      });
+      setSelectedDeleteSiswaIds([]);
+      showToast(`${filledCount || affectedSiswaIds.length} draf nilai terpilih berhasil dikosongkan.`);
+      return;
+    }
+
+    setDeleteConfirm({
+      type: 'selected',
+      siswaIds: affectedSiswaIds,
+      siswaNames: affectedNames,
+      ids: Array.from(allIds),
+      filledCount: filledCount || affectedSiswaIds.length
+    });
+  };
+
+  // Bulk delete scores/drafts for currently displayed students
+  const handleRequestBulkDelete = () => {
+    const allIds = new Set<string>();
+    const affectedSiswaIds: string[] = [];
+    let filledCount = 0;
+
+    filteredClassStudents.forEach(s => {
+      const ids = getMatchingHasilIdsForSiswa(s);
+      const draft = draftMap[s.id];
+      const hasDraft = Boolean(draft && (draft.nilaiStr.trim() !== '' || draft.catatan.trim() !== ''));
+      if (ids.length > 0 || hasDraft) {
+        affectedSiswaIds.push(s.id);
+        if (ids.length > 0 || (draft && draft.nilaiStr.trim() !== '')) {
+          filledCount += 1;
+        }
+        ids.forEach(id => allIds.add(id));
+      }
+    });
+
+    if (affectedSiswaIds.length === 0) {
+      showToast('Belum ada nilai yang dapat dihapus pada filter saat ini.', 'error');
+      return;
+    }
+
+    if (allIds.size === 0) {
+      setDraftMap(prev => {
+        const next = { ...prev };
+        affectedSiswaIds.forEach(id => {
+          next[id] = { nilaiStr: '', catatan: '' };
+        });
+        return next;
+      });
+      setSelectedDeleteSiswaIds([]);
+      showToast(`${filledCount || affectedSiswaIds.length} draf input nilai berhasil dikosongkan.`);
+      return;
+    }
+
+    setDeleteConfirm({
+      type: 'bulk',
+      siswaIds: affectedSiswaIds,
+      ids: Array.from(allIds),
+      filledCount
+    });
+  };
+
+  const handleConfirmDelete = () => {
+    if (!deleteConfirm) return;
+    if (deleteConfirm.ids.length > 0) {
+      onDeleteHasilUjianIds?.(deleteConfirm.ids);
+    }
+
+    if (deleteConfirm.type === 'single') {
+      const targetId = deleteConfirm.siswaId;
+      setDraftMap(prev => ({
+        ...prev,
+        [targetId]: { nilaiStr: '', catatan: '' }
+      }));
+      setSelectedDeleteSiswaIds(prev => prev.filter(id => id !== targetId));
+      showToast(`Nilai CBT ${deleteConfirm.siswaNama} (${selectedMapel}) berhasil dihapus.`);
+    } else if (deleteConfirm.type === 'selected') {
+      const idSet = new Set(deleteConfirm.siswaIds);
+      setDraftMap(prev => {
+        const next = { ...prev };
+        idSet.forEach(id => {
+          next[id] = { nilaiStr: '', catatan: '' };
+        });
+        return next;
+      });
+      setSelectedDeleteSiswaIds(prev => prev.filter(id => !idSet.has(id)));
+      showToast(`Berhasil menghapus ${deleteConfirm.filledCount} nilai CBT terpilih (${selectedMapel}).`);
+    } else {
+      const idSet = new Set(deleteConfirm.siswaIds);
+      setDraftMap(prev => {
+        const next = { ...prev };
+        idSet.forEach(id => {
+          next[id] = { nilaiStr: '', catatan: '' };
+        });
+        return next;
+      });
+      setSelectedDeleteSiswaIds([]);
+      showToast(`Berhasil menghapus ${deleteConfirm.filledCount} data nilai CBT (${selectedMapel}).`);
+    }
+
+    setDeleteConfirm(null);
   };
 
   // Download Excel template for Input Nilai
@@ -1143,6 +1357,47 @@ export const NilaiCbtSection: React.FC<NilaiCbtSectionProps> = ({
     };
   }, [classStudents, draftMap, resolvedKkm]);
 
+  const deletableFilteredStudents = useMemo(() => {
+    return filteredClassStudents.filter(s => {
+      const existing = hasilBySiswaForMapel.get(s.id) || hasilBySiswaForMapel.get(s.nis);
+      const draft = draftMap[s.id];
+      return Boolean(
+        existing ||
+          (draft && (draft.nilaiStr.trim() !== '' || draft.catatan.trim() !== ''))
+      );
+    });
+  }, [filteredClassStudents, hasilBySiswaForMapel, draftMap]);
+
+  const hasDeletableInFilteredScope = deletableFilteredStudents.length > 0;
+
+  const deletableIdSet = useMemo(
+    () => new Set(deletableFilteredStudents.map(s => s.id)),
+    [deletableFilteredStudents]
+  );
+
+  const activeSelectedDeleteIds = useMemo(
+    () => selectedDeleteSiswaIds.filter(id => deletableIdSet.has(id)),
+    [selectedDeleteSiswaIds, deletableIdSet]
+  );
+
+  const allDeletableSelected =
+    deletableFilteredStudents.length > 0 &&
+    activeSelectedDeleteIds.length === deletableFilteredStudents.length;
+
+  const toggleSelectDeleteSiswa = (siswaId: string) => {
+    setSelectedDeleteSiswaIds(prev =>
+      prev.includes(siswaId) ? prev.filter(id => id !== siswaId) : [...prev, siswaId]
+    );
+  };
+
+  const toggleSelectAllDelete = () => {
+    if (allDeletableSelected) {
+      setSelectedDeleteSiswaIds([]);
+    } else {
+      setSelectedDeleteSiswaIds(deletableFilteredStudents.map(s => s.id));
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Bar: Mode Switcher + Filter Toolbar */}
@@ -1354,6 +1609,41 @@ export const NilaiCbtSection: React.FC<NilaiCbtSectionProps> = ({
                 <RefreshCw className="w-3.5 h-3.5" /> Tuntaskan ke KKM ({resolvedKkm})
               </button>
 
+              {activeSelectedDeleteIds.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleRequestDeleteSelected(activeSelectedDeleteIds)}
+                    className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-md shadow-rose-950/40 cursor-pointer transition-all"
+                    title="Hapus nilai siswa yang dicentang"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Hapus Terpilih ({activeSelectedDeleteIds.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDeleteSiswaIds([])}
+                    className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-bold cursor-pointer transition-all"
+                    title="Batalkan pilihan siswa"
+                  >
+                    Batal Pilih
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={handleRequestBulkDelete}
+                disabled={!hasDeletableInFilteredScope}
+                className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all ${
+                  !hasDeletableInFilteredScope
+                    ? 'bg-slate-900 text-slate-600 border-slate-800 cursor-not-allowed'
+                    : 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/30 cursor-pointer'
+                }`}
+                title="Hapus semua nilai CBT pada filter kelas & mapel aktif"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Hapus Semua
+              </button>
+
               <button
                 type="button"
                 onClick={handleSaveInputNilai}
@@ -1363,6 +1653,31 @@ export const NilaiCbtSection: React.FC<NilaiCbtSectionProps> = ({
               </button>
             </div>
           </div>
+
+          {/* Selection hint banner when items checked */}
+          {activeSelectedDeleteIds.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-rose-950/30 border border-rose-500/30 text-xs">
+              <span className="text-rose-200 font-semibold">
+                <strong className="text-white">{activeSelectedDeleteIds.length}</strong> siswa dipilih untuk dihapus dari Input Nilai CBT ({selectedMapel || '-'}).
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedDeleteSiswaIds([])}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold cursor-pointer"
+                >
+                  Batal Pilih
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRequestDeleteSelected(activeSelectedDeleteIds)}
+                  className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" /> Hapus {activeSelectedDeleteIds.length} Terpilih
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Score Input Table */}
           {filteredClassStudents.length === 0 ? (
@@ -1374,6 +1689,16 @@ export const NilaiCbtSection: React.FC<NilaiCbtSectionProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-900/90 text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
+                    <th className="py-2.5 px-3 w-10 text-center">
+                      <input
+                        type="checkbox"
+                        checked={allDeletableSelected}
+                        disabled={!hasDeletableInFilteredScope}
+                        onChange={toggleSelectAllDelete}
+                        title={hasDeletableInFilteredScope ? 'Pilih semua siswa yang memiliki nilai' : 'Belum ada nilai untuk dipilih'}
+                        className="w-4 h-4 rounded border-slate-600 bg-slate-900 accent-rose-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      />
+                    </th>
                     <th className="py-2.5 px-3 w-10 text-center">No</th>
                     <th className="py-2.5 px-3 w-28">NIS</th>
                     <th className="py-2.5 px-3">Nama Siswa</th>
@@ -1382,6 +1707,7 @@ export const NilaiCbtSection: React.FC<NilaiCbtSectionProps> = ({
                     <th className="py-2.5 px-3 w-32 text-center">Predikat</th>
                     <th className="py-2.5 px-3 w-32 text-center">Status</th>
                     <th className="py-2.5 px-3">Catatan / Keterangan</th>
+                    <th className="py-2.5 px-3 w-16 text-center">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80 text-xs">
@@ -1394,14 +1720,35 @@ export const NilaiCbtSection: React.FC<NilaiCbtSectionProps> = ({
                     const isModified =
                       (existing ? String(existing.nilaiTotal) : '') !== draft.nilaiStr ||
                       (existing?.catatanKorektor || '') !== draft.catatan;
+                    const isDeletable = Boolean(
+                      existing || draft.nilaiStr.trim() !== '' || draft.catatan.trim() !== ''
+                    );
+                    const isSelectedForDelete = isDeletable && activeSelectedDeleteIds.includes(siswa.id);
 
                     return (
                       <tr
                         key={siswa.id}
                         className={`transition-colors ${
-                          isModified ? 'bg-cyan-950/20' : 'hover:bg-slate-900/50'
+                          isSelectedForDelete
+                            ? 'bg-rose-950/25'
+                            : isModified
+                            ? 'bg-cyan-950/20'
+                            : 'hover:bg-slate-900/50'
                         }`}
                       >
+                        <td className="py-2 px-3 text-center">
+                          {isDeletable ? (
+                            <input
+                              type="checkbox"
+                              checked={isSelectedForDelete}
+                              onChange={() => toggleSelectDeleteSiswa(siswa.id)}
+                              title={`Pilih nilai ${siswa.nama} untuk dihapus`}
+                              className="w-4 h-4 rounded border-slate-600 bg-slate-900 accent-rose-500 cursor-pointer"
+                            />
+                          ) : (
+                            <span className="text-slate-700">-</span>
+                          )}
+                        </td>
                         <td className="py-2 px-3 text-center text-slate-500 tabular-nums">{idx + 1}</td>
                         <td className="py-2 px-3 font-mono text-[11px] text-slate-300">
                           {siswa.nis || siswa.nisn || '-'}
@@ -1481,6 +1828,20 @@ export const NilaiCbtSection: React.FC<NilaiCbtSectionProps> = ({
                             }}
                             className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900/70 border border-slate-800 text-xs text-slate-200 outline-none focus:border-cyan-500"
                           />
+                        </td>
+                        <td className="py-2 px-3 text-center">
+                          {existing || draft.nilaiStr.trim() !== '' || draft.catatan.trim() !== '' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleRequestDeleteRow(siswa, draft, existing)}
+                              className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition-all cursor-pointer inline-flex items-center justify-center"
+                              title={existing ? `Hapus nilai ${siswa.nama}` : `Kosongkan draf ${siswa.nama}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            <span className="text-slate-700">-</span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1968,6 +2329,104 @@ export const NilaiCbtSection: React.FC<NilaiCbtSectionProps> = ({
                 </table>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal for Input Nilai CBT */}
+      {deleteConfirm && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
+          <div className="bg-[#121212] border border-rose-500/40 rounded-2xl p-6 w-full max-w-md shadow-2xl shadow-rose-950/30">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3.5">
+                <div className="p-3 bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-2xl shrink-0">
+                  <Trash2 className="w-6 h-6" />
+                </div>
+                <div className="space-y-1.5">
+                  <h3 className="text-base font-bold text-white">
+                    {deleteConfirm.type === 'bulk'
+                      ? 'Hapus Semua Nilai CBT Terfilter?'
+                      : deleteConfirm.type === 'selected'
+                      ? 'Hapus Nilai CBT Terpilih?'
+                      : 'Hapus Nilai CBT Siswa?'}
+                  </h3>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    {deleteConfirm.type === 'bulk'
+                      ? `Apakah Anda yakin ingin menghapus semua (${deleteConfirm.filledCount}) data nilai CBT mata pelajaran ${selectedMapel || '-'} dari database?`
+                      : deleteConfirm.type === 'selected'
+                      ? `Apakah Anda yakin ingin menghapus ${deleteConfirm.filledCount} data nilai CBT siswa terpilih pada mata pelajaran ${selectedMapel || '-'}?`
+                      : `Apakah Anda yakin ingin menghapus nilai CBT mata pelajaran ${selectedMapel || '-'} untuk siswa berikut?`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirm(null)}
+                className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 p-3 bg-[#181818] rounded-xl border border-slate-800 space-y-1">
+              {deleteConfirm.type === 'bulk' ? (
+                <>
+                  <div className="text-xs font-bold text-rose-300">
+                    {deleteConfirm.filledCount} Siswa ({deleteConfirm.ids.length} Catatan Nilai)
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Kelas: {selectedKelas || 'Semua'} • Mapel: {selectedMapel || '-'}
+                  </div>
+                </>
+              ) : deleteConfirm.type === 'selected' ? (
+                <>
+                  <div className="text-xs font-bold text-rose-300">
+                    {deleteConfirm.filledCount} Siswa Terpilih ({deleteConfirm.ids.length} Catatan Nilai)
+                  </div>
+                  <div className="text-[11px] text-slate-300 leading-relaxed">
+                    {deleteConfirm.siswaNames.slice(0, 4).join(', ')}
+                    {deleteConfirm.siswaNames.length > 4
+                      ? ` + ${deleteConfirm.siswaNames.length - 4} siswa lainnya`
+                      : ''}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Kelas: {selectedKelas || 'Semua'} • Mapel: {selectedMapel || '-'}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-xs font-bold text-rose-300">{deleteConfirm.siswaNama}</div>
+                  <div className="text-[11px] text-slate-400">
+                    NIS: {deleteConfirm.nis} • Kelas: {deleteConfirm.kelas}
+                  </div>
+                  <div className="text-[11px] text-slate-300">
+                    Nilai CBT: <span className="font-bold text-white">{deleteConfirm.nilaiDisplay}</span>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 mt-5 pt-4 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirm(null)}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-rose-900/40 transition-all cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />{' '}
+                {deleteConfirm.type === 'bulk'
+                  ? 'Ya, Hapus Semua'
+                  : deleteConfirm.type === 'selected'
+                  ? `Ya, Hapus ${deleteConfirm.filledCount} Terpilih`
+                  : 'Ya, Hapus Nilai'}
+              </button>
+            </div>
           </div>
         </div>
       )}

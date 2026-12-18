@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { LoginView } from './components/LoginView';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import {
   findActiveGuruByEmail,
   findStrictMatchingGuru,
@@ -262,6 +263,23 @@ export default function App() {
   const [bimbinganSubTab, setBimbinganSubTab] = useState<'catatan' | 'janji' | 'pelanggaran' | 'karir'>('catatan');
   const [raporSubTab, setRaporSubTab] = useState<RaporSubTab>('cetak_rapor');
   const [perpustakaanSubTab, setPerpustakaanSubTab] = useState<PerpustakaanSubTab>('katalog');
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
+  const mobileScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    mobileScrollRef.current?.scrollTo({ top: 0 });
+  }, [
+    activeTab,
+    databaseSubTab,
+    absensiSubTab,
+    cbtSubTab,
+    administrasiSubTab,
+    keuanganSubTab,
+    pengaturanSubTab,
+    raporSubTab,
+    bimbinganSubTab,
+    perpustakaanSubTab
+  ]);
 
   // Google OAuth Auth State
   const [userGoogleToken, setUserGoogleToken] = useState<string>('');
@@ -1910,6 +1928,7 @@ export default function App() {
     setUserGoogleToken(token);
     setCurrentRole(role);
     setIsLoggedIn(true);
+    setMobileSidebarOpen(false);
     // Role-based initial tab routing
     if (role === 'kepsek') {
       setActiveTab('absensi');
@@ -2112,6 +2131,7 @@ export default function App() {
     setLoginUsername('');
     setUserGoogleToken('');
     setIsLoggedIn(false);
+    setMobileSidebarOpen(false);
     setCurrentRole('admin');
     localStorage.removeItem('edu_isLoggedIn');
     localStorage.removeItem('edu_currentRole');
@@ -2180,8 +2200,42 @@ export default function App() {
       ? 'dark'
       : theme;
 
+  const showNavigationSidebar = !(activeTab === 'cbt' && cbtSubTab === 'simulasi_ujian' && currentRole === 'siswa');
+
+  const homeTabForRole: TabType =
+    currentRole === 'kepsek'
+      ? 'absensi'
+      : currentRole === 'guru_bk'
+      ? 'bimbingan_konseling'
+      : currentRole === 'guru_quran'
+      ? 'rapor'
+      : currentRole === 'guru'
+      ? 'cbt'
+      : currentRole === 'petugas_absensi'
+      ? 'absensi'
+      : currentRole === 'siswa'
+      ? 'cbt'
+      : 'dashboard';
+
+  const mobileTabLabels: Record<TabType, string> = {
+    dashboard: 'Dashboard Overview',
+    database: 'Database Sekolah',
+    absensi: 'Absensi Terpadu',
+    cbt: 'CBT Ujian & Soal',
+    administrasi: 'Administrasi Guru',
+    rapor: 'Rapor Sekolah',
+    keuangan: 'Keuangan & Sheets',
+    kasir: 'Kasir Toko (POS)',
+    supervisi: 'Supervisi Guru',
+    bimbingan_konseling: 'Bimbingan Konseling',
+    perpustakaan: 'Perpustakaan Digital',
+    pengaturan: 'Pengaturan Sekolah'
+  };
+
+  const showMobileBack = showNavigationSidebar && activeTab !== homeTabForRole;
+
   return (
-    <div className={`min-h-screen isolate ${effectiveTheme === 'light' ? 'bg-slate-50 text-slate-900' : 'dark-glossy-theme bg-gradient-to-br from-[#040916] via-[#071329] to-[#030711] text-slate-100'} font-sans flex flex-col antialiased selection:bg-sky-500/40 selection:text-white relative overflow-x-hidden transition-colors`}>
+    <div className={`h-[100dvh] overflow-hidden md:h-auto md:min-h-screen md:overflow-visible print:h-auto print:overflow-visible isolate ${effectiveTheme === 'light' ? 'bg-slate-50 text-slate-900' : 'dark-glossy-theme bg-gradient-to-br from-[#040916] via-[#071329] to-[#030711] text-slate-100'} font-sans flex flex-col antialiased selection:bg-sky-500/40 selection:text-white relative md:overflow-x-clip transition-colors`}>
       
       {/* Luminous Ambient Refraction Backdrop so Glossy Glass Panels Reflect Light */}
       {effectiveTheme === 'dark' && (
@@ -2195,29 +2249,40 @@ export default function App() {
       )}
 
       {/* Navbar Header */}
-      <Suspense fallback={<div className="h-16 border-b border-white/10 bg-slate-950/60" />}>
-        <Header
-          currentRole={currentRole}
-          setCurrentRole={setCurrentRole}
-          userGoogleToken={userGoogleToken}
-          setUserGoogleToken={setUserGoogleToken}
-          userEmail={userEmail}
-          setUserEmail={setUserEmail}
-          schoolSettings={schoolSettings}
-          onLogout={handleLogout}
-          theme={effectiveTheme}
-          setTheme={setTheme}
-          firebaseSyncStatus={firebaseSyncStatus}
-          colorTheme={colorTheme}
-          setColorTheme={setColorTheme}
-        />
-      </Suspense>
+      <div className="shrink-0 relative z-40">
+        <Suspense fallback={<div className="h-12 sm:h-16 border-b border-white/10 bg-slate-950/60" />}>
+          <Header
+            currentRole={currentRole}
+            setCurrentRole={setCurrentRole}
+            userGoogleToken={userGoogleToken}
+            setUserGoogleToken={setUserGoogleToken}
+            userEmail={userEmail}
+            setUserEmail={setUserEmail}
+            schoolSettings={schoolSettings}
+            onLogout={handleLogout}
+            theme={effectiveTheme}
+            setTheme={setTheme}
+            firebaseSyncStatus={firebaseSyncStatus}
+            colorTheme={colorTheme}
+            setColorTheme={setColorTheme}
+            onToggleMobileMenu={showNavigationSidebar ? () => setMobileSidebarOpen(prev => !prev) : undefined}
+            isMobileMenuOpen={mobileSidebarOpen}
+            mobileTitle={showMobileBack ? mobileTabLabels[activeTab] : undefined}
+            onMobileBack={showMobileBack ? () => setActiveTab(homeTabForRole) : undefined}
+          />
+        </Suspense>
+      </div>
 
-      {/* Main App Layout */}
-      <div className="flex-1 max-w-[1400px] w-full mx-auto flex flex-col md:flex-row my-4 px-3 sm:px-6 gap-6">
+      {/* Scrollable Middle Viewport (Mobile) / Normal Flow (Desktop) */}
+      <div
+        ref={mobileScrollRef}
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain mobile-scroll-viewport md:overflow-visible print:overflow-visible flex flex-col"
+      >
+        {/* Main App Layout */}
+        <div className="flex-1 max-w-[1400px] w-full mx-auto flex flex-col md:flex-row my-2.5 sm:my-4 px-2.5 sm:px-6 gap-3 md:gap-6">
         
         {/* Navigation Sidebar */}
-        {!(activeTab === 'cbt' && cbtSubTab === 'simulasi_ujian' && currentRole === 'siswa') && (
+        {showNavigationSidebar && (
           <Suspense fallback={<div className="w-64 shrink-0 hidden md:block" />}>
             <Sidebar
               activeTab={activeTab}
@@ -2264,12 +2329,14 @@ export default function App() {
               siswaList={siswaList}
               schoolSettings={schoolSettings}
               theme={effectiveTheme}
+              isMobileOpen={mobileSidebarOpen}
+              onCloseMobile={() => setMobileSidebarOpen(false)}
             />
           </Suspense>
         )}
 
         {/* Content View Area */}
-        <main className={`flex-1 min-w-0 relative ${effectiveTheme === 'light' ? 'bg-white text-slate-900 border-slate-200 shadow-xl' : 'text-slate-100 border-white/15'} border rounded-2xl p-4 sm:p-6 transition-colors duration-300`}>
+        <main className={`flex-1 min-w-0 relative ${effectiveTheme === 'light' ? 'bg-white text-slate-900 border-slate-200 shadow-xl' : 'text-slate-100 border-white/15'} border rounded-2xl p-3 sm:p-6 transition-colors duration-300`}>
           {effectiveTheme === 'dark' && (
             <>
               <div
@@ -2332,7 +2399,18 @@ export default function App() {
               userGoogleToken={userGoogleToken}
               currentRole={currentRole}
               userEmail={userEmail}
+              loginUsername={loginUsername}
               colorTheme={colorTheme}
+              schoolSettings={schoolSettings}
+              onOpenMobileMenu={() => setMobileSidebarOpen(true)}
+              onOpenAdministrasi={(subTab) => {
+                setActiveTab('administrasi');
+                setAdministrasiSubTab(subTab);
+              }}
+              onOpenKeuangan={(subTab) => {
+                setActiveTab('keuangan');
+                setKeuanganSubTab(subTab);
+              }}
             />
           )}
 
@@ -2676,12 +2754,37 @@ export default function App() {
           </Suspense>
         </main>
 
+        </div>
+
+        {/* Footer */}
+        <footer className={`relative z-10 ${effectiveTheme === 'light' ? 'bg-white text-slate-500 border-slate-200' : 'bg-slate-950/55 backdrop-blur-xl text-slate-400 border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'} border-t py-3.5 md:py-4 text-center text-xs uppercase font-medium tracking-wider transition-colors`}>
+          <p>© 2026 {schoolSettings.namaAplikasi?.trim() || 'Sisma Pro Integrated'} • {schoolSettings.namaYayasan?.trim() || 'by gie-technologi'}</p>
+        </footer>
       </div>
 
-      {/* Footer */}
-      <footer className={`relative z-10 ${effectiveTheme === 'light' ? 'bg-white text-slate-500 border-slate-200' : 'bg-slate-950/55 backdrop-blur-xl text-slate-400 border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'} border-t py-4 text-center text-xs uppercase font-medium tracking-wider transition-colors`}>
-        <p>© 2026 {schoolSettings.namaAplikasi?.trim() || 'Sisma Pro Integrated'} • {schoolSettings.namaYayasan?.trim() || 'by gie-technologi'}</p>
-      </footer>
+      {/* Mobile Bottom Tab Navigation */}
+      {showNavigationSidebar && (
+        <MobileBottomNav
+          activeTab={activeTab}
+          setActiveTab={(tab) => {
+            setActiveTab(tab);
+            setMobileSidebarOpen(false);
+          }}
+          currentRole={currentRole}
+          bimbinganSubTab={bimbinganSubTab}
+          setDatabaseSubTab={setDatabaseSubTab}
+          setAbsensiSubTab={setAbsensiSubTab}
+          setCbtSubTab={setCbtSubTab}
+          setAdministrasiSubTab={setAdministrasiSubTab}
+          setKeuanganSubTab={setKeuanganSubTab}
+          setRaporSubTab={setRaporSubTab}
+          setBimbinganSubTab={setBimbinganSubTab}
+          setPerpustakaanSubTab={setPerpustakaanSubTab}
+          onOpenMenu={() => setMobileSidebarOpen(true)}
+          isMenuOpen={mobileSidebarOpen}
+          theme={effectiveTheme}
+        />
+      )}
 
     </div>
   );

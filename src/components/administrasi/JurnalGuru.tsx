@@ -544,10 +544,10 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
       <motion.div 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50 overflow-hidden"
+        className="bg-slate-950 rounded-3xl border border-slate-800 shadow-2xl overflow-hidden text-slate-100"
       >
         {/* Header Section */}
-        <div className="bg-slate-900 px-8 py-6 text-white relative overflow-hidden">
+        <div className="bg-slate-900 px-5 sm:px-8 py-6 text-white relative overflow-hidden border-b border-slate-800">
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="flex items-center gap-4">
               <div className="p-3 bg-amber-500 rounded-2xl shadow-lg shadow-amber-500/20">
@@ -558,7 +558,7 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
                 )}
               </div>
               <div>
-                <h3 className="font-bold text-xl tracking-tight">
+                <h3 className="font-bold text-xl tracking-tight text-white">
                   {viewMode === 'input' ? 'Jurnal Guru & Kehadiran Siswa' : 'Rekapitulasi Jurnal & Kehadiran'}
                 </h3>
                 <p className="text-slate-400 text-sm opacity-90 font-medium">
@@ -573,7 +573,7 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
               {viewMode === 'input' && (
                 <button
                   onClick={handleAutoFill}
-                  className="flex items-center gap-2 px-4 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 border border-amber-500/30 rounded-xl text-xs font-black transition-all"
+                  className="flex items-center gap-2 px-4 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-xl text-xs font-black transition-all"
                 >
                   <Zap className="w-4 h-4 fill-amber-500" />
                   UPDATE OTOMATIS
@@ -591,7 +591,7 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
                   <select 
                     value={viewMode}
                     onChange={(e) => setViewMode(e.target.value as 'input' | 'rekap')}
-                    className="w-full h-11 px-4 bg-white/10 hover:bg-white/20 border border-white/10 rounded-2xl text-xs font-black text-white focus:outline-none focus:ring-4 focus:ring-amber-500/20 focus:border-amber-500/50 cursor-pointer appearance-none transition-all pr-10"
+                    className="w-full h-11 px-4 bg-slate-950/80 hover:bg-slate-950 border border-slate-700 rounded-2xl text-xs font-black text-white focus:outline-none focus:ring-4 focus:ring-amber-500/20 focus:border-amber-500/50 cursor-pointer appearance-none transition-all pr-10"
                   >
                     <option value="input" className="bg-slate-900 text-white font-bold">Input Jurnal & Presensi</option>
                     <option value="rekap" className="bg-slate-900 text-white font-bold">Rekap Laporan Jurnal</option>
@@ -617,89 +617,89 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 20 }}
-              className="p-8 space-y-8"
+              className="p-5 sm:p-8 space-y-8"
             >
               {/* Header Controls Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 ml-1 text-slate-500">
-                    <GraduationCap className="w-3.5 h-3.5 text-amber-500" />
+                  <div className="flex items-center gap-2 ml-1 text-slate-400">
+                    <GraduationCap className="w-3.5 h-3.5 text-amber-400" />
                     <label className="text-[11px] font-black uppercase tracking-widest">Kelas</label>
                   </div>
                   <div className="relative group">
                     <select 
                       value={mapelKelas} 
                       onChange={e => setMapelKelas(e.target.value)}
-                      className="w-full h-12 px-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold text-slate-800 focus:text-slate-950 focus:bg-white focus:outline-none focus:ring-4 focus:ring-amber-500/10 focus:border-amber-500 cursor-pointer appearance-none transition-all pr-12 shadow-sm group-hover:border-slate-300"
+                      className="w-full h-12 px-4 bg-slate-900 border border-slate-700 rounded-2xl text-sm font-bold text-slate-100 focus:text-white focus:bg-slate-950 focus:outline-none focus:ring-4 focus:ring-amber-500/15 focus:border-amber-400 cursor-pointer appearance-none transition-all pr-12 shadow-sm group-hover:border-slate-600"
                     >
                       {availableKelasOptions.map(k => (
                         <option key={k} value={k}>{k}</option>
                       ))}
                     </select>
-                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 group-hover:text-amber-500 transition-colors">
+                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 group-hover:text-amber-400 transition-colors">
                       <ChevronDown className="w-5 h-5" />
                     </div>
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 ml-1 text-slate-500">
-                    <BookOpen className="w-3.5 h-3.5 text-amber-500" />
+                  <div className="flex items-center gap-2 ml-1 text-slate-400">
+                    <BookOpen className="w-3.5 h-3.5 text-amber-400" />
                     <label className="text-[11px] font-black uppercase tracking-widest">Mata Pelajaran</label>
                   </div>
                   <div className="relative group">
                     <select 
                       value={mapelNama} 
                       onChange={e => setMapelNama(e.target.value)}
-                      className="w-full h-12 px-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold text-slate-800 focus:text-slate-950 focus:bg-white focus:outline-none focus:ring-4 focus:ring-amber-500/10 focus:border-amber-500 cursor-pointer appearance-none transition-all pr-12 shadow-sm group-hover:border-slate-300"
+                      className="w-full h-12 px-4 bg-slate-900 border border-slate-700 rounded-2xl text-sm font-bold text-slate-100 focus:text-white focus:bg-slate-950 focus:outline-none focus:ring-4 focus:ring-amber-500/15 focus:border-amber-400 cursor-pointer appearance-none transition-all pr-12 shadow-sm group-hover:border-slate-600"
                     >
                       {subjectsOptions.map(m => (
                         <option key={m} value={m}>{m}</option>
                       ))}
                     </select>
-                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 group-hover:text-amber-500 transition-colors">
+                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 group-hover:text-amber-400 transition-colors">
                       <ChevronDown className="w-5 h-5" />
                     </div>
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 ml-1 text-slate-500">
-                    <User className="w-3.5 h-3.5 text-amber-500" />
+                  <div className="flex items-center gap-2 ml-1 text-slate-400">
+                    <User className="w-3.5 h-3.5 text-amber-400" />
                     <label className="text-[11px] font-black uppercase tracking-widest">Guru Pengajar</label>
                   </div>
                   <div className="relative group">
                     <select 
                       value={mapelGuru} 
                       onChange={e => setMapelGuru(e.target.value)}
-                      className="w-full h-12 px-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold text-slate-800 focus:text-slate-950 focus:bg-white focus:outline-none focus:ring-4 focus:ring-amber-500/10 focus:border-amber-500 cursor-pointer appearance-none transition-all pr-12 shadow-sm group-hover:border-slate-300"
+                      className="w-full h-12 px-4 bg-slate-900 border border-slate-700 rounded-2xl text-sm font-bold text-slate-100 focus:text-white focus:bg-slate-950 focus:outline-none focus:ring-4 focus:ring-amber-500/15 focus:border-amber-400 cursor-pointer appearance-none transition-all pr-12 shadow-sm group-hover:border-slate-600"
                     >
                       {teachersOptions.map(t => (
                         <option key={t} value={t}>{t}</option>
                       ))}
                     </select>
-                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 group-hover:text-amber-500 transition-colors">
+                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 group-hover:text-amber-400 transition-colors">
                       <ChevronDown className="w-5 h-5" />
                     </div>
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 ml-1 text-slate-500">
-                    <Clock className="w-3.5 h-3.5 text-amber-500" />
+                  <div className="flex items-center gap-2 ml-1 text-slate-400">
+                    <Clock className="w-3.5 h-3.5 text-amber-400" />
                     <label className="text-[11px] font-black uppercase tracking-widest">Jam Ke- / Waktu</label>
                   </div>
                   <div className="relative group">
                     <select 
                       value={mapelJam} 
                       onChange={e => setMapelJam(e.target.value)}
-                      className="w-full h-12 px-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold text-slate-800 focus:text-slate-950 focus:bg-white focus:outline-none focus:ring-4 focus:ring-amber-500/10 focus:border-amber-500 cursor-pointer appearance-none transition-all pr-12 shadow-sm group-hover:border-slate-300"
+                      className="w-full h-12 px-4 bg-slate-900 border border-slate-700 rounded-2xl text-sm font-bold text-slate-100 focus:text-white focus:bg-slate-950 focus:outline-none focus:ring-4 focus:ring-amber-500/15 focus:border-amber-400 cursor-pointer appearance-none transition-all pr-12 shadow-sm group-hover:border-slate-600"
                     >
                       {hoursOptions.map(h => (
                         <option key={h} value={h}>{h}</option>
                       ))}
                     </select>
-                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 group-hover:text-amber-500 transition-colors">
+                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 group-hover:text-amber-400 transition-colors">
                       <ChevronDown className="w-5 h-5" />
                     </div>
                   </div>
@@ -707,70 +707,70 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
               </div>
 
               {/* Journal Entry Section */}
-              <div className="bg-slate-50 rounded-3xl p-6 border border-slate-100 space-y-6">
+              <div className="bg-slate-900/75 rounded-3xl p-5 sm:p-6 border border-slate-800 space-y-6">
                 <div>
-                  <label className="text-[11px] font-black uppercase tracking-widest text-slate-500 ml-1 mb-3 block">Materi Pembelajaran / Ringkasan Jurnal Kelas</label>
+                  <label className="text-[11px] font-black uppercase tracking-widest text-slate-400 ml-1 mb-3 block">Materi Pembelajaran / Ringkasan Jurnal Kelas</label>
                   <textarea 
                     rows={3} 
                     value={mapelMateri} 
                     onChange={e => setMapelMateri(e.target.value)}
                     placeholder="Tuliskan ringkasan materi atau jurnal mengajar di sini..."
-                    className="w-full p-5 bg-white border border-slate-200 rounded-2xl text-sm font-medium text-slate-800 focus:text-slate-950 focus:outline-none focus:ring-4 focus:ring-amber-500/10 focus:border-amber-500 shadow-sm transition-all placeholder:text-slate-400" 
+                    className="w-full p-4 sm:p-5 bg-slate-950 border border-slate-700 rounded-2xl text-sm font-medium text-slate-100 focus:text-white focus:outline-none focus:ring-4 focus:ring-amber-500/15 focus:border-amber-400 shadow-sm transition-all placeholder:text-slate-500" 
                   />
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
-                    <label className="text-[11px] font-black uppercase tracking-widest text-slate-500 ml-1 mb-3 block">Tujuan Pembelajaran</label>
+                    <label className="text-[11px] font-black uppercase tracking-widest text-slate-400 ml-1 mb-3 block">Tujuan Pembelajaran</label>
                     <textarea 
                       rows={2} 
                       value={mapelTujuan} 
                       onChange={e => setMapelTujuan(e.target.value)}
                       placeholder="Tuliskan tujuan pembelajaran untuk sesi ini..."
-                      className="w-full p-5 bg-white border border-slate-200 rounded-2xl text-sm font-medium text-slate-800 focus:text-slate-950 focus:outline-none focus:ring-4 focus:ring-amber-500/10 focus:border-amber-500 shadow-sm transition-all placeholder:text-slate-400" 
+                      className="w-full p-4 sm:p-5 bg-slate-950 border border-slate-700 rounded-2xl text-sm font-medium text-slate-100 focus:text-white focus:outline-none focus:ring-4 focus:ring-amber-500/15 focus:border-amber-400 shadow-sm transition-all placeholder:text-slate-500" 
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-black uppercase tracking-widest text-slate-500 ml-1 mb-3 block">Metode Pembelajaran</label>
+                    <label className="text-[11px] font-black uppercase tracking-widest text-slate-400 ml-1 mb-3 block">Metode Pembelajaran</label>
                     <textarea 
                       rows={2} 
                       value={mapelMetode} 
                       onChange={e => setMapelMetode(e.target.value)}
                       placeholder="Contoh: Diskusi Kelompok, Ceramah Interaktif, PBL, Demonstrasi..."
-                      className="w-full p-5 bg-white border border-slate-200 rounded-2xl text-sm font-medium text-slate-800 focus:text-slate-950 focus:outline-none focus:ring-4 focus:ring-amber-500/10 focus:border-amber-500 shadow-sm transition-all placeholder:text-slate-400" 
+                      className="w-full p-4 sm:p-5 bg-slate-950 border border-slate-700 rounded-2xl text-sm font-medium text-slate-100 focus:text-white focus:outline-none focus:ring-4 focus:ring-amber-500/15 focus:border-amber-400 shadow-sm transition-all placeholder:text-slate-500" 
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div className="md:col-span-1">
-                    <label className="text-[11px] font-black uppercase tracking-widest text-slate-500 ml-1 mb-3 block">Media Pembelajaran</label>
+                    <label className="text-[11px] font-black uppercase tracking-widest text-slate-400 ml-1 mb-3 block">Media Pembelajaran</label>
                     <textarea 
                       rows={3} 
                       value={mapelMedia} 
                       onChange={e => setMapelMedia(e.target.value)}
                       placeholder="Contoh: Proyektor, Slide PPT, Papan Tulis, Alat Peraga..."
-                      className="w-full p-5 bg-white border border-slate-200 rounded-2xl text-sm font-medium text-slate-800 focus:text-slate-950 focus:outline-none focus:ring-4 focus:ring-amber-500/10 focus:border-amber-500 shadow-sm transition-all placeholder:text-slate-400" 
+                      className="w-full p-4 sm:p-5 bg-slate-950 border border-slate-700 rounded-2xl text-sm font-medium text-slate-100 focus:text-white focus:outline-none focus:ring-4 focus:ring-amber-500/15 focus:border-amber-400 shadow-sm transition-all placeholder:text-slate-500" 
                     />
                   </div>
                   <div className="md:col-span-1">
-                    <label className="text-[11px] font-black uppercase tracking-widest text-slate-500 ml-1 mb-3 block">Refleksi Pembelajaran</label>
+                    <label className="text-[11px] font-black uppercase tracking-widest text-slate-400 ml-1 mb-3 block">Refleksi Pembelajaran</label>
                     <textarea 
                       rows={3} 
                       value={mapelRefleksi} 
                       onChange={e => setMapelRefleksi(e.target.value)}
                       placeholder="Evaluasi kelas, kesulitan siswa, atau temuan menarik..."
-                      className="w-full p-5 bg-white border border-slate-200 rounded-2xl text-sm font-medium text-slate-800 focus:text-slate-950 focus:outline-none focus:ring-4 focus:ring-amber-500/10 focus:border-amber-500 shadow-sm transition-all placeholder:text-slate-400" 
+                      className="w-full p-4 sm:p-5 bg-slate-950 border border-slate-700 rounded-2xl text-sm font-medium text-slate-100 focus:text-white focus:outline-none focus:ring-4 focus:ring-amber-500/15 focus:border-amber-400 shadow-sm transition-all placeholder:text-slate-500" 
                     />
                   </div>
                   <div className="md:col-span-1">
-                    <label className="text-[11px] font-black uppercase tracking-widest text-slate-500 ml-1 mb-3 block">Tindak Lanjut</label>
+                    <label className="text-[11px] font-black uppercase tracking-widest text-slate-400 ml-1 mb-3 block">Tindak Lanjut</label>
                     <textarea 
                       rows={3} 
                       value={mapelTindakLanjut} 
                       onChange={e => setMapelTindakLanjut(e.target.value)}
                       placeholder="Rencana remidial, pengayaan, atau pekerjaan rumah..."
-                      className="w-full p-5 bg-white border border-slate-200 rounded-2xl text-sm font-medium text-slate-800 focus:text-slate-950 focus:outline-none focus:ring-4 focus:ring-amber-500/10 focus:border-amber-500 shadow-sm transition-all placeholder:text-slate-400" 
+                      className="w-full p-4 sm:p-5 bg-slate-950 border border-slate-700 rounded-2xl text-sm font-medium text-slate-100 focus:text-white focus:outline-none focus:ring-4 focus:ring-amber-500/15 focus:border-amber-400 shadow-sm transition-all placeholder:text-slate-500" 
                     />
                   </div>
                 </div>
@@ -778,31 +778,31 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
 
               {/* Attendance Checklist Grid */}
               <div className="space-y-5">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                  <h4 className="font-black text-[11px] uppercase tracking-[0.2em] text-slate-500">
-                    Daftar Kehadiran Siswa <span className="text-amber-600 bg-amber-50 px-3 py-1 rounded-full ml-2">({classSiswaMapelList.length} Siswa)</span>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                  <h4 className="font-black text-[11px] uppercase tracking-[0.2em] text-slate-300">
+                    Daftar Kehadiran Siswa <span className="text-amber-300 bg-amber-500/15 border border-amber-500/30 px-3 py-1 rounded-full ml-2">({classSiswaMapelList.length} Siswa)</span>
                   </h4>
-                  <div className="flex gap-4 text-[10px] font-bold text-slate-400">
-                    <span className="flex items-center gap-1.5"><CheckCircle2 className="w-3 h-3 text-emerald-500" /> Hadir</span>
-                    <span className="flex items-center gap-1.5"><AlertCircle className="w-3 h-3 text-amber-500" /> Sakit</span>
-                    <span className="flex items-center gap-1.5"><HelpCircle className="w-3 h-3 text-blue-500" /> Izin</span>
-                    <span className="flex items-center gap-1.5"><XCircle className="w-3 h-3 text-rose-500" /> Alpha</span>
+                  <div className="flex flex-wrap gap-4 text-[10px] font-bold text-slate-400">
+                    <span className="flex items-center gap-1.5"><CheckCircle2 className="w-3 h-3 text-emerald-400" /> Hadir</span>
+                    <span className="flex items-center gap-1.5"><AlertCircle className="w-3 h-3 text-amber-400" /> Sakit</span>
+                    <span className="flex items-center gap-1.5"><HelpCircle className="w-3 h-3 text-sky-400" /> Izin</span>
+                    <span className="flex items-center gap-1.5"><XCircle className="w-3 h-3 text-rose-400" /> Alpha</span>
                   </div>
                 </div>
                 
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-4 max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-4 max-h-[500px] overflow-y-auto pr-1 sm:pr-2 custom-scrollbar">
                   <AnimatePresence mode="popLayout">
                     {classSiswaMapelList.length === 0 ? (
                       <motion.div 
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        className="text-center py-20 bg-slate-50 rounded-3xl border border-dashed border-slate-300 col-span-2 space-y-3"
+                        className="text-center py-20 bg-slate-900/60 rounded-3xl border border-dashed border-slate-700 col-span-2 space-y-3"
                       >
-                        <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto shadow-sm">
-                          <User className="w-8 h-8 text-slate-300" />
+                        <div className="w-16 h-16 bg-slate-800 rounded-full flex items-center justify-center mx-auto shadow-sm">
+                          <User className="w-8 h-8 text-slate-400" />
                         </div>
-                        <p className="text-sm font-bold text-slate-600">Tidak ada data siswa</p>
-                        <p className="text-xs text-slate-400 px-10">Silakan tambahkan siswa di kelas <span className="text-slate-900">{mapelKelas}</span> melalui menu Database Siswa.</p>
+                        <p className="text-sm font-bold text-slate-200">Tidak ada data siswa</p>
+                        <p className="text-xs text-slate-400 px-10">Silakan tambahkan siswa di kelas <span className="text-white font-bold">{mapelKelas}</span> melalui menu Database Siswa.</p>
                       </motion.div>
                     ) : (
                       classSiswaMapelList.map((s, index) => {
@@ -813,41 +813,41 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
                             initial={{ opacity: 0, x: -20 }}
                             animate={{ opacity: 1, x: 0 }}
                             transition={{ delay: index * 0.03 }}
-                            className={`p-4 rounded-2xl border transition-all flex items-center justify-between group ${
-                              status === 'Hadir' ? 'bg-white border-slate-100 hover:border-amber-200' :
-                              status === 'Sakit' ? 'bg-amber-50/30 border-amber-100 hover:border-amber-200' :
-                              status === 'Izin' ? 'bg-blue-50/30 border-blue-100 hover:border-blue-200' :
-                              'bg-rose-50/30 border-rose-100 hover:border-rose-200'
+                            className={`p-4 rounded-2xl border transition-all flex items-center justify-between gap-2 group ${
+                              status === 'Hadir' ? 'bg-slate-900/80 border-slate-800 hover:border-amber-500/40' :
+                              status === 'Sakit' ? 'bg-amber-950/35 border-amber-500/30 hover:border-amber-400/50' :
+                              status === 'Izin' ? 'bg-sky-950/35 border-sky-500/30 hover:border-sky-400/50' :
+                              'bg-rose-950/35 border-rose-500/30 hover:border-rose-400/50'
                             }`}
                           >
-                            <div className="flex items-center gap-4">
-                              <div className={`w-11 h-11 rounded-xl flex items-center justify-center font-black text-xs transition-colors shadow-sm ${
-                                status === 'Hadir' ? 'bg-emerald-100 text-emerald-700' :
-                                status === 'Sakit' ? 'bg-amber-100 text-amber-700' :
-                                status === 'Izin' ? 'bg-blue-100 text-blue-700' :
-                                'bg-rose-100 text-rose-700'
+                            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                              <div className={`w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-xl flex items-center justify-center font-black text-xs transition-colors shadow-sm ${
+                                status === 'Hadir' ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' :
+                                status === 'Sakit' ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30' :
+                                status === 'Izin' ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30' :
+                                'bg-rose-500/15 text-rose-300 border border-rose-500/30'
                               }`}>
                                 {s.nama.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()}
                               </div>
-                              <div className="flex flex-col">
-                                <span className="font-black text-slate-800 text-sm tracking-tight">{s.nama}</span>
+                              <div className="flex flex-col min-w-0">
+                                <span className="font-black text-slate-100 text-sm tracking-tight truncate">{s.nama}</span>
                                 <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">NISN: {s.nisn}</span>
                               </div>
                             </div>
                             
-                            <div className="flex bg-slate-100 p-1 rounded-xl gap-1">
+                            <div className="flex bg-slate-950 border border-slate-800 p-1 rounded-xl gap-1 shrink-0">
                               {(['Hadir', 'Sakit', 'Izin', 'Alpha'] as StatusAbsensi[]).map(st => (
                                 <button
                                   key={st}
                                   type="button"
                                   onClick={() => setLocalMapelState(prev => ({ ...prev, [s.id]: st }))}
-                                  className={`px-3 py-2 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
+                                  className={`px-2.5 sm:px-3 py-2 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
                                     status === st 
-                                      ? st === 'Hadir' ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20'
-                                        : st === 'Sakit' ? 'bg-amber-500 text-white shadow-lg shadow-amber-500/20'
+                                      ? st === 'Hadir' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/20'
+                                        : st === 'Sakit' ? 'bg-amber-500 text-slate-950 shadow-lg shadow-amber-500/20'
                                         : st === 'Izin' ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20'
                                         : 'bg-rose-600 text-white shadow-lg shadow-rose-600/20'
-                                      : 'text-slate-500 hover:bg-white hover:text-slate-800'
+                                      : 'text-slate-400 hover:bg-slate-800 hover:text-white'
                                   }`}
                                 >
                                   {st[0]}
@@ -863,7 +863,7 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
               </div>
 
               {/* Form Footer */}
-              <div className="flex flex-col sm:flex-row items-center justify-between pt-8 gap-4 border-t border-slate-100">
+              <div className="flex flex-col sm:flex-row items-center justify-between pt-8 gap-4 border-t border-slate-800">
                 <div className="flex flex-wrap items-center gap-3">
                   {spreadsheetUrl && (
                     <a 
@@ -871,14 +871,14 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
                       target="_blank" 
                       referrerPolicy="no-referrer"
                       rel="noopener noreferrer" 
-                      className="group flex items-center gap-3 p-3 bg-amber-50 rounded-2xl transition-all hover:bg-amber-100"
+                      className="group flex items-center gap-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl transition-all hover:bg-amber-500/20"
                     >
-                      <div className="p-2 bg-white rounded-lg shadow-sm">
-                        <FileSpreadsheet className="w-4 h-4 text-amber-600" />
+                      <div className="p-2 bg-slate-900 rounded-lg shadow-sm border border-slate-800">
+                        <FileSpreadsheet className="w-4 h-4 text-amber-400" />
                       </div>
                       <div>
-                        <p className="text-[10px] font-black text-amber-800/60 uppercase tracking-widest">Google Drive Sync</p>
-                        <p className="text-xs font-bold text-amber-700">Buka Database Spreadsheet</p>
+                        <p className="text-[10px] font-black text-amber-400/70 uppercase tracking-widest">Google Drive Sync</p>
+                        <p className="text-xs font-bold text-amber-300">Buka Database Spreadsheet</p>
                       </div>
                     </a>
                   )}
@@ -886,7 +886,7 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
                     type="button"
                     onClick={handleRequestManualSheetsSync}
                     disabled={savingToDrive}
-                    className="flex items-center gap-2 px-4 py-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-2xl text-xs font-black transition-all cursor-pointer disabled:opacity-60"
+                    className="flex items-center gap-2 px-4 py-3 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 rounded-2xl text-xs font-black transition-all cursor-pointer disabled:opacity-60"
                   >
                     <FileSpreadsheet className="w-4 h-4" />
                     <span>{savingToDrive ? 'Menyinkronkan...' : 'Sinkron Laporan ke Google Sheets'}</span>
@@ -897,30 +897,30 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
                   type="button"
                   onClick={handleSaveAbsensiMapel}
                   disabled={savingToDrive}
-                  className={`group relative overflow-hidden px-8 py-4 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-2xl text-sm transition-all flex items-center gap-3 shadow-2xl shadow-slate-900/30 active:scale-95 ${
+                  className={`group relative overflow-hidden px-8 py-4 bg-blue-600 hover:bg-blue-500 text-white font-black rounded-2xl text-sm transition-all flex items-center gap-3 shadow-2xl shadow-blue-600/20 active:scale-95 ${
                     savingToDrive ? 'opacity-70 cursor-not-allowed' : ''
                   }`}
                 >
                   <div className="absolute inset-0 bg-gradient-to-r from-amber-400/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700"></div>
-                  <Save className="w-5 h-5 text-amber-500 group-hover:scale-110 transition-transform" /> 
+                  <Save className="w-5 h-5 text-amber-300 group-hover:scale-110 transition-transform" /> 
                   <span>Simpan Jurnal & Presensi</span>
                 </button>
               </div>
               {jurnalToast && (
                 <div className={`p-3 rounded-2xl text-xs font-bold flex items-center justify-between border ${
                   jurnalToast.type === 'success'
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                    ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-300'
+                    : 'bg-rose-950/70 border-rose-500/40 text-rose-300'
                 }`}>
                   <div className="flex items-center gap-2">
                     {jurnalToast.type === 'success' ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                     ) : (
-                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                      <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
                     )}
                     <span>{jurnalToast.text}</span>
                   </div>
-                  <button type="button" onClick={() => setJurnalToast(null)} className="text-slate-400 hover:text-slate-700">✕</button>
+                  <button type="button" onClick={() => setJurnalToast(null)} className="text-slate-400 hover:text-white">✕</button>
                 </div>
               )}
             </motion.div>
@@ -930,7 +930,7 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
-              className="p-8"
+              className="p-5 sm:p-8"
             >
               <RekapJurnal 
                 absensiKelasList={absensiKelasList}
@@ -946,30 +946,30 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
 
       {/* History Section - Only show when in input mode */}
       {viewMode === 'input' && (
-        <div className="bg-white rounded-3xl p-8 border border-slate-200 shadow-xl shadow-slate-200/40 space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="bg-slate-950 rounded-3xl p-5 sm:p-8 border border-slate-800 shadow-2xl space-y-6 text-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-blue-50 rounded-xl">
-              <History className="w-5 h-5 text-blue-600" />
+            <div className="p-2 bg-sky-500/15 border border-sky-500/30 rounded-xl">
+              <History className="w-5 h-5 text-sky-400" />
             </div>
-            <h3 className="font-black text-slate-800 text-lg tracking-tight">Riwayat Jurnal Kelas</h3>
+            <h3 className="font-black text-white text-lg tracking-tight">Riwayat Jurnal Kelas</h3>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setShowReviewModal(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-black rounded-xl border border-blue-100 transition-all cursor-pointer shadow-sm shadow-blue-500/5"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-[11px] font-black rounded-xl border border-sky-500/30 transition-all cursor-pointer"
             >
               <LayoutDashboard className="w-3.5 h-3.5" />
               <span>Review Tabel Jurnal</span>
             </button>
             <button
               onClick={handleExportCustomExcel}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-black rounded-xl border border-emerald-100 transition-all cursor-pointer shadow-sm shadow-emerald-500/5"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] font-black rounded-xl border border-emerald-500/30 transition-all cursor-pointer"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               <span>Rekap Excel Kotak</span>
             </button>
-            <span className="text-[10px] font-bold text-slate-400 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-100 uppercase tracking-wider">Record Terbaru</span>
+            <span className="text-[10px] font-bold text-slate-400 bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-800 uppercase tracking-wider">Record Terbaru</span>
           </div>
         </div>
 
@@ -981,18 +981,18 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: idx * 0.05 }}
-                className="p-5 bg-slate-50/50 rounded-2xl border border-slate-100 flex flex-col gap-3 group hover:bg-white hover:border-blue-100 hover:shadow-lg hover:shadow-blue-500/5 transition-all"
+                className="p-5 bg-slate-900/75 rounded-2xl border border-slate-800 flex flex-col gap-3 group hover:bg-slate-900 hover:border-sky-500/40 transition-all"
               >
                 <div className="flex items-center justify-between">
-                  <span className="px-3 py-1 bg-white border border-slate-200 rounded-full text-[10px] font-black text-slate-600 uppercase tracking-widest">{item.tanggal}</span>
+                  <span className="px-3 py-1 bg-slate-950 border border-slate-700 rounded-full text-[10px] font-black text-slate-300 uppercase tracking-widest">{item.tanggal}</span>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded-lg">{item.jamKe.split(' (')[0]}</span>
+                    <span className="text-[10px] font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-2 py-1 rounded-lg">{item.jamKe.split(' (')[0]}</span>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
                         setDeletingId(item.id);
                       }}
-                      className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100"
+                      className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 rounded-lg transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100"
                       title="Hapus Jurnal Kelas"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1000,47 +1000,47 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
                   </div>
                 </div>
                 <div className="space-y-3">
-                  <div className="font-black text-slate-900 text-sm">{item.mataPelajaran} <span className="text-slate-400 font-bold ml-1">— {item.kelas}</span></div>
-                  <p className="text-xs text-slate-500 font-bold">Guru: {item.guruNama}</p>
+                  <div className="font-black text-white text-sm">{item.mataPelajaran} <span className="text-slate-400 font-bold ml-1">— {item.kelas}</span></div>
+                  <p className="text-xs text-slate-400 font-bold">Guru: {item.guruNama}</p>
                   
-                  <div className="pt-2.5 border-t border-slate-100 space-y-2 text-xs text-slate-600 font-medium">
+                  <div className="pt-2.5 border-t border-slate-800 space-y-2 text-xs text-slate-300 font-medium">
                     <div>
                       <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block">Materi / Jurnal:</span>
-                      <p className="text-slate-700 italic">"{item.materi}"</p>
+                      <p className="text-slate-200 italic">"{item.materi}"</p>
                     </div>
 
                     {item.tujuanPembelajaran && (
                       <div>
                         <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block">Tujuan Pembelajaran:</span>
-                        <p className="text-slate-700">{item.tujuanPembelajaran}</p>
+                        <p className="text-slate-200">{item.tujuanPembelajaran}</p>
                       </div>
                     )}
 
                     {item.metodePembelajaran && (
                       <div>
                         <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block">Metode Pembelajaran:</span>
-                        <p className="text-slate-700">{item.metodePembelajaran}</p>
+                        <p className="text-slate-200">{item.metodePembelajaran}</p>
                       </div>
                     )}
 
                     {item.mediaPembelajaran && (
                       <div>
                         <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block">Media Pembelajaran:</span>
-                        <p className="text-slate-700">{item.mediaPembelajaran}</p>
+                        <p className="text-slate-200">{item.mediaPembelajaran}</p>
                       </div>
                     )}
 
                     {item.refleksi && (
-                      <div className="p-2.5 bg-amber-500/5 rounded-xl border border-amber-500/10 mt-1">
-                        <span className="text-[10px] font-black uppercase text-amber-600 tracking-wider block">Refleksi Guru:</span>
-                        <p className="text-slate-700 italic">"{item.refleksi}"</p>
+                      <div className="p-2.5 bg-amber-500/10 rounded-xl border border-amber-500/20 mt-1">
+                        <span className="text-[10px] font-black uppercase text-amber-400 tracking-wider block">Refleksi Guru:</span>
+                        <p className="text-slate-200 italic">"{item.refleksi}"</p>
                       </div>
                     )}
 
                     {item.tindakLanjut && (
-                      <div className="p-2.5 bg-blue-500/5 rounded-xl border border-blue-500/10">
-                        <span className="text-[10px] font-black uppercase text-blue-600 tracking-wider block">Tindak Lanjut:</span>
-                        <p className="text-slate-700">{item.tindakLanjut}</p>
+                      <div className="p-2.5 bg-sky-500/10 rounded-xl border border-sky-500/20">
+                        <span className="text-[10px] font-black uppercase text-sky-400 tracking-wider block">Tindak Lanjut:</span>
+                        <p className="text-slate-200">{item.tindakLanjut}</p>
                       </div>
                     )}
                   </div>
@@ -1050,8 +1050,8 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
           </AnimatePresence>
           
           {absensiKelasList.length === 0 && (
-            <div className="col-span-2 py-10 flex flex-col items-center justify-center bg-slate-50/50 rounded-3xl border border-dashed border-slate-200">
-              <History className="w-8 h-8 text-slate-200 mb-2" />
+            <div className="col-span-2 py-10 flex flex-col items-center justify-center bg-slate-900/60 rounded-3xl border border-dashed border-slate-700">
+              <History className="w-8 h-8 text-slate-600 mb-2" />
               <p className="text-xs text-slate-400 font-bold italic uppercase tracking-widest">Belum ada riwayat jurnal kelas</p>
             </div>
           )}
@@ -1062,97 +1062,101 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
     {/* Custom Delete Confirmation Modal */}
     <AnimatePresence>
       {deletingId && (
-        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
-            className="bg-white rounded-3xl p-6 max-w-sm w-full border border-slate-150 shadow-2xl space-y-4"
+            className="bg-slate-950 rounded-3xl p-6 max-w-sm w-full border border-slate-800 shadow-2xl space-y-4 text-slate-100"
           >
-            <div className="flex items-center gap-3 text-rose-600">
-              <div className="p-2.5 bg-rose-50 rounded-2xl">
+            <div className="flex items-center gap-3 text-rose-400">
+              <div className="p-2.5 bg-rose-500/15 border border-rose-500/30 rounded-2xl">
                 <AlertCircle className="w-6 h-6" />
               </div>
-              <h4 className="font-black text-slate-800 text-base">Hapus Jurnal Kelas?</h4>
+              <h4 className="font-black text-white text-base">Hapus Jurnal Kelas?</h4>
             </div>
-            <p className="text-xs text-slate-500 leading-relaxed font-medium">
+            <p className="text-xs text-slate-400 leading-relaxed font-medium">
               Apakah Anda yakin ingin menghapus jurnal kelas ini? Data kehadiran siswa untuk sesi ini juga akan dihapus secara permanen dari sistem dan Google Sheets.
             </p>
             <div className="flex items-center gap-3 justify-end pt-2">
               <button
                 onClick={() => setDeletingId(null)}
-                className="px-4 py-2.5 text-xs font-bold text-slate-500 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-xl transition-all"
+                className="px-4 py-2.5 text-xs font-bold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl transition-all"
               >
                 Batal
               </button>
               <button
                 onClick={() => handleDeleteJurnal(deletingId)}
-                className="px-4 py-2.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl shadow-lg shadow-rose-600/10 transition-all"
+                className="px-4 py-2.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl shadow-lg shadow-rose-600/20 transition-all"
               >
                 Ya, Hapus Jurnal
               </button>
             </div>
           </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+
       {/* Review Jurnal Modal */}
       <AnimatePresence>
         {showReviewModal && (
-          <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-3xl p-6 md:p-8 max-w-4xl w-full border border-slate-150 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto custom-scrollbar"
+              className="bg-slate-950 rounded-3xl p-6 md:p-8 max-w-4xl w-full border border-slate-800 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto custom-scrollbar text-slate-100"
             >
               {/* Header */}
-              <div className="flex items-start justify-between border-b border-slate-100 pb-5">
+              <div className="flex items-start justify-between border-b border-slate-800 pb-5">
                 <div className="space-y-1">
-                  <h3 className="font-black text-slate-900 text-xl tracking-tight flex items-center gap-2">
-                    <History className="w-6 h-6 text-blue-600" />
+                  <h3 className="font-black text-white text-xl tracking-tight flex items-center gap-2">
+                    <History className="w-6 h-6 text-sky-400" />
                     Review Tabel Jurnal Kelas
                   </h3>
-                  <p className="text-xs text-slate-500 font-semibold">Tinjau seluruh data pembelajaran dan presensi kelas dalam format tabel yang rapi.</p>
+                  <p className="text-xs text-slate-400 font-semibold">Tinjau seluruh data pembelajaran dan presensi kelas dalam format tabel yang rapi.</p>
                 </div>
                 <button
                   onClick={() => setShowReviewModal(false)}
-                  className="p-2 hover:bg-slate-100 rounded-xl text-slate-400 hover:text-slate-700 transition-all"
+                  className="p-2 hover:bg-slate-800 rounded-xl text-slate-400 hover:text-white transition-all"
                 >
                   <XCircle className="w-6 h-6" />
                 </button>
               </div>
 
               {/* Table Container */}
-              <div className="overflow-x-auto border border-slate-150 rounded-2xl">
+              <div className="overflow-x-auto border border-slate-800 rounded-2xl">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-slate-150">
-                      <th className="px-4 py-3.5 text-xs font-black text-slate-600 uppercase tracking-wider text-center w-12">No</th>
-                      <th className="px-4 py-3.5 text-xs font-black text-slate-600 uppercase tracking-wider">Tanggal</th>
-                      <th className="px-4 py-3.5 text-xs font-black text-slate-600 uppercase tracking-wider">Kelas</th>
-                      <th className="px-4 py-3.5 text-xs font-black text-slate-600 uppercase tracking-wider">Mata Pelajaran</th>
-                      <th className="px-4 py-3.5 text-xs font-black text-slate-600 uppercase tracking-wider">Guru</th>
-                      <th className="px-4 py-3.5 text-xs font-black text-slate-600 uppercase tracking-wider">Materi</th>
-                      <th className="px-4 py-3.5 text-xs font-black text-slate-600 uppercase tracking-wider text-center">Aksi</th>
+                    <tr className="bg-slate-900 border-b border-slate-800">
+                      <th className="px-4 py-3.5 text-xs font-black text-slate-400 uppercase tracking-wider text-center w-12">No</th>
+                      <th className="px-4 py-3.5 text-xs font-black text-slate-400 uppercase tracking-wider">Tanggal</th>
+                      <th className="px-4 py-3.5 text-xs font-black text-slate-400 uppercase tracking-wider">Kelas</th>
+                      <th className="px-4 py-3.5 text-xs font-black text-slate-400 uppercase tracking-wider">Mata Pelajaran</th>
+                      <th className="px-4 py-3.5 text-xs font-black text-slate-400 uppercase tracking-wider">Guru</th>
+                      <th className="px-4 py-3.5 text-xs font-black text-slate-400 uppercase tracking-wider">Materi</th>
+                      <th className="px-4 py-3.5 text-xs font-black text-slate-400 uppercase tracking-wider text-center">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 text-xs font-semibold text-slate-700">
+                  <tbody className="divide-y divide-slate-800 text-xs font-semibold text-slate-200">
                     {absensiKelasList.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="text-center py-8 text-slate-400 italic">Belum ada data jurnal kelas.</td>
+                        <td colSpan={7} className="text-center py-8 text-slate-500 italic">Belum ada data jurnal kelas.</td>
                       </tr>
                     ) : (
                       absensiKelasList.map((item, idx) => (
-                        <tr key={item.id} className="hover:bg-slate-50/60 transition-colors">
-                          <td className="px-4 py-3 text-center text-slate-400">{idx + 1}</td>
+                        <tr key={item.id} className="hover:bg-slate-900/70 transition-colors">
+                          <td className="px-4 py-3 text-center text-slate-500">{idx + 1}</td>
                           <td className="px-4 py-3 whitespace-nowrap">{item.tanggal}</td>
-                          <td className="px-4 py-3"><span className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md font-bold">{item.kelas}</span></td>
-                          <td className="px-4 py-3 font-bold text-slate-900">{item.mataPelajaran}</td>
-                          <td className="px-4 py-3 text-slate-500">{item.guruNama}</td>
+                          <td className="px-4 py-3"><span className="px-2 py-0.5 bg-sky-500/15 text-sky-300 border border-sky-500/30 rounded-md font-bold">{item.kelas}</span></td>
+                          <td className="px-4 py-3 font-bold text-white">{item.mataPelajaran}</td>
+                          <td className="px-4 py-3 text-slate-400">{item.guruNama}</td>
                           <td className="px-4 py-3 max-w-[180px] truncate">{item.materi}</td>
                           <td className="px-4 py-3 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               <button
                                 onClick={() => setSelectedReviewJurnal(item)}
-                                className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg text-[11px] font-black transition-all cursor-pointer"
+                                className="px-2.5 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 rounded-lg text-[11px] font-black transition-all cursor-pointer"
                               >
                                 Detail
                               </button>
@@ -1169,14 +1173,14 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
               <div className="flex justify-end gap-3 pt-2">
                 <button
                   onClick={handleExportCustomExcel}
-                  className="px-5 py-2.5 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl transition-all flex items-center gap-2 shadow-lg shadow-emerald-600/15"
+                  className="px-5 py-2.5 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl transition-all flex items-center gap-2 shadow-lg shadow-emerald-600/20"
                 >
                   <FileSpreadsheet className="w-4 h-4" />
                   <span>Ekspor Excel Kotak</span>
                 </button>
                 <button
                   onClick={() => setShowReviewModal(false)}
-                  className="px-5 py-2.5 text-xs font-black text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all"
+                  className="px-5 py-2.5 text-xs font-black text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-xl transition-all"
                 >
                   Tutup
                 </button>
@@ -1189,27 +1193,27 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
       {/* Selected Review Detail Modal */}
       <AnimatePresence>
         {selectedReviewJurnal && (
-          <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-3xl p-6 md:p-8 max-w-2xl w-full border border-slate-150 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto custom-scrollbar"
+              className="bg-slate-950 rounded-3xl p-6 md:p-8 max-w-2xl w-full border border-slate-800 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto custom-scrollbar text-slate-100"
             >
               {/* Header */}
-              <div className="flex items-start justify-between border-b border-slate-100 pb-5">
+              <div className="flex items-start justify-between border-b border-slate-800 pb-5">
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-1 bg-amber-50 text-amber-700 rounded-lg text-[10px] font-black uppercase tracking-wider">{selectedReviewJurnal.kelas}</span>
-                    <span className="px-2.5 py-1 bg-blue-50 text-blue-700 rounded-lg text-[10px] font-black uppercase tracking-wider">{selectedReviewJurnal.jamKe.split(' (')[0]}</span>
+                    <span className="px-2.5 py-1 bg-amber-500/15 text-amber-300 border border-amber-500/30 rounded-lg text-[10px] font-black uppercase tracking-wider">{selectedReviewJurnal.kelas}</span>
+                    <span className="px-2.5 py-1 bg-sky-500/15 text-sky-300 border border-sky-500/30 rounded-lg text-[10px] font-black uppercase tracking-wider">{selectedReviewJurnal.jamKe.split(' (')[0]}</span>
                     <span className="text-slate-400 text-xs font-bold">{selectedReviewJurnal.tanggal}</span>
                   </div>
-                  <h3 className="font-black text-slate-900 text-lg tracking-tight">{selectedReviewJurnal.mataPelajaran}</h3>
-                  <p className="text-xs text-slate-500 font-bold flex items-center gap-1.5"><User className="w-3.5 h-3.5 text-slate-400" /> Guru: {selectedReviewJurnal.guruNama}</p>
+                  <h3 className="font-black text-white text-lg tracking-tight">{selectedReviewJurnal.mataPelajaran}</h3>
+                  <p className="text-xs text-slate-400 font-bold flex items-center gap-1.5"><User className="w-3.5 h-3.5 text-slate-400" /> Guru: {selectedReviewJurnal.guruNama}</p>
                 </div>
                 <button
                   onClick={() => setSelectedReviewJurnal(null)}
-                  className="p-2 hover:bg-slate-100 rounded-xl text-slate-400 hover:text-slate-700 transition-all"
+                  className="p-2 hover:bg-slate-800 rounded-xl text-slate-400 hover:text-white transition-all"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1218,45 +1222,45 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
               {/* Grid content */}
               <div className="space-y-5">
                 {/* 1. Jurnal / Materi */}
-                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                <div className="p-4 bg-slate-900/75 rounded-2xl border border-slate-800">
                   <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block mb-1">Materi / Ringkasan Jurnal:</span>
-                  <p className="text-slate-800 text-sm font-medium leading-relaxed italic">"{selectedReviewJurnal.materi}"</p>
+                  <p className="text-slate-200 text-sm font-medium leading-relaxed italic">"{selectedReviewJurnal.materi}"</p>
                 </div>
 
                 {/* 2. Tujuan & Metode */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                  <div className="p-4 bg-slate-900/75 rounded-2xl border border-slate-800">
                     <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block mb-1">Tujuan Pembelajaran:</span>
-                    <p className="text-slate-800 text-xs font-semibold leading-relaxed">{selectedReviewJurnal.tujuanPembelajaran || 'Tidak diisi'}</p>
+                    <p className="text-slate-200 text-xs font-semibold leading-relaxed">{selectedReviewJurnal.tujuanPembelajaran || 'Tidak diisi'}</p>
                   </div>
-                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                  <div className="p-4 bg-slate-900/75 rounded-2xl border border-slate-800">
                     <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block mb-1">Metode Pembelajaran:</span>
-                    <p className="text-slate-800 text-xs font-semibold leading-relaxed">{selectedReviewJurnal.metodePembelajaran || 'Tidak diisi'}</p>
+                    <p className="text-slate-200 text-xs font-semibold leading-relaxed">{selectedReviewJurnal.metodePembelajaran || 'Tidak diisi'}</p>
                   </div>
                 </div>
 
                 {/* 3. Media */}
-                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                <div className="p-4 bg-slate-900/75 rounded-2xl border border-slate-800">
                   <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block mb-1">Media Pembelajaran:</span>
-                  <p className="text-slate-800 text-xs font-semibold leading-relaxed">{selectedReviewJurnal.mediaPembelajaran || 'Tidak diisi'}</p>
+                  <p className="text-slate-200 text-xs font-semibold leading-relaxed">{selectedReviewJurnal.mediaPembelajaran || 'Tidak diisi'}</p>
                 </div>
 
                 {/* 4. Refleksi & Tindak Lanjut */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="p-4 bg-amber-500/5 rounded-2xl border border-amber-500/10">
-                    <span className="text-[10px] font-black uppercase text-amber-600 tracking-wider block mb-1">Refleksi Guru:</span>
-                    <p className="text-slate-800 text-xs font-semibold leading-relaxed italic">"{selectedReviewJurnal.refleksi || 'Tidak diisi'}"</p>
+                  <div className="p-4 bg-amber-500/10 rounded-2xl border border-amber-500/20">
+                    <span className="text-[10px] font-black uppercase text-amber-400 tracking-wider block mb-1">Refleksi Guru:</span>
+                    <p className="text-slate-200 text-xs font-semibold leading-relaxed italic">"{selectedReviewJurnal.refleksi || 'Tidak diisi'}"</p>
                   </div>
-                  <div className="p-4 bg-blue-500/5 rounded-2xl border border-blue-500/10">
-                    <span className="text-[10px] font-black uppercase text-blue-600 tracking-wider block mb-1">Tindak Lanjut:</span>
-                    <p className="text-slate-800 text-xs font-semibold leading-relaxed">{selectedReviewJurnal.tindakLanjut || 'Tidak diisi'}</p>
+                  <div className="p-4 bg-sky-500/10 rounded-2xl border border-sky-500/20">
+                    <span className="text-[10px] font-black uppercase text-sky-400 tracking-wider block mb-1">Tindak Lanjut:</span>
+                    <p className="text-slate-200 text-xs font-semibold leading-relaxed">{selectedReviewJurnal.tindakLanjut || 'Tidak diisi'}</p>
                   </div>
                 </div>
 
                 {/* 5. Kehadiran */}
-                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-3">
+                <div className="p-4 bg-slate-900/75 rounded-2xl border border-slate-800 space-y-3">
                   <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block">Presensi Kehadiran Siswa:</span>
-                  <div className="flex gap-4">
+                  <div className="flex flex-wrap gap-3">
                     {(() => {
                       const c: Record<StatusAbsensi, number> = { Hadir: 0, Sakit: 0, Izin: 0, Alpha: 0 };
                       if (selectedReviewJurnal.kehadiranMap) {
@@ -1266,10 +1270,10 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
                       }
                       return (
                         <>
-                          <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg">Hadir: {c.Hadir}</span>
-                          <span className="text-xs font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-lg">Sakit: {c.Sakit}</span>
-                          <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg">Izin: {c.Izin}</span>
-                          <span className="text-xs font-bold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg">Alpha: {c.Alpha}</span>
+                          <span className="text-xs font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 rounded-lg">Hadir: {c.Hadir}</span>
+                          <span className="text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 rounded-lg">Sakit: {c.Sakit}</span>
+                          <span className="text-xs font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-2.5 py-1 rounded-lg">Izin: {c.Izin}</span>
+                          <span className="text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-500/30 px-2.5 py-1 rounded-lg">Alpha: {c.Alpha}</span>
                         </>
                       );
                     })()}
@@ -1281,7 +1285,7 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
               <div className="flex justify-end pt-2">
                 <button
                   onClick={() => setSelectedReviewJurnal(null)}
-                  className="px-5 py-2.5 text-xs font-black text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all"
+                  className="px-5 py-2.5 text-xs font-black text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-xl transition-all"
                 >
                   Tutup Rincian
                 </button>
@@ -1290,9 +1294,6 @@ export const JurnalGuru: React.FC<JurnalGuruProps> = ({
           </div>
         )}
       </AnimatePresence>
-        </div>
-      )}
-    </AnimatePresence>
     <WorkspaceConfirmModal
       action={workspaceConfirm}
       busy={savingToDrive}

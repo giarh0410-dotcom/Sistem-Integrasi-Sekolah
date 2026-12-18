@@ -47,7 +47,8 @@ import {
   Database,
   Library,
   KeyRound,
-  Palette
+  Palette,
+  X
 } from 'lucide-react';
 import { Role, SubTab, AbsensiSubTab, CbtSubTab, KeuanganSubTab, AdministrasiSubTab, PengaturanSubTab, RaporSubTab, PerpustakaanSubTab, Guru, Staf, Siswa, SchoolSettings } from '../types/school';
 import { resolveActiveAccountDisplay } from '../lib/guruMapelFilter';
@@ -93,6 +94,8 @@ interface SidebarProps {
   siswaList?: Siswa[];
   schoolSettings?: SchoolSettings;
   theme?: 'dark' | 'light';
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -101,23 +104,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
   userGoogleToken,
   currentRole = 'admin',
   databaseSubTab,
-  setDatabaseSubTab,
+  setDatabaseSubTab: rawSetDatabaseSubTab,
   absensiSubTab = 'scan_barcode',
-  setAbsensiSubTab,
+  setAbsensiSubTab: rawSetAbsensiSubTab,
   cbtSubTab = 'bank_soal',
-  setCbtSubTab,
+  setCbtSubTab: rawSetCbtSubTab,
   administrasiSubTab = 'perangkat',
-  setAdministrasiSubTab,
+  setAdministrasiSubTab: rawSetAdministrasiSubTab,
   keuanganSubTab = 'pembayaran',
-  setKeuanganSubTab,
+  setKeuanganSubTab: rawSetKeuanganSubTab,
   pengaturanSubTab = 'identitas',
-  setPengaturanSubTab,
+  setPengaturanSubTab: rawSetPengaturanSubTab,
   raporSubTab = 'cetak_rapor',
-  setRaporSubTab,
+  setRaporSubTab: rawSetRaporSubTab,
   bimbinganSubTab = 'catatan',
-  setBimbinganSubTab,
+  setBimbinganSubTab: rawSetBimbinganSubTab,
   perpustakaanSubTab = 'katalog',
-  setPerpustakaanSubTab,
+  setPerpustakaanSubTab: rawSetPerpustakaanSubTab,
   siswaCount,
   guruCount,
   stafCount,
@@ -132,7 +135,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   stafList = [],
   siswaList = [],
   schoolSettings,
-  theme = 'dark'
+  theme = 'dark',
+  isMobileOpen = false,
+  onCloseMobile
 }) => {
   const [perangkatOpen, setPerangkatOpen] = useState(currentRole === 'guru_quran');
   useEffect(() => {
@@ -140,6 +145,68 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setPerangkatOpen(true);
     }
   }, [currentRole]);
+
+  useEffect(() => {
+    if (!isMobileOpen || !onCloseMobile) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onCloseMobile();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMobileOpen, onCloseMobile]);
+
+  const setDatabaseSubTab = (subTab: SubTab) => {
+    rawSetDatabaseSubTab(subTab);
+    onCloseMobile?.();
+  };
+  const setAbsensiSubTab = rawSetAbsensiSubTab
+    ? (subTab: AbsensiSubTab) => {
+        rawSetAbsensiSubTab(subTab);
+        onCloseMobile?.();
+      }
+    : undefined;
+  const setCbtSubTab = rawSetCbtSubTab
+    ? (subTab: CbtSubTab) => {
+        rawSetCbtSubTab(subTab);
+        onCloseMobile?.();
+      }
+    : undefined;
+  const setAdministrasiSubTab = rawSetAdministrasiSubTab
+    ? (subTab: AdministrasiSubTab) => {
+        rawSetAdministrasiSubTab(subTab);
+        onCloseMobile?.();
+      }
+    : undefined;
+  const setKeuanganSubTab = rawSetKeuanganSubTab
+    ? (subTab: KeuanganSubTab) => {
+        rawSetKeuanganSubTab(subTab);
+        onCloseMobile?.();
+      }
+    : undefined;
+  const setPengaturanSubTab = rawSetPengaturanSubTab
+    ? (subTab: PengaturanSubTab) => {
+        rawSetPengaturanSubTab(subTab);
+        onCloseMobile?.();
+      }
+    : undefined;
+  const setRaporSubTab = rawSetRaporSubTab
+    ? (subTab: RaporSubTab) => {
+        rawSetRaporSubTab(subTab);
+        onCloseMobile?.();
+      }
+    : undefined;
+  const setBimbinganSubTab = rawSetBimbinganSubTab
+    ? (subTab: 'catatan' | 'janji' | 'pelanggaran' | 'karir') => {
+        rawSetBimbinganSubTab(subTab);
+        onCloseMobile?.();
+      }
+    : undefined;
+  const setPerpustakaanSubTab = rawSetPerpustakaanSubTab
+    ? (subTab: PerpustakaanSubTab) => {
+        rawSetPerpustakaanSubTab(subTab);
+        onCloseMobile?.();
+      }
+    : undefined;
   const activeAccount = resolveActiveAccountDisplay({
     currentRole,
     userEmail,
@@ -265,14 +332,49 @@ export const Sidebar: React.FC<SidebarProps> = ({
     : theme === 'light';
 
   return (
-    <aside className={`w-full md:w-64 app-sidebar-surface ${isSidebarLight ? 'sidebar-light text-slate-800 shadow-xl' : 'text-slate-200'} border flex-shrink-0 rounded-2xl p-4 relative overflow-hidden transition-all duration-300 animate-in fade-in slide-in-from-left duration-300`}>
-      {!isSidebarLight && (
-        <>
-          <div aria-hidden="true" className="pointer-events-none absolute -top-20 -left-10 -right-10 h-40 rounded-[100%] bg-gradient-to-b from-white/[0.09] via-white/[0.02] to-transparent" />
-          <div aria-hidden="true" className="pointer-events-none absolute top-0 left-5 right-5 h-[1px] bg-gradient-to-r from-transparent via-white/55 to-transparent" />
-        </>
+    <div
+      className={
+        isMobileOpen
+          ? 'fixed inset-0 z-50 flex md:static md:inset-auto md:z-auto md:block print:hidden'
+          : 'hidden md:block print:hidden'
+      }
+    >
+      {isMobileOpen && (
+        <div
+          aria-hidden="true"
+          onClick={onCloseMobile}
+          className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm md:hidden"
+        />
       )}
-      <div className="space-y-3 relative z-10">
+      <aside className={`relative z-10 w-[85vw] max-w-[300px] h-full md:h-auto md:w-64 app-sidebar-surface ${isSidebarLight ? 'sidebar-light text-slate-800 shadow-xl' : 'text-slate-200'} border flex-shrink-0 rounded-r-2xl md:rounded-2xl p-4 overflow-y-auto md:overflow-hidden transition-all duration-300 animate-in fade-in slide-in-from-left duration-300`}>
+        {!isSidebarLight && (
+          <>
+            <div aria-hidden="true" className="pointer-events-none absolute -top-20 -left-10 -right-10 h-40 rounded-[100%] bg-gradient-to-b from-white/[0.09] via-white/[0.02] to-transparent" />
+            <div aria-hidden="true" className="pointer-events-none absolute top-0 left-5 right-5 h-[1px] bg-gradient-to-r from-transparent via-white/55 to-transparent" />
+          </>
+        )}
+        <div className="space-y-3 relative z-10">
+          {/* Mobile Drawer Header */}
+          <div className={`flex items-center justify-between gap-2 pb-2.5 border-b md:hidden ${isSidebarLight ? 'border-slate-200' : 'border-white/10'}`}>
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Navigasi Aplikasi</div>
+              <div className={`text-xs font-extrabold truncate ${isSidebarLight ? 'text-slate-900' : 'text-white'}`}>
+                {schoolSettings?.namaAplikasi?.trim() || 'Menu Utama'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Tutup menu navigasi"
+              className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer ${
+                isSidebarLight
+                  ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
+                  : 'bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 border-white/15'
+              }`}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         {/* Active Role Indicator Box */}
         <div className={`glossy-subcard p-3 rounded-xl border flex items-center justify-between ${
           currentRole === 'kepsek' ? 'bg-indigo-950/55 border-indigo-400/35 text-indigo-200' :
@@ -500,7 +602,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     key={item.id}
                     onClick={() => {
                       setActiveTab('absensi');
-                      if (setAbsensiSubTab) setAbsensiSubTab('perizinan');
+                      if (rawSetAbsensiSubTab) rawSetAbsensiSubTab('perizinan');
+                      onCloseMobile?.();
                     }}
                     className={`w-full text-left px-3.5 py-3 rounded-xl transition-all flex items-center justify-between group cursor-pointer ${
                       isKepsekActive
@@ -532,8 +635,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <button
                     onClick={() => {
                       setActiveTab('absensi');
-                      if (currentRole === 'guru_quran' && setAbsensiSubTab) {
-                        setAbsensiSubTab('perizinan');
+                      if (currentRole === 'guru_quran' && rawSetAbsensiSubTab) {
+                        rawSetAbsensiSubTab('perizinan');
                       }
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
@@ -1173,8 +1276,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <button
                     onClick={() => {
                       setActiveTab('rapor');
-                      if (currentRole === 'guru_quran' && setRaporSubTab) {
-                        setRaporSubTab('rapor_tahfidz');
+                      if (currentRole === 'guru_quran' && rawSetRaporSubTab) {
+                        rawSetRaporSubTab('rapor_tahfidz');
                       }
                     }}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
@@ -1974,7 +2077,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             return (
               <button
                 key={item.id}
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => {
+                  setActiveTab(item.id);
+                  onCloseMobile?.();
+                }}
                 className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
                   isActive
                     ? `app-sidebar-active-item font-bold border ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'}`
@@ -2024,7 +2130,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
 
-      </div>
-    </aside>
+        </div>
+      </aside>
+    </div>
   );
 };

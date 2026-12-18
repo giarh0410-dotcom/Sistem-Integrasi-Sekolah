@@ -9,9 +9,17 @@ import {
   ArrowUpRight,
   Sparkles,
   BookOpen,
-  Users
+  Users,
+  Calendar,
+  Award,
+  Library,
+  LayoutGrid,
+  ChevronRight,
+  Layers,
+  Coins
 } from 'lucide-react';
-import { Siswa, Guru, Staf, AbsensiGuru, AbsensiSiswaHarian, TagihanKeuangan, UjianCBT, Role, SchoolSettings, SubTab } from '../types/school';
+import { Siswa, Guru, Staf, AbsensiGuru, AbsensiSiswaHarian, TagihanKeuangan, UjianCBT, Role, SchoolSettings, SubTab, AdministrasiSubTab, KeuanganSubTab } from '../types/school';
+import { resolveActiveAccountDisplay } from '../lib/guruMapelFilter';
 
 interface DashboardViewProps {
   siswaList: Siswa[];
@@ -26,8 +34,12 @@ interface DashboardViewProps {
   userGoogleToken: string;
   currentRole?: Role;
   userEmail?: string;
+  loginUsername?: string;
   colorTheme?: string;
   schoolSettings?: SchoolSettings;
+  onOpenMobileMenu?: () => void;
+  onOpenAdministrasi?: (subTab: AdministrasiSubTab) => void;
+  onOpenKeuangan?: (subTab: KeuanganSubTab) => void;
 }
 
 const getThemeGradient = (theme: string) => {
@@ -55,8 +67,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   userGoogleToken,
   currentRole = 'admin',
   userEmail = 'pengguna.sekolah@gmail.com',
+  loginUsername = '',
   colorTheme = 'emerald',
-  schoolSettings
+  schoolSettings,
+  onOpenMobileMenu,
+  onOpenAdministrasi,
+  onOpenKeuangan
 }) => {
   const canAccessDatabase = currentRole === 'admin' || currentRole === 'staf';
   const navigateDatabase = (subTab: SubTab) => {
@@ -80,8 +96,345 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const totalPenerimaan = tagihanList.reduce((acc, curr) => acc + curr.terbayar, 0);
   const totalTunggakan = tagihanList.reduce((acc, curr) => acc + (curr.nominal - curr.terbayar), 0);
 
+  const activeAccount = resolveActiveAccountDisplay({
+    currentRole,
+    userEmail,
+    loginUsername,
+    guruList,
+    stafList,
+    siswaList,
+    schoolSettings
+  });
+
+  const displayRoleLabel =
+    currentRole === 'kepsek'
+      ? 'Kepala Sekolah'
+      : currentRole === 'guru_bk'
+      ? 'Guru BK'
+      : currentRole === 'guru_quran'
+      ? "Guru Al-Qur'an"
+      : currentRole === 'guru'
+      ? 'Guru Pendidik'
+      : currentRole === 'petugas_absensi'
+      ? 'Petugas Absensi'
+      : currentRole === 'staf'
+      ? 'Staf Tata Usaha'
+      : currentRole === 'siswa'
+      ? 'Siswa / Wali'
+      : 'Administrator';
+
+  const todayFormatted = new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  }).format(new Date());
+
+  const mobileQuickTiles =
+    currentRole === 'staf'
+      ? [
+          {
+            id: 'siswa',
+            label: 'Siswa',
+            icon: <GraduationCap className="w-5 h-5" />,
+            boxClass: 'bg-sky-500/20 text-sky-300 border-sky-400/35',
+            onClick: () => navigateDatabase('siswa')
+          },
+          {
+            id: 'guru',
+            label: 'Guru',
+            icon: <UserCheck className="w-5 h-5" />,
+            boxClass: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/35',
+            onClick: () => navigateDatabase('guru')
+          },
+          {
+            id: 'kelas',
+            label: 'Kelas',
+            icon: <Layers className="w-5 h-5" />,
+            boxClass: 'bg-violet-500/20 text-violet-300 border-violet-400/35',
+            onClick: () => navigateDatabase('rombel')
+          },
+          {
+            id: 'keuangan',
+            label: 'SPP',
+            icon: <Wallet className="w-5 h-5" />,
+            boxClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/35',
+            onClick: () => (onOpenKeuangan ? onOpenKeuangan('pembayaran') : onNavigateTab('keuangan'))
+          },
+          {
+            id: 'rekap',
+            label: 'Rekap',
+            icon: <FileSpreadsheet className="w-5 h-5" />,
+            boxClass: 'bg-blue-500/20 text-blue-300 border-blue-400/35',
+            onClick: () => (onOpenKeuangan ? onOpenKeuangan('rekap') : onNavigateTab('keuangan'))
+          },
+          {
+            id: 'gaji',
+            label: 'Gaji',
+            icon: <Coins className="w-5 h-5" />,
+            boxClass: 'bg-amber-500/20 text-amber-300 border-amber-400/35',
+            onClick: () => (onOpenKeuangan ? onOpenKeuangan('gaji') : onNavigateTab('keuangan'))
+          },
+          {
+            id: 'perpus',
+            label: 'Perpus',
+            icon: <Library className="w-5 h-5" />,
+            boxClass: 'bg-orange-500/20 text-orange-300 border-orange-400/35',
+            onClick: () => onNavigateTab('perpustakaan')
+          },
+          {
+            id: 'lainnya',
+            label: 'Lainnya',
+            icon: <LayoutGrid className="w-5 h-5" />,
+            boxClass: 'bg-slate-500/20 text-slate-200 border-white/20',
+            onClick: () => onOpenMobileMenu?.()
+          }
+        ]
+      : [
+          {
+            id: 'siswa',
+            label: 'Siswa',
+            icon: <Users className="w-5 h-5" />,
+            boxClass: 'bg-sky-500/20 text-sky-300 border-sky-400/35',
+            onClick: () => (canAccessDatabase ? navigateDatabase('siswa') : onNavigateTab('absensi'))
+          },
+          {
+            id: 'absensi',
+            label: 'Absensi',
+            icon: <CalendarCheck className="w-5 h-5" />,
+            boxClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/35',
+            onClick: () => onNavigateTab('absensi')
+          },
+          {
+            id: 'cbt',
+            label: 'CBT',
+            icon: <Laptop className="w-5 h-5" />,
+            boxClass: 'bg-violet-500/20 text-violet-300 border-violet-400/35',
+            onClick: () => onNavigateTab('cbt')
+          },
+          {
+            id: 'jadwal',
+            label: 'Jadwal',
+            icon: <Calendar className="w-5 h-5" />,
+            boxClass: 'bg-amber-500/20 text-amber-300 border-amber-400/35',
+            onClick: () => (onOpenAdministrasi ? onOpenAdministrasi('jadwal') : onNavigateTab('administrasi'))
+          },
+          {
+            id: 'rapor',
+            label: 'Rapor',
+            icon: <Award className="w-5 h-5" />,
+            boxClass: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/35',
+            onClick: () => onNavigateTab('rapor')
+          },
+          {
+            id: 'keuangan',
+            label: 'Keuangan',
+            icon: <Wallet className="w-5 h-5" />,
+            boxClass: 'bg-teal-500/20 text-teal-300 border-teal-400/35',
+            onClick: () => onNavigateTab('keuangan')
+          },
+          {
+            id: 'perpus',
+            label: 'Perpus',
+            icon: <Library className="w-5 h-5" />,
+            boxClass: 'bg-orange-500/20 text-orange-300 border-orange-400/35',
+            onClick: () => onNavigateTab('perpustakaan')
+          },
+          {
+            id: 'lainnya',
+            label: 'Lainnya',
+            icon: <LayoutGrid className="w-5 h-5" />,
+            boxClass: 'bg-slate-500/20 text-slate-200 border-white/20',
+            onClick: () => onOpenMobileMenu?.()
+          }
+        ];
+
   return (
     <div className="space-y-6">
+
+      {/* Mobile Native-App Home View (< md) */}
+      <div className="md:hidden space-y-4">
+        {/* Greeting + Highlight Banner */}
+        <div className={`relative overflow-hidden bg-gradient-to-br ${getThemeGradient(colorTheme)} rounded-2xl p-4 text-white border space-y-3`}>
+          <div className="flex items-center justify-between gap-3 relative z-10">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-white/80 leading-tight">
+                Halo, <span className="font-bold text-white">{activeAccount.displayName || displayRoleLabel}</span>
+              </p>
+              <h2 className="text-base font-extrabold tracking-tight text-white truncate mt-0.5">
+                {displayRoleLabel}
+              </h2>
+              <p className="text-[11px] text-white/75 mt-0.5">{todayFormatted}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenMobileMenu?.()}
+              className="shrink-0 min-h-[40px] px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-semibold text-white cursor-pointer"
+            >
+              Semua Menu
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigateTab(currentRole === 'staf' ? 'keuangan' : 'absensi')}
+            className="w-full text-left rounded-xl bg-slate-950/35 hover:bg-slate-950/50 border border-white/15 px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors cursor-pointer relative z-10"
+          >
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-emerald-300">Ringkasan Hari Ini</div>
+              <div className="text-xs font-bold text-white truncate tabular-nums mt-0.5">
+                {currentRole === 'staf'
+                  ? `SPP Masuk Rp ${totalPenerimaan.toLocaleString('id-ID')}`
+                  : `${siswaHadir}/${totalSiswa} Siswa Hadir · ${ujianList.length} Ujian CBT`}
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-white/80 shrink-0" />
+          </button>
+        </div>
+
+        {/* 4-Column Quick Access Icon Grid */}
+        <section className="glossy-card rounded-2xl p-4 border space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">Akses Cepat</h3>
+            <button
+              type="button"
+              onClick={() => onOpenMobileMenu?.()}
+              className="text-[11px] font-semibold app-accent-text hover:underline cursor-pointer"
+            >
+              Lihat Semua
+            </button>
+          </div>
+          <div className="grid grid-cols-4 gap-x-2 gap-y-3">
+            {mobileQuickTiles.map((tile) => (
+              <button
+                key={tile.id}
+                type="button"
+                onClick={tile.onClick}
+                className="min-h-[44px] flex flex-col items-center justify-start gap-1.5 group cursor-pointer active:scale-95 transition-transform"
+              >
+                <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shadow-sm ${tile.boxClass}`}>
+                  {tile.icon}
+                </div>
+                <span className="text-[11px] font-semibold text-slate-200 leading-tight text-center truncate w-full">
+                  {tile.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* 4-Column Compact Stat Row */}
+        <div className="grid grid-cols-4 gap-2">
+          <button
+            type="button"
+            onClick={() => canAccessDatabase && navigateDatabase('siswa')}
+            className="glossy-subcard rounded-xl p-2.5 border text-center cursor-pointer"
+          >
+            <div className="text-lg font-extrabold text-sky-300 tabular-nums leading-tight">{totalSiswa}</div>
+            <div className="text-[10px] font-semibold text-slate-300 mt-0.5 truncate">Siswa</div>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('absensi')}
+            className="glossy-subcard rounded-xl p-2.5 border text-center cursor-pointer"
+          >
+            <div className="text-lg font-extrabold text-emerald-300 tabular-nums leading-tight">{persenKehadiranSiswa}%</div>
+            <div className="text-[10px] font-semibold text-slate-300 mt-0.5 truncate">Hadir</div>
+          </button>
+          <button
+            type="button"
+            onClick={() => canAccessDatabase && navigateDatabase('guru')}
+            className="glossy-subcard rounded-xl p-2.5 border text-center cursor-pointer"
+          >
+            <div className="text-lg font-extrabold text-amber-300 tabular-nums leading-tight">{totalGuru + totalStaf}</div>
+            <div className="text-[10px] font-semibold text-slate-300 mt-0.5 truncate">Personel</div>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('cbt')}
+            className="glossy-subcard rounded-xl p-2.5 border text-center cursor-pointer"
+          >
+            <div className="text-lg font-extrabold text-violet-300 tabular-nums leading-tight">{ujianList.length}</div>
+            <div className="text-[10px] font-semibold text-slate-300 mt-0.5 truncate">CBT</div>
+          </button>
+        </div>
+
+        {/* Interactive Summary List Card */}
+        <section className="glossy-card rounded-2xl border overflow-hidden">
+          <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">Ringkasan Terkini</h3>
+            <span className="text-[11px] text-slate-400">Ketuk untuk detail</span>
+          </div>
+          <div className="divide-y divide-white/10">
+            <button
+              type="button"
+              onClick={() => onNavigateTab('absensi')}
+              className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/[0.04] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center justify-center shrink-0">
+                  <UserCheck className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white truncate">Kehadiran Guru</div>
+                  <div className="text-[11px] text-slate-400 truncate">Presensi di lokasi hari ini</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-xs font-bold text-emerald-300 tabular-nums">{guruHadir}/{totalGuru}</span>
+                <ChevronRight className="w-4 h-4 text-slate-500" />
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => (onOpenKeuangan ? onOpenKeuangan('pembayaran') : onNavigateTab('keuangan'))}
+              className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/[0.04] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-400/30 flex items-center justify-center shrink-0">
+                  <Wallet className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white truncate">Pemasukan SPP</div>
+                  <div className="text-[11px] text-slate-400 truncate">Total pembayaran terverifikasi</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-xs font-bold text-sky-300 tabular-nums">
+                  Rp {totalPenerimaan.toLocaleString('id-ID')}
+                </span>
+                <ChevronRight className="w-4 h-4 text-slate-500" />
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => (onOpenKeuangan ? onOpenKeuangan('rekap') : onNavigateTab('keuangan'))}
+              className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/[0.04] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-400/30 flex items-center justify-center shrink-0">
+                  <FileSpreadsheet className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white truncate">Tunggakan SPP</div>
+                  <div className="text-[11px] text-slate-400 truncate">Rekapitulasi tagihan berjalan</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-xs font-bold text-amber-300 tabular-nums">
+                  Rp {totalTunggakan.toLocaleString('id-ID')}
+                </span>
+                <ChevronRight className="w-4 h-4 text-slate-500" />
+              </div>
+            </button>
+          </div>
+        </section>
+      </div>
+
+      {/* Desktop View (md+) */}
+      <div className="hidden md:block space-y-6">
       
       {/* Banner Top Welcome */}
       {currentRole !== 'guru_bk' && (
@@ -426,6 +779,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
       )}
 
+      </div>
     </div>
   );
 };

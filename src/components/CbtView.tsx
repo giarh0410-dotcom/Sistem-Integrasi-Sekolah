@@ -5327,6 +5327,11 @@ export const CbtView: React.FC<CbtViewProps> = ({
               return [...updatedPrev, ...appended];
             });
           }}
+          onDeleteHasilUjianIds={idsToDelete => {
+            if (!setHasilUjianList || idsToDelete.length === 0) return;
+            const idSet = new Set(idsToDelete);
+            setHasilUjianList(prev => prev.filter(h => !idSet.has(h.id)));
+          }}
           siswaList={siswaList}
           rombelList={rombelList}
           mapelList={mapelList}

@@ -761,28 +761,30 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
       ) : activeTab === 'settings' ? (
         <JadwalSettings onSettingsChange={refreshSettings} />
       ) : (
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-          <div className="flex items-center gap-2 mb-6">
-            <Clock className="w-5 h-5 text-blue-600" />
-            <h3 className="text-lg font-bold text-slate-900">Kelola Jadwal Mengajar</h3>
+        <div className="bg-slate-950 p-4 sm:p-6 rounded-2xl shadow-lg border border-slate-800 text-slate-100">
+          <div className="flex items-center gap-2.5 mb-6">
+            <div className="p-2 bg-sky-500/15 text-sky-400 border border-sky-500/30 rounded-lg">
+              <Clock className="w-5 h-5" />
+            </div>
+            <h3 className="text-lg font-bold text-white">Kelola Jadwal Mengajar</h3>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-4">
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-                <h4 className="font-semibold text-slate-700 text-sm mb-4">
+              <div className="bg-slate-900/75 p-4 rounded-xl border border-slate-800 space-y-3">
+                <h4 className="font-semibold text-slate-200 text-sm mb-4">
                   {editingId ? 'Edit Jadwal' : 'Tambah Jadwal Baru'}
                 </h4>
                 
                 {editingId && (
-                  <div className="flex justify-between items-center bg-blue-50 p-2 rounded-lg mb-2">
-                    <span className="text-[10px] font-bold text-blue-700">Sedang Mengedit...</span>
+                  <div className="flex justify-between items-center bg-sky-950/60 border border-sky-500/30 p-2.5 rounded-lg mb-2">
+                    <span className="text-[11px] font-bold text-sky-300">Sedang Mengedit...</span>
                     <button 
                       onClick={() => {
                         setEditingId(null);
                         setForm(prev => ({ ...prev, kelas: '', mataPelajaran: '', ruang: '', isKegiatan: false }));
                       }}
-                      className="text-[10px] font-bold text-red-600 hover:underline"
+                      className="text-[11px] font-bold text-rose-400 hover:underline"
                     >
                       Batal
                     </button>
@@ -790,31 +792,31 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
                 )}
                 
                 {manageToast && (
-                  <div className="p-3 bg-emerald-50 text-emerald-700 rounded-lg text-xs flex items-center gap-2 border border-emerald-200 font-bold">
+                  <div className="p-3 bg-emerald-950/70 text-emerald-300 rounded-lg text-xs flex items-center gap-2 border border-emerald-500/40 font-bold">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
                     <p>{manageToast}</p>
                   </div>
                 )}
 
                 {error && (
-                  <div className="p-3 bg-red-50 text-red-600 rounded-lg text-xs flex items-start gap-2 border border-red-200">
+                  <div className="p-3 bg-rose-950/70 text-rose-300 rounded-lg text-xs flex items-start gap-2 border border-rose-500/40">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <p>{error}</p>
                   </div>
                 )}
 
-                <div className="flex items-center gap-4 mb-2 p-2 bg-white rounded-lg border border-slate-100">
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-tight">Tipe:</span>
-                  <div className="flex bg-slate-100 p-0.5 rounded-md">
+                <div className="flex flex-wrap items-center gap-3 mb-2 p-2.5 bg-slate-950 rounded-lg border border-slate-800">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Tipe:</span>
+                  <div className="flex bg-slate-900 p-0.5 rounded-lg border border-slate-800">
                     <button
                       onClick={() => setForm(prev => ({ ...prev, isKegiatan: false, guruName: '', mataPelajaran: '', ruang: '', kelas: '' }))}
-                      className={`px-3 py-1 rounded-md text-[10px] font-bold transition-all ${!form.isKegiatan ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}
+                      className={`px-3 py-1 rounded-md text-[10px] font-bold transition-all ${!form.isKegiatan ? 'bg-sky-500/20 text-cyan-300 border border-cyan-500/40 shadow-sm' : 'text-slate-400 hover:text-slate-200 border border-transparent'}`}
                     >
                       MATA PELAJARAN
                     </button>
                     <button
                       onClick={() => setForm(prev => ({ ...prev, isKegiatan: true, guruName: '-', teacherCode: '-', ruang: 'SEMUA KELAS', kelas: 'SEMUA KELAS', mataPelajaran: '' }))}
-                      className={`px-3 py-1 rounded-md text-[10px] font-bold transition-all ${form.isKegiatan ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}
+                      className={`px-3 py-1 rounded-md text-[10px] font-bold transition-all ${form.isKegiatan ? 'bg-sky-500/20 text-cyan-300 border border-cyan-500/40 shadow-sm' : 'text-slate-400 hover:text-slate-200 border border-transparent'}`}
                     >
                       KEGIATAN SEKOLAH
                     </button>
@@ -823,7 +825,7 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
 
                 {!form.isKegiatan ? (
                   <div>
-                    <label className="text-xs font-bold text-slate-600 mb-1 block">Guru Pengajar</label>
+                    <label className="text-xs font-bold text-slate-300 mb-1 block">Guru Pengajar</label>
                     <select 
                       value={form.guruName} 
                       onChange={(e) => {
@@ -831,7 +833,7 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
                         const mapping = teacherMappings.find((t: any) => t.name === name);
                         setForm({...form, guruName: name, teacherCode: mapping?.code || '', isKegiatan: false});
                       }}
-                      className="w-full text-sm p-2 rounded-lg border border-slate-300 outline-none focus:border-blue-500 font-bold text-slate-800"
+                      className="w-full text-sm p-2.5 rounded-lg bg-slate-950 border border-slate-700 outline-none focus:border-cyan-400 font-bold text-slate-100"
                     >
                       <option value="">-- Pilih Guru --</option>
                       {guruList.map(g => (
@@ -844,11 +846,11 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
                   </div>
                 ) : (
                   <div>
-                    <label className="text-xs font-bold text-slate-600 mb-1 block">Pilih Kegiatan</label>
+                    <label className="text-xs font-bold text-slate-300 mb-1 block">Pilih Kegiatan</label>
                     <select 
                       value={form.mataPelajaran}
                       onChange={(e) => setForm({...form, mataPelajaran: e.target.value, isKegiatan: true})}
-                      className="w-full text-sm p-2 rounded-lg border border-slate-300 outline-none focus:border-blue-500 font-bold text-blue-600 bg-blue-50"
+                      className="w-full text-sm p-2.5 rounded-lg border border-sky-500/40 outline-none focus:border-cyan-400 font-bold text-cyan-300 bg-sky-950/60"
                     >
                       <option value="">-- Pilih Kegiatan --</option>
                       {kegiatanOptions.map(k => (
@@ -860,13 +862,13 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="col-span-2">
-                    <label className="text-xs font-bold text-slate-600 mb-1 block">Waktu / Jam Pelajaran</label>
+                    <label className="text-xs font-bold text-slate-300 mb-1 block">Waktu / Jam Pelajaran</label>
                     <select 
                       onChange={(e) => {
                         const [start, end] = e.target.value.split(' - ');
                         setForm({...form, jamMulai: start, jamSelesai: end});
                       }}
-                      className="w-full text-sm p-2 rounded-lg border border-slate-300 outline-none focus:border-blue-500 font-bold text-slate-800"
+                      className="w-full text-sm p-2.5 rounded-lg bg-slate-950 border border-slate-700 outline-none focus:border-cyan-400 font-bold text-slate-100"
                     >
                       <option value="">-- Pilih Jam Pelajaran --</option>
                       {timeSlots.map((slot, idx) => (
@@ -878,21 +880,21 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-bold text-slate-600 mb-1 block">Hari</label>
+                    <label className="text-xs font-bold text-slate-300 mb-1 block">Hari</label>
                     <select 
                       value={form.hari}
                       onChange={(e) => setForm({...form, hari: e.target.value})}
-                      className="w-full text-sm p-2 rounded-lg border border-slate-300 outline-none focus:border-blue-500 font-bold text-slate-800"
+                      className="w-full text-sm p-2.5 rounded-lg bg-slate-950 border border-slate-700 outline-none focus:border-cyan-400 font-bold text-slate-100"
                     >
                       {days.map(d => <option key={d} value={d}>{d}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-slate-600 mb-1 block">Tingkat</label>
+                    <label className="text-xs font-bold text-slate-300 mb-1 block">Tingkat</label>
                     <select 
                       value={form.kelas}
                       onChange={(e) => setForm({...form, kelas: e.target.value})}
-                      className="w-full text-sm p-2 rounded-lg border border-slate-300 outline-none focus:border-blue-500 font-bold text-slate-800"
+                      className="w-full text-sm p-2.5 rounded-lg bg-slate-950 border border-slate-700 outline-none focus:border-cyan-400 font-bold text-slate-100"
                     >
                       <option value="">-- Pilih Tingkat --</option>
                       <option value="SEMUA">(SEMUA)</option>
@@ -903,12 +905,12 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-bold text-slate-600 mb-1 block">Mata Pelajaran</label>
+                    <label className="text-xs font-bold text-slate-300 mb-1 block">Mata Pelajaran</label>
                     <select 
                       value={form.mataPelajaran}
                       onChange={(e) => setForm({...form, mataPelajaran: e.target.value})}
                       disabled={form.isKegiatan}
-                      className={`w-full text-sm p-2 rounded-lg border border-slate-300 outline-none focus:border-blue-500 font-bold ${form.isKegiatan ? 'bg-slate-100 text-slate-400' : 'text-slate-800'}`}
+                      className={`w-full text-sm p-2.5 rounded-lg border outline-none focus:border-cyan-400 font-bold ${form.isKegiatan ? 'bg-slate-900/50 border-slate-800 text-slate-500 cursor-not-allowed' : 'bg-slate-950 border-slate-700 text-slate-100'}`}
                     >
                       <option value="">-- Pilih Mapel --</option>
                       {displayMapel.map((m, idx) => (
@@ -917,12 +919,12 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
                     </select>
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-slate-600 mb-1 block">Kelas / Rombel</label>
+                    <label className="text-xs font-bold text-slate-300 mb-1 block">Kelas / Rombel</label>
                     <select 
                       value={form.ruang}
                       onChange={(e) => setForm({...form, ruang: e.target.value})}
                       disabled={form.isKegiatan}
-                      className={`w-full text-sm p-2 rounded-lg border border-slate-300 outline-none focus:border-blue-500 font-bold ${form.isKegiatan ? 'bg-slate-100 text-slate-400' : 'text-slate-800'}`}
+                      className={`w-full text-sm p-2.5 rounded-lg border outline-none focus:border-cyan-400 font-bold ${form.isKegiatan ? 'bg-slate-900/50 border-slate-800 text-slate-500 cursor-not-allowed' : 'bg-slate-950 border-slate-700 text-slate-100'}`}
                     >
                       <option value="">-- Pilih Rombel --</option>
                       {form.isKegiatan && <option value="SEMUA KELAS">SEMUA KELAS</option>}
@@ -933,8 +935,8 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
 
                 <button 
                   onClick={handleAddJadwal}
-                  className={`w-full mt-2 font-bold py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors text-sm ${
-                    editingId ? 'bg-amber-500 hover:bg-amber-600 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white'
+                  className={`w-full mt-2 font-bold py-2.5 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors text-sm shadow-lg ${
+                    editingId ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-blue-600 hover:bg-blue-500 text-white'
                   }`}
                 >
                   {editingId ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
@@ -943,14 +945,14 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
               </div>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden flex flex-col h-full max-h-[500px]">
-              <div className="p-3 bg-slate-100 border-b border-slate-200 font-bold text-sm text-slate-700 flex justify-between items-center">
+            <div className="bg-slate-900/75 border border-slate-800 rounded-xl overflow-hidden flex flex-col h-full max-h-[500px]">
+              <div className="p-3 bg-slate-900 border-b border-slate-800 font-bold text-sm text-slate-200 flex justify-between items-center">
                 <span>Daftar Jadwal (Semua Guru)</span>
-                <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full text-xs">{jadwalList.length} Jadwal</span>
+                <span className="bg-sky-500/20 text-sky-300 border border-sky-500/30 px-2.5 py-0.5 rounded-full text-xs">{jadwalList.length} Jadwal</span>
               </div>
-              <div className="p-2 overflow-y-auto flex-1 space-y-2">
+              <div className="p-2.5 overflow-y-auto flex-1 space-y-2">
                 {jadwalList.length === 0 ? (
-                  <div className="text-center text-slate-400 text-sm py-8">
+                  <div className="text-center text-slate-500 text-sm py-8">
                     Belum ada jadwal tersimpan.
                   </div>
                 ) : (
@@ -959,29 +961,29 @@ export const JadwalMengajar: React.FC<JadwalMengajarProps> = ({ guruList, mapelL
                     if (dayWeight[a.hari] !== dayWeight[b.hari]) return dayWeight[a.hari] - dayWeight[b.hari];
                     return a.jamMulai.localeCompare(b.jamMulai);
                   }).map(j => (
-                    <div key={j.id} className="bg-white border border-slate-200 p-3 rounded-lg flex justify-between items-start gap-2 shadow-sm hover:border-blue-300 transition-colors">
+                    <div key={j.id} className="bg-slate-950 border border-slate-800 p-3 rounded-lg flex justify-between items-start gap-2 shadow-sm hover:border-sky-500/40 transition-colors">
                       <div>
-                        <div className="font-bold text-slate-800 text-sm">{j.mataPelajaran} - {j.kelas}</div>
-                        <div className="text-xs text-slate-500 mt-0.5">{j.guruName}</div>
-                        <div className="flex gap-2 mt-1.5">
-                          <span className="text-[10px] bg-indigo-50 text-indigo-700 font-semibold px-2 py-0.5 rounded border border-indigo-100">
+                        <div className="font-bold text-white text-sm">{j.mataPelajaran} - {j.kelas}</div>
+                        <div className="text-xs text-slate-400 mt-0.5">{j.guruName}</div>
+                        <div className="flex flex-wrap gap-2 mt-1.5">
+                          <span className="text-[10px] bg-indigo-500/15 text-indigo-300 font-semibold px-2 py-0.5 rounded border border-indigo-500/30">
                             {j.hari}
                           </span>
-                          <span className="text-[10px] bg-emerald-50 text-emerald-700 font-semibold px-2 py-0.5 rounded border border-emerald-100">
+                          <span className="text-[10px] bg-emerald-500/15 text-emerald-300 font-semibold px-2 py-0.5 rounded border border-emerald-500/30">
                             {j.jamMulai} - {j.jamSelesai}
                           </span>
                           {j.ruang && (
-                            <span className="text-[10px] bg-slate-100 text-slate-600 font-semibold px-2 py-0.5 rounded border border-slate-200">
+                            <span className="text-[10px] bg-slate-800 text-slate-300 font-semibold px-2 py-0.5 rounded border border-slate-700">
                               {j.ruang}
                             </span>
                           )}
                         </div>
                       </div>
                       <div className="flex flex-col gap-1">
-                        <button onClick={() => handleEdit(j)} className="text-slate-400 hover:text-blue-500 p-1">
+                        <button onClick={() => handleEdit(j)} className="text-slate-400 hover:text-sky-400 p-1 transition-colors">
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
-                        <button onClick={() => handleDelete(j.id)} className="text-slate-400 hover:text-red-500 p-1">
+                        <button onClick={() => handleDelete(j.id)} className="text-slate-400 hover:text-rose-400 p-1 transition-colors">
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>

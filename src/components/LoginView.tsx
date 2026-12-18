@@ -766,7 +766,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </div>
             )}
 
-            <div className="relative p-6 sm:p-8 space-y-6 flex-1 flex flex-col justify-center">
+            <div className="relative p-5 sm:p-8 space-y-5 sm:space-y-6 flex-1 flex flex-col justify-center">
               {/* Curved Top Optical Gloss Reflection */}
               <div
                 aria-hidden="true"
@@ -782,9 +782,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </div>
 
               {/* Header: School Logo & Title */}
-              <div className="relative z-10 flex items-center gap-4 pb-5 border-b border-white/20">
+              <div className="relative z-10 flex flex-col items-center text-center sm:flex-row sm:items-center sm:text-left gap-3 sm:gap-4 pb-5 border-b border-white/20">
                 {showLogo && (
-                  <div className="relative w-16 h-16 rounded-2xl bg-gradient-to-b from-white/30 via-white/12 to-white/5 border border-white/40 p-2.5 flex items-center justify-center shrink-0 shadow-[0_10px_24px_rgba(2,6,23,0.45),inset_0_1.5px_1px_rgba(255,255,255,0.75)] overflow-hidden">
+                  <div className="relative w-20 h-20 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-b from-white/30 via-white/12 to-white/5 border border-white/40 p-3 sm:p-2.5 flex items-center justify-center shrink-0 shadow-[0_10px_24px_rgba(2,6,23,0.45),inset_0_1.5px_1px_rgba(255,255,255,0.75)] overflow-hidden">
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/35 to-transparent"
@@ -802,7 +802,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   </div>
                 )}
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold app-accent-text tracking-wide flex flex-wrap items-center gap-1.5">
+                  <div className="text-[11px] font-semibold app-accent-text tracking-wide flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
                     <span>{loginKicker}</span>
                     {showYayasan && !showSplitLayout ? (
                       <>

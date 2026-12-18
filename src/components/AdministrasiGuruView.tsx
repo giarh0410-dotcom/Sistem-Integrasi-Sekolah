@@ -3690,20 +3690,10 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
       
       {/* Top Header */}
       {activeSubTab !== 'jurnal_guru' && activeSubTab !== 'kalender' && (
-      <div
-        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border shadow-sm ${
-          activeSubTab === 'jadwal'
-            ? 'bg-slate-950 border-slate-800 text-white shadow-lg'
-            : 'bg-white border-slate-200/80'
-        }`}
-      >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border bg-slate-950 border-slate-800 text-white shadow-lg">
         <div>
-          <h2
-            className={`text-xl font-bold flex items-center gap-2 ${
-              activeSubTab === 'jadwal' ? 'text-white' : 'text-slate-900'
-            }`}
-          >
-            {['modul_ajar', 'cp', 'atp', 'kktp', 'prota', 'prosem'].includes(activeSubTab || '') && <FolderOpen className="w-5 h-5 text-blue-600" />}
+          <h2 className="text-xl font-bold flex items-center gap-2 text-white">
+            {['modul_ajar', 'cp', 'atp', 'kktp', 'prota', 'prosem'].includes(activeSubTab || '') && <FolderOpen className="w-5 h-5 text-sky-400" />}
             {activeSubTab === 'jadwal' ? 'Jadwal Mengajar Guru' :
              activeSubTab === 'modul_ajar' ? 'Modul Ajar Pembelajaran Mendalam' :
              activeSubTab === 'cp' ? 'Capaian Pembelajaran (CP)' :
@@ -3713,7 +3703,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
              activeSubTab === 'prosem' ? 'Program Semester (Prosem)' :
              'Perangkat Administrasi Guru'}
           </h2>
-          <p className={`text-xs mt-1 ${activeSubTab === 'jadwal' ? 'text-slate-400' : 'text-slate-500'}`}>
+          <p className="text-xs mt-1 text-slate-400">
             {activeSubTab === 'modul_ajar' ? 'Perangkat Pembelajaran Mendalam (Deep Learning) Terintegrasi Ayat Al-Qur\'an & 8 Dimensi Profil Lulusan' :
              activeSubTab === 'cp' ? 'Dokumen Resmi Capaian Pembelajaran (CP) Standar BSKAP Kemendikdasmen per Elemen & Nilai Islami' :
              activeSubTab === 'kktp' ? 'Kriteria Ketercapaian Tujuan Pembelajaran (PPA Kemendikdasmen) • Rubrik 4 Level, Interval Nilai & Tindak Lanjut' :
@@ -3736,7 +3726,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                       judul: `SEMUA dokumen ${activeSubTab?.toUpperCase().replace('_', ' ')}`,
                     })
                   }
-                  className="px-4 py-2.5 bg-rose-50 text-rose-600 border border-rose-100 font-bold rounded-xl text-xs transition-all flex items-center gap-2 hover:bg-rose-100"
+                  className="px-4 py-2.5 bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold rounded-xl text-xs transition-all flex items-center gap-2 hover:bg-rose-500/25"
                 >
                   <Trash2 className="w-3.5 h-3.5" /> Hapus Semua
                 </button>
@@ -3930,7 +3920,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
 
 
           {/* Filter and Search Bar */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-950 p-4 rounded-xl border border-slate-800 shadow-lg">
             <div className="relative flex-1 w-full">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
@@ -3938,22 +3928,22 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                 placeholder="Cari judul dokumen atau mata pelajaran..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                className="w-full pl-9 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-100 placeholder:text-slate-500 focus:ring-2 focus:ring-sky-500 focus:outline-none"
               />
             </div>
 
             <div className="flex items-center gap-2">
               <Filter className="w-4 h-4 text-slate-400" />
-              <span className="text-xs font-bold text-slate-600">Menampilkan {activeSubTab?.toUpperCase().replace('_', ' ')}</span>
+              <span className="text-xs font-bold text-slate-300">Menampilkan {activeSubTab?.toUpperCase().replace('_', ' ')}</span>
             </div>
           </div>
 
           {/* Document Grid Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredDocs.filter(d => d.tipe === activeSubTab).length === 0 ? (
-              <div className="col-span-full py-12 px-6 flex flex-col items-center justify-center bg-white rounded-2xl border-2 border-dashed border-slate-200 text-slate-500 text-center">
-                <FolderOpen className="w-12 h-12 mb-2 text-slate-300" />
-                <p className="text-sm font-bold text-slate-700">
+              <div className="col-span-full py-12 px-6 flex flex-col items-center justify-center bg-slate-950 rounded-2xl border-2 border-dashed border-slate-800 text-slate-400 text-center">
+                <FolderOpen className="w-12 h-12 mb-2 text-slate-600" />
+                <p className="text-sm font-bold text-slate-200">
                   Belum ada dokumen{' '}
                   {activeSubTab === 'atp'
                     ? 'ATP (Alur Tujuan Pembelajaran)'
@@ -3965,7 +3955,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                     ? 'PROSEM (Program Semester)'
                     : activeSubTab?.toUpperCase().replace('_', ' ')}
                 </p>
-                <p className="text-xs text-slate-500 mt-1 max-w-md">
+                <p className="text-xs text-slate-400 mt-1 max-w-md">
                   {activeSubTab === 'atp'
                     ? 'Susun Alur Tujuan Pembelajaran (ATP) resmi yang runtut per Semester I & II lengkap dengan Kode TP, Elemen CP, Materi Esensial, Alokasi JP, 8 Dimensi Profil Lulusan, Strategi Asesmen, dan Glosarium.'
                     : activeSubTab === 'kktp'
@@ -4078,10 +4068,10 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                       ? `Program Semester resmi ${doc.mataPelajaran} Kelas ${doc.kelas} Sem ${docProsemPreview?.identitas.semester || 'Ganjil'} (${docProsemSummary?.totalPekanEfektif || 18} Pekan Efektif • Total ${docProsemSummary?.totalJpMatriks || 0} JP)`
                       : doc.deskripsi;
                   return (
-                  <div key={doc.id} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm hover:shadow-md transition-all space-y-3 flex flex-col justify-between">
+                  <div key={doc.id} className="bg-slate-950 rounded-2xl p-5 border border-slate-800 shadow-lg hover:border-sky-500/40 transition-all space-y-3 flex flex-col justify-between">
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-800 font-bold text-[10px] uppercase border border-blue-200">
+                        <span className="px-2.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 font-bold text-[10px] uppercase border border-sky-500/30">
                           {doc.tipe === 'modul_ajar'
                             ? 'MODUL MENDALAM'
                             : doc.tipe === 'cp'
@@ -4096,87 +4086,87 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                             ? 'PROSEM RESMI'
                             : doc.tipe.replace('_', ' ')}
                         </span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                           doc.status === 'Disetujui Kepala Sekolah'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-blue-100 text-blue-800'
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
                         }`}>
                           {doc.status}
                         </span>
                       </div>
-                      <h4 className="font-bold text-slate-900 text-sm mt-3 leading-snug">{cleanCardTitle}</h4>
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">{cleanCardDesc}</p>
+                      <h4 className="font-bold text-white text-sm mt-3 leading-snug">{cleanCardTitle}</h4>
+                      <p className="text-xs text-slate-400 mt-1 line-clamp-2 leading-relaxed">{cleanCardDesc}</p>
                       {docAyat && (
-                        <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[10px] font-bold">
-                          <BookMarked className="w-3 h-3 text-emerald-600 shrink-0" />
+                        <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
+                          <BookMarked className="w-3 h-3 text-emerald-400 shrink-0" />
                           <span>{docAyat.surahAyat}</span>
                         </div>
                       )}
                       {docCpPreview && (
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200/80 text-blue-800 text-[10px] font-bold">
-                            <Layers className="w-3 h-3 text-blue-600 shrink-0" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px] font-bold">
+                            <Layers className="w-3 h-3 text-sky-400 shrink-0" />
                             <span>{docCpPreview.elemenList.length} Elemen CP</span>
                           </span>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[10px] font-bold">
-                            <BookMarked className="w-3 h-3 text-emerald-600 shrink-0" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
+                            <BookMarked className="w-3 h-3 text-emerald-400 shrink-0" />
                             <span>{docCpPreview.integrasiNilaiIslami.surahAyat}</span>
                           </span>
                         </div>
                       )}
                       {docAtpPreview && docAtpSummary && (
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200/80 text-blue-800 text-[10px] font-bold">
-                            <GitBranch className="w-3 h-3 text-blue-600 shrink-0" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px] font-bold">
+                            <GitBranch className="w-3 h-3 text-sky-400 shrink-0" />
                             <span>{docAtpSummary.totalTp} TP • {docAtpSummary.jumlahElemen} Elemen</span>
                           </span>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[10px] font-bold">
-                            <Clock className="w-3 h-3 text-emerald-600 shrink-0" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
+                            <Clock className="w-3 h-3 text-emerald-400 shrink-0" />
                             <span>Total {docAtpSummary.totalJp} JP / Tahun</span>
                           </span>
                         </div>
                       )}
                       {docKktpPreview && (
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200/80 text-blue-800 text-[10px] font-bold">
-                            <ClipboardCheck className="w-3 h-3 text-blue-600 shrink-0" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px] font-bold">
+                            <ClipboardCheck className="w-3 h-3 text-sky-400 shrink-0" />
                             <span>{docKktpPreview.rubrikPenilaian.length} Aspek Rubrik</span>
                           </span>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[10px] font-bold">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
+                            <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
                             <span>Tuntas &ge; {docKktpPreview.identitas.batasMinimalPersen}%</span>
                           </span>
                         </div>
                       )}
                       {docProtaPreview && docProtaSummary && (
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[10px] font-bold">
-                            <Calendar className="w-3 h-3 text-emerald-600 shrink-0" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
+                            <Calendar className="w-3 h-3 text-emerald-400 shrink-0" />
                             <span>Total {docProtaSummary.totalJpTahunan} JP / Tahun</span>
                           </span>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200/80 text-blue-800 text-[10px] font-bold">
-                            <Clock className="w-3 h-3 text-blue-600 shrink-0" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px] font-bold">
+                            <Clock className="w-3 h-3 text-sky-400 shrink-0" />
                             <span>Sem I: {docProtaSummary.totalJpGanjil} • Sem II: {docProtaSummary.totalJpGenap} JP</span>
                           </span>
                         </div>
                       )}
                       {docProsemPreview && docProsemSummary && (
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[10px] font-bold">
-                            <Grid className="w-3 h-3 text-emerald-600 shrink-0" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
+                            <Grid className="w-3 h-3 text-emerald-400 shrink-0" />
                             <span>Sem {docProsemPreview.identitas.semester} • {docProsemSummary.totalPekanEfektif} Pekan Efektif</span>
                           </span>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200/80 text-blue-800 text-[10px] font-bold">
-                            <Clock className="w-3 h-3 text-blue-600 shrink-0" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px] font-bold">
+                            <Clock className="w-3 h-3 text-sky-400 shrink-0" />
                             <span>Total {docProsemSummary.totalJpMatriks} JP</span>
                           </span>
                         </div>
                       )}
                     </div>
 
-                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                      <div className="text-[11px] text-slate-500 min-w-0">
-                        <div className="font-semibold text-slate-800 truncate">{doc.guruNama}</div>
+                    <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
+                      <div className="text-[11px] text-slate-400 min-w-0">
+                        <div className="font-semibold text-slate-200 truncate">{doc.guruNama}</div>
                         <div className="truncate">{doc.mataPelajaran} • Kelas {doc.kelas}</div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -4187,7 +4177,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                               setEditingModulDoc(doc);
                               setIsModulEditorOpen(true);
                             }}
-                            className="p-2 rounded-xl transition-all border shadow-sm text-blue-600 bg-blue-50 hover:bg-blue-100 border-blue-100 hover:border-blue-200"
+                            className="p-2 rounded-xl transition-all border shadow-sm text-sky-300 bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/30"
                             title="Edit Modul Mendalam & Ayat Al-Qur'an"
                           >
                             <Edit3 className="w-4 h-4" />
@@ -4200,7 +4190,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                               setEditingAtpDoc(doc);
                               setIsAtpEditorOpen(true);
                             }}
-                            className="p-2 rounded-xl transition-all border shadow-sm text-blue-600 bg-blue-50 hover:bg-blue-100 border-blue-100 hover:border-blue-200"
+                            className="p-2 rounded-xl transition-all border shadow-sm text-sky-300 bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/30"
                             title="Edit ATP (Urutan TP, Alokasi JP, Dimensi Profil & Glosarium)"
                           >
                             <Edit3 className="w-4 h-4" />
@@ -4213,7 +4203,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                               setEditingKktpDoc(doc);
                               setIsKktpEditorOpen(true);
                             }}
-                            className="p-2 rounded-xl transition-all border shadow-sm text-blue-600 bg-blue-50 hover:bg-blue-100 border-blue-100 hover:border-blue-200"
+                            className="p-2 rounded-xl transition-all border shadow-sm text-sky-300 bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/30"
                             title="Edit KKTP (Rubrik 4 Level & Interval Nilai)"
                           >
                             <Edit3 className="w-4 h-4" />
@@ -4226,7 +4216,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                               setEditingProtaDoc(doc);
                               setIsProtaEditorOpen(true);
                             }}
-                            className="p-2 rounded-xl transition-all border shadow-sm text-blue-600 bg-blue-50 hover:bg-blue-100 border-blue-100 hover:border-blue-200"
+                            className="p-2 rounded-xl transition-all border shadow-sm text-sky-300 bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/30"
                             title="Edit Program Tahunan (Distribusi JP & Unit Semester)"
                           >
                             <Edit3 className="w-4 h-4" />
@@ -4239,7 +4229,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                               setEditingProsemDoc(doc);
                               setIsProsemEditorOpen(true);
                             }}
-                            className="p-2 rounded-xl transition-all border shadow-sm text-blue-600 bg-blue-50 hover:bg-blue-100 border-blue-100 hover:border-blue-200"
+                            className="p-2 rounded-xl transition-all border shadow-sm text-sky-300 bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/30"
                             title="Edit Program Semester (RPE & Matriks Mingguan)"
                           >
                             <Edit3 className="w-4 h-4" />
@@ -4253,8 +4243,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                           disabled={deletingId === doc.id}
                           className={`p-2 rounded-xl transition-all border shadow-sm ${
                             deletingId === doc.id 
-                              ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed' 
-                              : 'text-rose-500 bg-rose-50 hover:bg-rose-100 border-rose-100 hover:border-rose-200'
+                              ? 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed' 
+                              : 'text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/30'
                           }`}
                           title="Hapus Dokumen"
                         >
@@ -4262,7 +4252,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                         </button>
                         <button
                           onClick={() => openDocModal(doc)}
-                          className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs transition-all flex items-center gap-1.5 shadow-sm"
+                          className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs transition-all flex items-center gap-1.5 shadow-sm"
                         >
                           <FileText className="w-3.5 h-3.5" /> Lihat / Cetak
                         </button>
@@ -4390,38 +4380,38 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
 
       {/* AI GENERATOR MODAL */}
       {isAiModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-emerald-600" /> AI Perangkat Pembelajaran
+        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-slate-950 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-slate-100">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="font-bold text-white text-base flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-emerald-400" /> AI Perangkat Pembelajaran
               </h3>
-              <button onClick={() => setIsAiModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <button onClick={() => setIsAiModalOpen(false)} className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label className="text-[11px] font-bold text-slate-700">Tipe Dokumen</label>
+                <label className="text-[11px] font-bold text-slate-300">Tipe Dokumen</label>
                 <select
                   value={aiTipe}
                   onChange={e => setAiTipe(e.target.value as TipeAdministrasi)}
-                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-900 outline-none"
+                  className="w-full mt-1 p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-slate-100 outline-none focus:ring-1 focus:ring-emerald-500"
                 >
-                  <option value="modul_ajar">Modul Ajar Pembelajaran Mendalam (Deep Learning + Ayat Al-Qur&apos;an)</option>
-                  <option value="atp">Alur Tujuan Pembelajaran (ATP)</option>
-                  <option value="cp">Capaian Pembelajaran (CP)</option>
-                  <option value="kktp">KKTP</option>
-                  <option value="prota">Program Tahunan (Prota)</option>
-                  <option value="prosem">Program Semester (Prosem)</option>
-                  <option value="jurnal">Jurnal Mengajar Harian</option>
+                  <option value="modul_ajar" className="bg-slate-900 text-slate-100">Modul Ajar Pembelajaran Mendalam (Deep Learning + Ayat Al-Qur&apos;an)</option>
+                  <option value="atp" className="bg-slate-900 text-slate-100">Alur Tujuan Pembelajaran (ATP)</option>
+                  <option value="cp" className="bg-slate-900 text-slate-100">Capaian Pembelajaran (CP)</option>
+                  <option value="kktp" className="bg-slate-900 text-slate-100">KKTP</option>
+                  <option value="prota" className="bg-slate-900 text-slate-100">Program Tahunan (Prota)</option>
+                  <option value="prosem" className="bg-slate-900 text-slate-100">Program Semester (Prosem)</option>
+                  <option value="jurnal" className="bg-slate-900 text-slate-100">Jurnal Mengajar Harian</option>
                 </select>
               </div>
 
               {aiTipe === 'modul_ajar' && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-[11px] text-emerald-900 leading-relaxed flex items-start gap-2">
-                  <BookMarked className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="p-3 bg-emerald-950/60 border border-emerald-500/30 rounded-xl text-[11px] text-emerald-200 leading-relaxed flex items-start gap-2">
+                  <BookMarked className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                   <span>
                     Otomatis menyusun <b>Modul Ajar Pembelajaran Mendalam</b> (8 Dimensi Profil Lulusan, 4 Pilar Kerangka Deep Learning, tahap <i>Memahami–Mengaplikasi–Merefleksi</i>) serta menyisipkan <b>Ayat Al-Qur&apos;an + Terjemahan &amp; Tadabbur</b> sesuai topik materi.
                   </span>
@@ -4429,8 +4419,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
               )}
 
               {aiTipe === 'cp' && (
-                <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-[11px] text-blue-950 leading-relaxed flex items-start gap-2">
-                  <Layers className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                <div className="p-3 bg-sky-950/60 border border-sky-500/30 rounded-xl text-[11px] text-sky-200 leading-relaxed flex items-start gap-2">
+                  <Layers className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
                   <span>
                     Otomatis menyusun <b>Capaian Pembelajaran (CP) Resmi BSKAP Kemendikdasmen</b>: Identitas Dokumen, Rasional, Tujuan, Karakteristik, CP Umum Akhir Fase, <b>Tabel CP Per Elemen</b>, 8 Dimensi Profil Lulusan, serta Integrasi Ayat Al-Qur&apos;an.
                   </span>
@@ -4438,8 +4428,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
               )}
 
               {aiTipe === 'atp' && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-[11px] text-emerald-950 leading-relaxed flex items-start gap-2">
-                  <GitBranch className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="p-3 bg-emerald-950/60 border border-emerald-500/30 rounded-xl text-[11px] text-emerald-200 leading-relaxed flex items-start gap-2">
+                  <GitBranch className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                   <span>
                     Otomatis menyusun <b>Alur Tujuan Pembelajaran (ATP) Resmi 1 Tahun</b>: Rasional Alur, CP Umum, <b>Matriks TP Sekuensial Semester I &amp; II</b> (Kode TP, Elemen CP, Materi Esensial, Alokasi JP, 8 Dimensi Profil Lulusan, Strategi Asesmen), Glosarium, serta Integrasi Ayat Al-Qur&apos;an.
                   </span>
@@ -4447,8 +4437,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
               )}
 
               {aiTipe === 'kktp' && (
-                <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-[11px] text-indigo-950 leading-relaxed flex items-start gap-2">
-                  <ClipboardCheck className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+                <div className="p-3 bg-indigo-950/60 border border-indigo-500/30 rounded-xl text-[11px] text-indigo-200 leading-relaxed flex items-start gap-2">
+                  <ClipboardCheck className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
                   <span>
                     Otomatis menyusun <b>KKTP Resmi (Panduan Pembelajaran &amp; Asesmen Kemendikdasmen)</b>: Daftar Tujuan Pembelajaran (TP), <b>Tabel Rubrik 4 Level</b> (Baru Berkembang–Mahir), <b>Skala Interval Nilai &amp; Intervensi</b>, Deskripsi Kriteria, Program Remedial/Pengayaan, dan Integrasi Nilai Islami.
                   </span>
@@ -4456,8 +4446,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
               )}
 
               {aiTipe === 'prota' && (
-                <div className="p-3 bg-teal-50 border border-teal-200 rounded-xl text-[11px] text-teal-950 leading-relaxed flex items-start gap-2">
-                  <Calendar className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
+                <div className="p-3 bg-teal-950/60 border border-teal-500/30 rounded-xl text-[11px] text-teal-200 leading-relaxed flex items-start gap-2">
+                  <Calendar className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" />
                   <span>
                     Otomatis menyusun <b>Program Tahunan (PROTA) Resmi 1 Tahun Pelajaran</b>: Distribusi <b>Semester I (Ganjil)</b> &amp; <b>Semester II (Genap)</b> lengkap dengan alokasi JP per unit, ASTS/SAS/SAT, 36 Minggu Efektif, serta Integrasi Ayat Al-Qur&apos;an.
                   </span>
@@ -4465,8 +4455,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
               )}
 
               {aiTipe === 'prosem' && (
-                <div className="p-3 bg-cyan-50 border border-cyan-200 rounded-xl text-[11px] text-cyan-950 leading-relaxed flex items-start gap-2">
-                  <Grid className="w-4 h-4 text-cyan-600 shrink-0 mt-0.5" />
+                <div className="p-3 bg-cyan-950/60 border border-cyan-500/30 rounded-xl text-[11px] text-cyan-200 leading-relaxed flex items-start gap-2">
+                  <Grid className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
                   <span>
                     Otomatis menyusun <b>Program Semester (PROSEM) Resmi</b>: <b>Rincian Pekan Efektif (RPE) 6 Bulan</b> (Jul–Des atau Jan–Jun) &amp; <b>Matriks Distribusi Mingguan (Bulan &times; M1–M4)</b> lengkap dengan alokasi JP per pekan, ASTS/SAS/SAT, serta Integrasi Ayat Al-Qur&apos;an.
                   </span>
@@ -4475,35 +4465,35 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-bold text-slate-700">Mata Pelajaran</label>
+                  <label className="text-[11px] font-bold text-slate-300">Mata Pelajaran</label>
                   <select
                     value={aiMapel}
                     onChange={e => setAiMapel(e.target.value)}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-900 focus:outline-none"
+                    className="w-full mt-1 p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   >
                     {availableMapelList.length > 0 ? (
                       availableMapelList.map(m => (
-                        <option key={m} value={m}>{m}</option>
+                        <option key={m} value={m} className="bg-slate-900 text-slate-100">{m}</option>
                       ))
                     ) : (
-                      <option value="Umum">Umum</option>
+                      <option value="Umum" className="bg-slate-900 text-slate-100">Umum</option>
                     )}
                   </select>
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold text-slate-700">Kelas / Fase</label>
+                  <label className="text-[11px] font-bold text-slate-300">Kelas / Fase</label>
                   <input
                     type="text"
                     value={aiKelas}
                     onChange={e => setAiKelas(e.target.value)}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-900 outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full mt-1 p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-slate-100 outline-none focus:ring-1 focus:ring-emerald-500"
                   />
                 </div>
               </div>
 
               {aiTipe === 'prosem' && (
                 <div>
-                  <label className="text-[11px] font-bold text-slate-700">Semester Target</label>
+                  <label className="text-[11px] font-bold text-slate-300">Semester Target</label>
                   <div className="grid grid-cols-2 gap-2 mt-1">
                     {(['Ganjil', 'Genap'] as const).map((sem) => (
                       <button
@@ -4512,8 +4502,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                         onClick={() => setAiSemester(sem)}
                         className={`p-2 rounded-lg text-xs font-bold border transition-all ${
                           aiSemester === sem
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                            : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                            ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
                         }`}
                       >
                         Semester {sem} ({sem === 'Ganjil' ? 'Jul–Des' : 'Jan–Jun'})
@@ -4524,7 +4514,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
               )}
 
               <div>
-                <label className="text-[11px] font-bold text-slate-700">
+                <label className="text-[11px] font-bold text-slate-300">
                   {aiTipe === 'atp'
                     ? 'Fokus / Tema ATP Tahunan (Opsional)'
                     : aiTipe === 'prota'
@@ -4546,7 +4536,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                       ? 'Opsional: kosongkan untuk distribusi standar 1 semester atau isi fokus khusus (misal: Berpikir Komputasional & Proyek Mini)...'
                       : 'Contoh: Struktur Data, Topologi Jaringan Komputer, Aritmetika Sosial...'
                   }
-                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-900 outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="w-full mt-1 p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-slate-100 placeholder:text-slate-500 outline-none focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
 
@@ -4578,33 +4568,33 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
 
       {/* VIEW / EDIT / PRINT DOKUMEN MODAL */}
       {activeDoc && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl space-y-4 max-h-[92vh] flex flex-col">
+        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-slate-950 border border-slate-800 rounded-2xl max-w-4xl w-full p-6 shadow-2xl space-y-4 max-h-[92vh] flex flex-col text-slate-100">
             {/* Header Modal */}
-            <div className="flex items-center justify-between border-b pb-3">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded uppercase">
+                  <span className="text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold px-2 py-0.5 rounded uppercase">
                     {activeDoc.tipe.replace('_', ' ')}
                   </span>
-                  <span className="text-[10px] bg-slate-100 text-slate-700 font-semibold px-2 py-0.5 rounded">
+                  <span className="text-[10px] bg-slate-900 text-slate-300 border border-slate-700 font-semibold px-2 py-0.5 rounded">
                     T.A. {activeDoc.tahunAjaran} ({activeDoc.semester})
                   </span>
                 </div>
-                <h3 className="font-bold text-slate-900 text-lg mt-1">
+                <h3 className="font-bold text-white text-lg mt-1">
                   {activeDoc.tipe === 'modul_ajar'
                     ? sanitizeModulDisplayTitle(activeDoc.judul, activeDoc.mataPelajaran, shouldRenderStructuredModul(activeDoc) ? resolveModulAjar(activeDoc).informasiUmum.materi : undefined)
                     : activeDoc.judul}
                 </h3>
-                <p className="text-xs text-slate-500">Penyusun: <span className="font-semibold text-slate-800">{activeDoc.guruNama}</span> • Mapel: <span className="font-semibold text-slate-800">{activeDoc.mataPelajaran}</span> ({activeDoc.kelas})</p>
+                <p className="text-xs text-slate-400">Penyusun: <span className="font-semibold text-slate-200">{activeDoc.guruNama}</span> • Mapel: <span className="font-semibold text-slate-200">{activeDoc.mataPelajaran}</span> ({activeDoc.kelas})</p>
               </div>
-              <button onClick={() => setActiveDoc(null)} className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100">
+              <button onClick={() => setActiveDoc(null)} className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Document Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 p-2.5 rounded-xl border border-slate-800 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 {activeDoc.tipe === 'modul_ajar' && (
                   <button
@@ -4717,7 +4707,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                   className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
                     isEditingActiveDoc
                       ? 'bg-amber-500 text-slate-950'
-                      : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
+                      : 'bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800'
                   }`}
                 >
                   <Edit3 className="w-3.5 h-3.5" />
@@ -4737,19 +4727,19 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
               <div className="flex items-center gap-2">
                 <button
                   onClick={handleDownloadDocx}
-                  className="px-3 py-1.5 bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 font-bold rounded-lg flex items-center gap-1.5 transition-all"
+                  className="px-3 py-1.5 bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800 font-bold rounded-lg flex items-center gap-1.5 transition-all"
                 >
-                  <Download className="w-3.5 h-3.5 text-blue-600" /> .DOC
+                  <Download className="w-3.5 h-3.5 text-sky-400" /> .DOC
                 </button>
                 <button
                   onClick={handleDownloadTxt}
-                  className="px-3 py-1.5 bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 font-bold rounded-lg flex items-center gap-1.5 transition-all"
+                  className="px-3 py-1.5 bg-slate-950 text-slate-200 border border-slate-700 hover:bg-slate-800 font-bold rounded-lg flex items-center gap-1.5 transition-all"
                 >
-                  <FileText className="w-3.5 h-3.5 text-slate-500" /> .TXT
+                  <FileText className="w-3.5 h-3.5 text-slate-400" /> .TXT
                 </button>
                 <button
                   onClick={handlePrintDoc}
-                  className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg flex items-center gap-1.5 transition-all shadow-sm"
+                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg flex items-center gap-1.5 transition-all shadow-sm"
                 >
                   <Printer className="w-3.5 h-3.5" /> Cetak Sekarang
                 </button>
@@ -4757,7 +4747,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
             </div>
 
             {/* Document Content */}
-            <div className="flex-1 overflow-y-auto min-h-0 pt-2 bg-slate-50/50 rounded-xl">
+            <div className="flex-1 overflow-y-auto min-h-0 p-2 bg-slate-900/60 border border-slate-800 rounded-xl">
               {shouldRenderStructuredCp(activeDoc) && !isEditingActiveDoc ? (() => {
                 const cp = resolveCpData(activeDoc);
                 return (
@@ -6142,21 +6132,21 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                 <textarea
                   value={editedContent}
                   onChange={e => setEditedContent(e.target.value)}
-                  className="w-full h-full min-h-[400px] p-5 bg-slate-50 border border-amber-200 rounded-xl text-xs text-slate-800 leading-relaxed font-mono focus:outline-none focus:ring-1 focus:ring-amber-400 shadow-inner"
+                  className="w-full h-full min-h-[400px] p-5 bg-slate-950 border border-amber-500/40 rounded-xl text-xs text-slate-100 leading-relaxed font-mono focus:outline-none focus:ring-1 focus:ring-amber-400 shadow-inner"
                 />
               ) : (
-                <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 leading-relaxed font-mono whitespace-pre-wrap shadow-inner selection:bg-emerald-100">
+                <div className="p-5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 leading-relaxed font-mono whitespace-pre-wrap shadow-inner selection:bg-emerald-500/30">
                   {activeDoc.content || activeDoc.deskripsi}
                 </div>
               )}
             </div>
 
             {/* Modal Footer */}
-            <div className="pt-3 border-t flex items-center justify-between text-xs text-slate-500">
-              <div>Status: <span className="font-bold text-emerald-700">{activeDoc.status}</span> • Terakhir diinput: {activeDoc.tanggalInput}</div>
+            <div className="pt-3 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+              <div>Status: <span className="font-bold text-emerald-400">{activeDoc.status}</span> • Terakhir diinput: {activeDoc.tanggalInput}</div>
               <button
                 onClick={() => setActiveDoc(null)}
-                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl"
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl transition-colors"
               >
                 Tutup
               </button>
@@ -6167,24 +6157,24 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
 
       {/* CUSTOM CONFIRM DELETE MODAL */}
       {confirmDelete && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[99] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-[99] flex items-center justify-center p-4">
+          <div className="bg-slate-950 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-slate-100">
             <div className="text-center space-y-2">
-              <div className="w-12 h-12 bg-rose-50 border border-rose-100 rounded-full flex items-center justify-center mx-auto text-rose-500">
+              <div className="w-12 h-12 bg-rose-500/15 border border-rose-500/30 rounded-full flex items-center justify-center mx-auto text-rose-400">
                 <Trash2 className="w-6 h-6" />
               </div>
-              <h3 className="font-bold text-slate-900 text-base">
+              <h3 className="font-bold text-white text-base">
                 {confirmDelete.id === 'all' || confirmDelete.id.startsWith('all:') ? 'Hapus Semua Dokumen?' : 'Hapus Dokumen?'}
               </h3>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Apakah Anda yakin ingin menghapus <span className="font-semibold text-slate-800">{confirmDelete.id === 'all' || confirmDelete.id.startsWith('all:') ? confirmDelete.judul : `"${confirmDelete.judul}"`}</span> secara permanen? Tindakan ini tidak dapat dibatalkan.
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Apakah Anda yakin ingin menghapus <span className="font-semibold text-slate-200">{confirmDelete.id === 'all' || confirmDelete.id.startsWith('all:') ? confirmDelete.judul : `"${confirmDelete.judul}"`}</span> secara permanen? Tindakan ini tidak dapat dibatalkan.
               </p>
             </div>
 
             <div className="flex gap-3 pt-2">
               <button
                 onClick={() => setConfirmDelete(null)}
-                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all"
+                className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl transition-all"
               >
                 Batal
               </button>
@@ -6219,7 +6209,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                     }
                   }
                 }}
-                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-rose-600/10"
+                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-rose-600/20"
               >
                 Ya, Hapus
               </button>
@@ -6229,17 +6219,17 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
       )}
       {/* CUSTOM SAVE MODAL */}
       {showSaveModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[99] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-[99] flex items-center justify-center p-4">
+          <div className="bg-slate-950 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-slate-100">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100">
+              <div className="p-2.5 bg-emerald-500/15 text-emerald-400 rounded-xl border border-emerald-500/30">
                 <Save className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-slate-900 text-sm">
+                <h3 className="font-bold text-white text-sm">
                   {isSaveAsNew ? 'Simpan sebagai Dokumen Baru' : 'Simpan Perubahan ke Arsip'}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-400">
                   {isSaveAsNew 
                     ? 'Buat salinan baru di arsip administrasi sekolah' 
                     : 'Perbarui dokumen arsip dengan konten draf workspace terkini'}
@@ -6248,13 +6238,13 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">Judul Dokumen di Arsip</label>
+              <label className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">Judul Dokumen di Arsip</label>
               <input
                 type="text"
                 value={customDocTitle}
                 onChange={e => setCustomDocTitle(e.target.value)}
                 placeholder="Contoh: Modul Ajar: Matematika - Kelas VII (Revisi)"
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                className="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl text-xs font-semibold text-slate-100 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                 autoFocus
               />
             </div>
@@ -6262,14 +6252,14 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
             <div className="flex gap-2 pt-2">
               <button
                 onClick={() => setShowSaveModal(false)}
-                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all"
+                className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl transition-all"
               >
                 Batal
               </button>
               <button
                 onClick={() => handleSaveWorkspaceToArsip(customDocTitle, isSaveAsNew)}
                 disabled={isSavingWorkspace || !customDocTitle.trim()}
-                className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-emerald-600/10 flex items-center justify-center gap-1.5"
+                className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-emerald-600/20 flex items-center justify-center gap-1.5"
               >
                 {isSavingWorkspace ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                 {isSavingWorkspace ? 'Menyimpan...' : 'Simpan Sekarang'}

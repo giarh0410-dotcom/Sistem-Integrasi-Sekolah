@@ -22,6 +22,7 @@ export type AdministrasiSubTab = 'modul_ajar' | 'cp' | 'atp' | 'kktp' | 'prota' 
 export type PengaturanSubTab = 'identitas' | 'logo' | 'tampilan' | 'fonnte' | 'jadwal' | 'keamanan' | 'database_sheets' | 'sistem';
 export type RaporSubTab = 'cetak_rapor' | 'rapor_bilingual' | 'rapor_tahfidz' | 'tujuan_pembelajaran' | 'data_kokurikuler' | 'input_nilai' | 'nilai_ekskul' | 'leger_nilai' | 'pengolahan_semester' | 'pengaturan_rapor';
 export type PerpustakaanSubTab = 'katalog' | 'sirkulasi' | 'anggota' | 'statistik';
+export type ArsipSubTab = 'daftar_arsip' | 'surat_masuk_keluar' | 'kategori_rak' | 'statistik';
 
 export interface TarifBiaya {
   id: string;
@@ -1122,4 +1123,63 @@ export interface PeminjamanBuku {
   catatan?: string;
   petugasNama?: string;
   updatedAt?: string;
+}
+
+// ==========================================
+// PENGARSIPAN DOKUMEN DIGITAL
+// ==========================================
+
+export type KategoriArsipDokumen =
+  | 'Surat Masuk'
+  | 'Surat Keluar'
+  | 'SK & Surat Tugas'
+  | 'Kurikulum & Akademik'
+  | 'Keuangan & LPJ'
+  | 'Kepegawaian'
+  | 'Kesiswaan & Alumni'
+  | 'Sarana & Prasarana'
+  | 'Notulen & Berita Acara'
+  | 'Legalitas & Akreditasi'
+  | 'Lainnya';
+
+export type JenisArsipDokumen = 'Masuk' | 'Keluar' | 'Internal';
+export type TingkatKerahasiaanArsip = 'Publik' | 'Internal' | 'Rahasia';
+export type StatusArsipDokumen = 'Aktif' | 'Arsip Permanen' | 'Perlu Review' | 'Kedaluwarsa';
+
+export interface RiwayatArsipItem {
+  waktu: string;
+  pengguna: string;
+  aksi: string;
+}
+
+export interface ArsipDokumenDigital {
+  id: string;
+  kodeArsip: string;
+  nomorDokumen?: string;
+  judul: string;
+  kategori: KategoriArsipDokumen;
+  jenis: JenisArsipDokumen;
+  kerahasiaan: TingkatKerahasiaanArsip;
+  status: StatusArsipDokumen;
+  tanggalDokumen: string;
+  tanggalRetensi?: string | null;
+  tahunAjaran: string;
+  pengirim: string;
+  penerima: string;
+  unitBagian: string;
+  lokasiFisik?: string;
+  tags?: string[];
+  ringkasan: string;
+  fileUrl?: string;
+  driveFileId?: string;
+  fileName?: string;
+  fileMimeType?: string;
+  fileSizeBytes?: number;
+  previewDataUrl?: string;
+  disematkan?: boolean;
+  diarsipkanOleh: string;
+  diarsipkanOlehRole?: Role;
+  riwayat?: RiwayatArsipItem[];
+  createdAt: string;
+  updatedAt: string;
 }

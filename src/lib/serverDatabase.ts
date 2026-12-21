@@ -80,6 +80,7 @@ export const ALL_SERVER_SYNC_COLLECTIONS = [
   'edu_nilaiSemesterList',
   'edu_perpustakaanBukuList',
   'edu_perpustakaanPeminjamanList',
+  'edu_arsipDokumenList',
   'edu_schoolSettings',
   'pos_products',
   'pos_suppliers',

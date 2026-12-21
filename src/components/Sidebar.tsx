@@ -48,13 +48,14 @@ import {
   Library,
   KeyRound,
   Palette,
+  Archive,
   X
 } from 'lucide-react';
-import { Role, SubTab, AbsensiSubTab, CbtSubTab, KeuanganSubTab, AdministrasiSubTab, PengaturanSubTab, RaporSubTab, PerpustakaanSubTab, Guru, Staf, Siswa, SchoolSettings } from '../types/school';
+import { Role, SubTab, AbsensiSubTab, CbtSubTab, KeuanganSubTab, AdministrasiSubTab, PengaturanSubTab, RaporSubTab, PerpustakaanSubTab, ArsipSubTab, Guru, Staf, Siswa, SchoolSettings } from '../types/school';
 import { resolveActiveAccountDisplay } from '../lib/guruMapelFilter';
 import { isLightHexColor } from '../lib/appearancePresets';
 
-export type TabType = 'dashboard' | 'database' | 'absensi' | 'cbt' | 'administrasi' | 'rapor' | 'keuangan' | 'kasir' | 'supervisi' | 'bimbingan_konseling' | 'perpustakaan' | 'pengaturan';
+export type TabType = 'dashboard' | 'database' | 'absensi' | 'cbt' | 'administrasi' | 'rapor' | 'keuangan' | 'kasir' | 'supervisi' | 'bimbingan_konseling' | 'perpustakaan' | 'arsip_dokumen' | 'pengaturan';
 
 interface SidebarProps {
   activeTab: TabType;
@@ -79,6 +80,8 @@ interface SidebarProps {
   setBimbinganSubTab?: (subTab: 'catatan' | 'janji' | 'pelanggaran' | 'karir') => void;
   perpustakaanSubTab?: PerpustakaanSubTab;
   setPerpustakaanSubTab?: (subTab: PerpustakaanSubTab) => void;
+  arsipSubTab?: ArsipSubTab;
+  setArsipSubTab?: (subTab: ArsipSubTab) => void;
   siswaCount: number;
   guruCount: number;
   stafCount: number;
@@ -87,6 +90,7 @@ interface SidebarProps {
   ekskulCount?: number;
   bankSoalCount?: number;
   bukuCount?: number;
+  arsipCount?: number;
   userEmail?: string;
   loginUsername?: string;
   guruList?: Guru[];
@@ -121,6 +125,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setBimbinganSubTab: rawSetBimbinganSubTab,
   perpustakaanSubTab = 'katalog',
   setPerpustakaanSubTab: rawSetPerpustakaanSubTab,
+  arsipSubTab = 'daftar_arsip',
+  setArsipSubTab: rawSetArsipSubTab,
   siswaCount,
   guruCount,
   stafCount,
@@ -129,6 +135,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ekskulCount = 0,
   bankSoalCount,
   bukuCount = 0,
+  arsipCount = 0,
   userEmail = '',
   loginUsername = '',
   guruList = [],
@@ -204,6 +211,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const setPerpustakaanSubTab = rawSetPerpustakaanSubTab
     ? (subTab: PerpustakaanSubTab) => {
         rawSetPerpustakaanSubTab(subTab);
+        onCloseMobile?.();
+      }
+    : undefined;
+  const setArsipSubTab = rawSetArsipSubTab
+    ? (subTab: ArsipSubTab) => {
+        rawSetArsipSubTab(subTab);
         onCloseMobile?.();
       }
     : undefined;
@@ -293,6 +306,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       desc: 'Katalog, E-Book & Pinjaman'
     },
     {
+      id: 'arsip_dokumen',
+      label: 'Arsip Dokumen',
+      icon: <Archive className="w-5 h-5" />,
+      badge: arsipCount > 0 ? `${arsipCount} Dok` : 'Digital',
+      desc: 'Surat, SK & Berkas Digital'
+    },
+    {
       id: 'pengaturan',
       label: 'Pengaturan Sekolah',
       icon: <Settings className="w-5 h-5" />,
@@ -303,22 +323,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Filter menu items based on role
   const menuItems = allMenuItems.filter((item) => {
     if (currentRole === 'kepsek') {
-      return item.id === 'absensi' || item.id === 'rapor' || item.id === 'supervisi' || item.id === 'perpustakaan';
+      return item.id === 'absensi' || item.id === 'rapor' || item.id === 'supervisi' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen';
     }
     if (currentRole === 'guru') {
-      return item.id === 'absensi' || item.id === 'administrasi' || item.id === 'cbt' || item.id === 'rapor' || item.id === 'perpustakaan';
+      return item.id === 'absensi' || item.id === 'administrasi' || item.id === 'cbt' || item.id === 'rapor' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen';
     }
     if (currentRole === 'guru_bk') {
-      return item.id === 'bimbingan_konseling' || item.id === 'perpustakaan';
+      return item.id === 'bimbingan_konseling' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen';
     }
     if (currentRole === 'guru_quran') {
-      return item.id === 'rapor' || item.id === 'absensi' || item.id === 'administrasi' || item.id === 'perpustakaan';
+      return item.id === 'rapor' || item.id === 'absensi' || item.id === 'administrasi' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen';
     }
     if (currentRole === 'petugas_absensi') {
       return item.id === 'absensi';
     }
     if (currentRole === 'staf') {
-      return item.id === 'dashboard' || item.id === 'database' || item.id === 'keuangan' || item.id === 'perpustakaan';
+      return item.id === 'dashboard' || item.id === 'database' || item.id === 'keuangan' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen';
     }
     if (currentRole === 'siswa') {
       return item.id === 'cbt' || item.id === 'rapor' || item.id === 'perpustakaan';
@@ -1882,6 +1902,114 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           </div>
                         </button>
                       )}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            if (item.id === 'arsip_dokumen') {
+              return (
+                <div key={item.id} className="space-y-1">
+                  <button
+                    onClick={() => {
+                      setActiveTab('arsip_dokumen');
+                    }}
+                    className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
+                      isActive
+                        ? `app-sidebar-active-item font-bold border ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'}`
+                        : `${isSidebarLight ? 'hover:bg-slate-900/[0.06] text-slate-700' : 'hover:bg-white/[0.06] hover:text-white text-slate-400'} border border-transparent hover:border-white/10`
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={`${isActive ? 'text-sky-300' : 'text-slate-500 group-hover:text-slate-300'}`}>
+                        {item.icon}
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold leading-none">{item.label}</div>
+                        <div className={`text-[10px] mt-1 ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
+                          {item.desc}
+                        </div>
+                      </div>
+                    </div>
+
+                    <ChevronDown className={`w-4 h-4 text-slate-500 group-hover:text-slate-300 transition-transform duration-300 ${isActive ? 'transform rotate-180' : ''}`} />
+                  </button>
+
+                  {isActive && (
+                    <div className="pl-3 pr-1 py-1 space-y-1 border-l border-slate-800 ml-6 mt-1 transition-all">
+                      <button
+                        onClick={() => {
+                          setActiveTab('arsip_dokumen');
+                          if (setArsipSubTab) setArsipSubTab('daftar_arsip');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          arsipSubTab === 'daftar_arsip'
+                            ? 'bg-sky-600/15 text-sky-300 border border-sky-500/25 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <FolderOpen className="w-3.5 h-3.5 text-sky-400" />
+                          <span>Daftar Arsip</span>
+                        </div>
+                        {arsipCount > 0 && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">
+                            {arsipCount}
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setActiveTab('arsip_dokumen');
+                          if (setArsipSubTab) setArsipSubTab('surat_masuk_keluar');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          arsipSubTab === 'surat_masuk_keluar'
+                            ? 'bg-sky-600/15 text-sky-300 border border-sky-500/25 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <FileText className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Surat Masuk &amp; Keluar</span>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setActiveTab('arsip_dokumen');
+                          if (setArsipSubTab) setArsipSubTab('kategori_rak');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          arsipSubTab === 'kategori_rak'
+                            ? 'bg-sky-600/15 text-sky-300 border border-sky-500/25 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Layers className="w-3.5 h-3.5 text-amber-400" />
+                          <span>Kategori &amp; Rak Fisik</span>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setActiveTab('arsip_dokumen');
+                          if (setArsipSubTab) setArsipSubTab('statistik');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          arsipSubTab === 'statistik'
+                            ? 'bg-sky-600/15 text-sky-300 border border-sky-500/25 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <BarChart3 className="w-3.5 h-3.5 text-indigo-400" />
+                          <span>Statistik &amp; Laporan</span>
+                        </div>
+                      </button>
                     </div>
                   )}
                 </div>

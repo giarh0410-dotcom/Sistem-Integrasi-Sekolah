@@ -837,6 +837,44 @@
         "required": ["id", "siswaId", "siswaNama", "nilaiMapel"]
       },
       "description": "Multi-semester student grade records covering Semester 1 to Semester 6 (Grade 7 to Grade 9) and graduation SKL processing"
+    },
+    "edu_arsipDokumenList": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "kodeArsip": { "type": "string" },
+          "nomorDokumen": { "type": "string" },
+          "judul": { "type": "string" },
+          "kategori": { "type": "string", "enum": ["Surat Masuk", "Surat Keluar", "SK & Surat Tugas", "Kurikulum & Akademik", "Keuangan & LPJ", "Kepegawaian", "Kesiswaan & Alumni", "Sarana & Prasarana", "Notulen & Berita Acara", "Legalitas & Akreditasi", "Lainnya"] },
+          "jenis": { "type": "string", "enum": ["Masuk", "Keluar", "Internal"] },
+          "kerahasiaan": { "type": "string", "enum": ["Publik", "Internal", "Rahasia"] },
+          "status": { "type": "string", "enum": ["Aktif", "Arsip Permanen", "Perlu Review", "Kedaluwarsa"] },
+          "tanggalDokumen": { "type": "string" },
+          "tanggalRetensi": { "type": "string" },
+          "tahunAjaran": { "type": "string" },
+          "pengirim": { "type": "string" },
+          "penerima": { "type": "string" },
+          "unitBagian": { "type": "string" },
+          "lokasiFisik": { "type": "string" },
+          "tags": { "type": "array" },
+          "ringkasan": { "type": "string" },
+          "fileUrl": { "type": "string" },
+          "driveFileId": { "type": "string" },
+          "fileName": { "type": "string" },
+          "fileMimeType": { "type": "string" },
+          "fileSizeBytes": { "type": "number" },
+          "previewDataUrl": { "type": "string" },
+          "disematkan": { "type": "boolean" },
+          "diarsipkanOleh": { "type": "string" },
+          "diarsipkanOlehRole": { "type": "string" },
+          "riwayat": { "type": "array" },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        },
+        "required": ["id", "kodeArsip", "judul", "kategori", "jenis", "kerahasiaan", "status", "tanggalDokumen", "tahunAjaran", "pengirim", "penerima", "unitBagian", "ringkasan", "diarsipkanOleh", "createdAt", "updatedAt"]
+      },
+      "description": "Digital document archive records with physical rack mapping, retention schedule, and optional Google Drive attachment metadata"
     }
   }
 }

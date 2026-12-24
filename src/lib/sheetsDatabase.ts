@@ -35,6 +35,10 @@ export const ALL_DB_COLLECTIONS = [
   'edu_perpustakaanBukuList',
   'edu_perpustakaanPeminjamanList',
   'edu_arsipDokumenList',
+  'edu_tabMonitoringDevices',
+  'edu_tabAppPolicies',
+  'edu_tabViolationLogs',
+  'edu_tabPolicySettings',
   'edu_schoolSettings',
 ] as const;
 

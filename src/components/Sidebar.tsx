@@ -49,13 +49,14 @@ import {
   KeyRound,
   Palette,
   Archive,
+  TabletSmartphone,
   X
 } from 'lucide-react';
-import { Role, SubTab, AbsensiSubTab, CbtSubTab, KeuanganSubTab, AdministrasiSubTab, PengaturanSubTab, RaporSubTab, PerpustakaanSubTab, ArsipSubTab, Guru, Staf, Siswa, SchoolSettings } from '../types/school';
+import { Role, SubTab, AbsensiSubTab, CbtSubTab, KeuanganSubTab, AdministrasiSubTab, PengaturanSubTab, RaporSubTab, PerpustakaanSubTab, ArsipSubTab, MonitoringTabSubTab, Guru, Staf, Siswa, SchoolSettings } from '../types/school';
 import { resolveActiveAccountDisplay } from '../lib/guruMapelFilter';
 import { isLightHexColor } from '../lib/appearancePresets';
 
-export type TabType = 'dashboard' | 'database' | 'absensi' | 'cbt' | 'administrasi' | 'rapor' | 'keuangan' | 'kasir' | 'supervisi' | 'bimbingan_konseling' | 'perpustakaan' | 'arsip_dokumen' | 'pengaturan';
+export type TabType = 'dashboard' | 'database' | 'absensi' | 'cbt' | 'administrasi' | 'rapor' | 'keuangan' | 'kasir' | 'supervisi' | 'bimbingan_konseling' | 'perpustakaan' | 'arsip_dokumen' | 'monitoring_tab' | 'pengaturan';
 
 interface SidebarProps {
   activeTab: TabType;
@@ -82,6 +83,8 @@ interface SidebarProps {
   setPerpustakaanSubTab?: (subTab: PerpustakaanSubTab) => void;
   arsipSubTab?: ArsipSubTab;
   setArsipSubTab?: (subTab: ArsipSubTab) => void;
+  monitoringTabSubTab?: MonitoringTabSubTab;
+  setMonitoringTabSubTab?: (subTab: MonitoringTabSubTab) => void;
   siswaCount: number;
   guruCount: number;
   stafCount: number;
@@ -91,6 +94,7 @@ interface SidebarProps {
   bankSoalCount?: number;
   bukuCount?: number;
   arsipCount?: number;
+  tabAlertCount?: number;
   userEmail?: string;
   loginUsername?: string;
   guruList?: Guru[];
@@ -127,6 +131,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setPerpustakaanSubTab: rawSetPerpustakaanSubTab,
   arsipSubTab = 'daftar_arsip',
   setArsipSubTab: rawSetArsipSubTab,
+  monitoringTabSubTab = 'perangkat',
+  setMonitoringTabSubTab: rawSetMonitoringTabSubTab,
   siswaCount,
   guruCount,
   stafCount,
@@ -136,6 +142,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   bankSoalCount,
   bukuCount = 0,
   arsipCount = 0,
+  tabAlertCount = 0,
   userEmail = '',
   loginUsername = '',
   guruList = [],
@@ -217,6 +224,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const setArsipSubTab = rawSetArsipSubTab
     ? (subTab: ArsipSubTab) => {
         rawSetArsipSubTab(subTab);
+        onCloseMobile?.();
+      }
+    : undefined;
+  const setMonitoringTabSubTab = rawSetMonitoringTabSubTab
+    ? (subTab: MonitoringTabSubTab) => {
+        rawSetMonitoringTabSubTab(subTab);
         onCloseMobile?.();
       }
     : undefined;
@@ -313,6 +326,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       desc: 'Surat, SK & Berkas Digital'
     },
     {
+      id: 'monitoring_tab',
+      label: currentRole === 'siswa' ? 'Tab & belajar.id Saya' : 'Monitoring Tab Siswa',
+      icon: <TabletSmartphone className="w-5 h-5" />,
+      badge: tabAlertCount > 0 ? `${tabAlertCount} Alert` : 'belajar.id',
+      desc: currentRole === 'siswa' ? 'Check-in & Daftar Aplikasi' : 'Akun, Whitelist App & MDM'
+    },
+    {
       id: 'pengaturan',
       label: 'Pengaturan Sekolah',
       icon: <Settings className="w-5 h-5" />,
@@ -323,13 +343,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Filter menu items based on role
   const menuItems = allMenuItems.filter((item) => {
     if (currentRole === 'kepsek') {
-      return item.id === 'absensi' || item.id === 'rapor' || item.id === 'supervisi' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen';
+      return item.id === 'absensi' || item.id === 'rapor' || item.id === 'supervisi' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen' || item.id === 'monitoring_tab';
     }
     if (currentRole === 'guru') {
-      return item.id === 'absensi' || item.id === 'administrasi' || item.id === 'cbt' || item.id === 'rapor' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen';
+      return item.id === 'absensi' || item.id === 'administrasi' || item.id === 'cbt' || item.id === 'rapor' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen' || item.id === 'monitoring_tab';
     }
     if (currentRole === 'guru_bk') {
-      return item.id === 'bimbingan_konseling' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen';
+      return item.id === 'bimbingan_konseling' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen' || item.id === 'monitoring_tab';
     }
     if (currentRole === 'guru_quran') {
       return item.id === 'rapor' || item.id === 'absensi' || item.id === 'administrasi' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen';
@@ -338,10 +358,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       return item.id === 'absensi';
     }
     if (currentRole === 'staf') {
-      return item.id === 'dashboard' || item.id === 'database' || item.id === 'keuangan' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen';
+      return item.id === 'dashboard' || item.id === 'database' || item.id === 'keuangan' || item.id === 'perpustakaan' || item.id === 'arsip_dokumen' || item.id === 'monitoring_tab';
     }
     if (currentRole === 'siswa') {
-      return item.id === 'cbt' || item.id === 'rapor' || item.id === 'perpustakaan';
+      return item.id === 'cbt' || item.id === 'rapor' || item.id === 'perpustakaan' || item.id === 'monitoring_tab';
     }
     // Admin gets all
     return true;
@@ -2008,6 +2028,118 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="flex items-center gap-2">
                           <BarChart3 className="w-3.5 h-3.5 text-indigo-400" />
                           <span>Statistik &amp; Laporan</span>
+                        </div>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            if (item.id === 'monitoring_tab') {
+              return (
+                <div key={item.id} className="space-y-1">
+                  <button
+                    onClick={() => {
+                      setActiveTab('monitoring_tab');
+                      if (currentRole === 'siswa') {
+                        onCloseMobile?.();
+                      }
+                    }}
+                    className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
+                      isActive
+                        ? `app-sidebar-active-item font-bold border ${isSidebarLight ? 'text-slate-900' : 'app-accent-text'}`
+                        : `${isSidebarLight ? 'hover:bg-slate-900/[0.06] text-slate-700' : 'hover:bg-white/[0.06] hover:text-white text-slate-400'} border border-transparent hover:border-white/10`
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={`${isActive ? 'text-cyan-300' : 'text-slate-500 group-hover:text-slate-300'}`}>
+                        {item.icon}
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold leading-none">{item.label}</div>
+                        <div className={`text-[10px] mt-1 ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
+                          {item.desc}
+                        </div>
+                      </div>
+                    </div>
+                    {currentRole !== 'siswa' && (
+                      <ChevronDown className={`w-4 h-4 text-slate-500 group-hover:text-slate-300 transition-transform duration-300 ${isActive ? 'transform rotate-180' : ''}`} />
+                    )}
+                  </button>
+
+                  {isActive && currentRole !== 'siswa' && (
+                    <div className="pl-3 pr-1 py-1 space-y-1 border-l border-slate-800 ml-6 mt-1 transition-all">
+                      <button
+                        onClick={() => {
+                          setActiveTab('monitoring_tab');
+                          if (setMonitoringTabSubTab) setMonitoringTabSubTab('perangkat');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          monitoringTabSubTab === 'perangkat'
+                            ? 'bg-cyan-600/15 text-cyan-300 border border-cyan-500/25 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <TabletSmartphone className="w-3.5 h-3.5 text-cyan-400" />
+                          <span>Inventaris &amp; belajar.id</span>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setActiveTab('monitoring_tab');
+                          if (setMonitoringTabSubTab) setMonitoringTabSubTab('aplikasi');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          monitoringTabSubTab === 'aplikasi'
+                            ? 'bg-cyan-600/15 text-cyan-300 border border-cyan-500/25 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Whitelist &amp; Blacklist App</span>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setActiveTab('monitoring_tab');
+                          if (setMonitoringTabSubTab) setMonitoringTabSubTab('pelanggaran');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          monitoringTabSubTab === 'pelanggaran'
+                            ? 'bg-cyan-600/15 text-cyan-300 border border-cyan-500/25 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+                          <span>Log Pelanggaran</span>
+                        </div>
+                        {tabAlertCount > 0 && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">
+                            {tabAlertCount}
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setActiveTab('monitoring_tab');
+                          if (setMonitoringTabSubTab) setMonitoringTabSubTab('konfigurasi');
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all ${
+                          monitoringTabSubTab === 'konfigurasi'
+                            ? 'bg-cyan-600/15 text-cyan-300 border border-cyan-500/25 shadow-sm'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                          <span>Konfigurasi &amp; MDM</span>
                         </div>
                       </button>
                     </div>

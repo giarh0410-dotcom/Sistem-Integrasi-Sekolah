@@ -15,6 +15,9 @@ const EVICTABLE_CACHE_KEYS = [
   'edu_perpustakaanBukuList',
   'edu_perpustakaanPeminjamanList',
   'edu_arsipDokumenList',
+  'edu_tabMonitoringDevices',
+  'edu_tabAppPolicies',
+  'edu_tabViolationLogs',
 ];
 
 function isQuotaError(err: unknown): boolean {

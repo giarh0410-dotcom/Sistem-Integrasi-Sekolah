@@ -35,6 +35,7 @@ const SupervisiGuruView = lazyWithRetry(() => import('./components/SupervisiGuru
 const BimbinganKonselingView = lazyWithRetry(() => import('./components/BimbinganKonselingView').then(m => ({ default: m.BimbinganKonselingView })));
 const PerpustakaanView = lazyWithRetry(() => import('./components/PerpustakaanView').then(m => ({ default: m.PerpustakaanView })));
 const ArsipDokumenView = lazyWithRetry(() => import('./components/ArsipDokumenView').then(m => ({ default: m.ArsipDokumenView })));
+const MonitoringTabSiswaView = lazyWithRetry(() => import('./components/MonitoringTabSiswaView').then(m => ({ default: m.MonitoringTabSiswaView })));
 const KeuanganView = lazyWithRetry(() => import('./components/KeuanganView').then(m => ({ default: m.KeuanganView })));
 const PengaturanView = lazyWithRetry(() => import('./components/PengaturanView').then(m => ({ default: m.PengaturanView })));
 const RaporView = lazyWithRetry(() => import('./components/RaporView').then(m => ({ default: m.RaporView })));
@@ -100,8 +101,14 @@ import {
   PeminjamanBuku,
   ArsipSubTab,
   ArsipDokumenDigital,
+  MonitoringTabSubTab,
+  PerangkatTabSiswa,
+  AplikasiPolicyTab,
+  LogPelanggaranTab,
+  PengaturanPolicyTab,
   CbtSesiAktif
 } from './types/school';
+import { DEFAULT_TAB_POLICY_SETTINGS } from './lib/tabPolicyExport';
 import {
   INITIAL_BUKU_PERPUSTAKAAN,
   INITIAL_PEMINJAMAN_PERPUSTAKAAN
@@ -267,6 +274,7 @@ export default function App() {
   const [raporSubTab, setRaporSubTab] = useState<RaporSubTab>('cetak_rapor');
   const [perpustakaanSubTab, setPerpustakaanSubTab] = useState<PerpustakaanSubTab>('katalog');
   const [arsipSubTab, setArsipSubTab] = useState<ArsipSubTab>('daftar_arsip');
+  const [monitoringTabSubTab, setMonitoringTabSubTab] = useState<MonitoringTabSubTab>('perangkat');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const mobileScrollRef = useRef<HTMLDivElement>(null);
 
@@ -283,7 +291,8 @@ export default function App() {
     raporSubTab,
     bimbinganSubTab,
     perpustakaanSubTab,
-    arsipSubTab
+    arsipSubTab,
+    monitoringTabSubTab
   ]);
 
   // Google OAuth Auth State
@@ -491,6 +500,25 @@ export default function App() {
     return Array.isArray(saved) ? saved : [];
   });
 
+  // Monitoring Tab Siswa (Akun belajar.id / MDM) State (no mock seed data; synced via Firestore)
+  const [tabDevicesList, setTabDevicesList] = useState<PerangkatTabSiswa[]>(() => {
+    const saved = getSavedData<PerangkatTabSiswa[]>('edu_tabMonitoringDevices', []);
+    return Array.isArray(saved) ? saved : [];
+  });
+  const [tabAppPoliciesList, setTabAppPoliciesList] = useState<AplikasiPolicyTab[]>(() => {
+    const saved = getSavedData<AplikasiPolicyTab[]>('edu_tabAppPolicies', []);
+    return Array.isArray(saved) ? saved : [];
+  });
+  const [tabViolationLogsList, setTabViolationLogsList] = useState<LogPelanggaranTab[]>(() => {
+    const saved = getSavedData<LogPelanggaranTab[]>('edu_tabViolationLogs', []);
+    return Array.isArray(saved) ? saved : [];
+  });
+  const [tabPolicySettings, setTabPolicySettings] = useState<PengaturanPolicyTab>(() => {
+    const saved = getSavedData<PengaturanPolicyTab | null>('edu_tabPolicySettings', null);
+    if (saved && typeof saved === 'object' && saved.domainWajib) return { ...DEFAULT_TAB_POLICY_SETTINGS, ...saved, id: 'current' };
+    return DEFAULT_TAB_POLICY_SETTINGS;
+  });
+
   // Financial State
   const [tagihanList, setTagihanList] = useState<TagihanKeuangan[]>(() => getSavedData('edu_tagihanList', []));
   const [transaksiList, setTransaksiList] = useState<TransaksiKeuangan[]>(() => getSavedData('edu_transaksiList', []));
@@ -661,6 +689,10 @@ export default function App() {
       'edu_perpustakaanBukuList',
       'edu_perpustakaanPeminjamanList',
       'edu_arsipDokumenList',
+      'edu_tabMonitoringDevices',
+      'edu_tabAppPolicies',
+      'edu_tabViolationLogs',
+      'edu_tabPolicySettings',
       'edu_hasilUjianList',
       'edu_tarifBiayaList',
       'edu_tagihanList',
@@ -760,7 +792,10 @@ export default function App() {
               kokurRes,
               nilaiSemRes,
               bukuPerpusRes,
-              pinjamPerpusRes
+              pinjamPerpusRes,
+              tabDevicesRes,
+              tabAppPoliciesRes,
+              tabPolicySettingsRes
             ] = await Promise.all([
               safeFetch<RombelKelas>('edu_rombelList', true),
               safeFetch<Siswa>('edu_siswaList', true),
@@ -776,7 +811,10 @@ export default function App() {
               safeFetch<KokurikulerItem>('edu_kokurikulerList'),
               safeFetch<RekapNilaiSemesterSiswa>('edu_nilaiSemesterList'),
               safeFetch<BukuPerpustakaan>('edu_perpustakaanBukuList'),
-              safeFetch<PeminjamanBuku>('edu_perpustakaanPeminjamanList')
+              safeFetch<PeminjamanBuku>('edu_perpustakaanPeminjamanList'),
+              safeFetch<PerangkatTabSiswa>('edu_tabMonitoringDevices'),
+              safeFetch<AplikasiPolicyTab>('edu_tabAppPolicies'),
+              safeFetch<PengaturanPolicyTab>('edu_tabPolicySettings')
             ]);
 
             if (rombelRes.data.length > 0) {
@@ -858,6 +896,24 @@ export default function App() {
               safeSetStorageJson('edu_perpustakaanPeminjamanList', pinjamPerpusRes.data);
               setPeminjamanBukuList(pinjamPerpusRes.data);
             }
+            if (tabDevicesRes.ok && tabDevicesRes.data.length > 0) {
+              remoteCollectionHashRef.current.set('edu_tabMonitoringDevices', computeCollectionHash(tabDevicesRes.data));
+              safeSetStorageJson('edu_tabMonitoringDevices', tabDevicesRes.data);
+              setTabDevicesList(tabDevicesRes.data);
+            }
+            if (tabAppPoliciesRes.ok && tabAppPoliciesRes.data.length > 0) {
+              remoteCollectionHashRef.current.set('edu_tabAppPolicies', computeCollectionHash(tabAppPoliciesRes.data));
+              safeSetStorageJson('edu_tabAppPolicies', tabAppPoliciesRes.data);
+              setTabAppPoliciesList(tabAppPoliciesRes.data);
+            }
+            if (tabPolicySettingsRes.ok && tabPolicySettingsRes.data.length > 0) {
+              const found = tabPolicySettingsRes.data.find((x) => x.id === 'current') || tabPolicySettingsRes.data[0];
+              if (found) {
+                const merged = { ...DEFAULT_TAB_POLICY_SETTINGS, ...found, id: 'current' };
+                safeSetStorageJson('edu_tabPolicySettings', merged);
+                setTabPolicySettings(merged);
+              }
+            }
             if (settingsRes.data.length > 0) {
               const foundSetting = settingsRes.data.find(s => s.namaSekolah);
               if (foundSetting) {
@@ -906,7 +962,11 @@ export default function App() {
             nilaiSemRes,
             bukuPerpusRes,
             pinjamPerpusRes,
-            arsipDokumenRes
+            arsipDokumenRes,
+            tabDevicesRes,
+            tabAppPoliciesRes,
+            tabViolationLogsRes,
+            tabPolicySettingsRes
           ] = await Promise.all([
             safeFetch<RombelKelas>('edu_rombelList', true),
             safeFetch<Siswa>('edu_siswaList', true),
@@ -933,7 +993,11 @@ export default function App() {
             safeFetch<RekapNilaiSemesterSiswa>('edu_nilaiSemesterList'),
             safeFetch<BukuPerpustakaan>('edu_perpustakaanBukuList'),
             safeFetch<PeminjamanBuku>('edu_perpustakaanPeminjamanList'),
-            safeFetch<ArsipDokumenDigital>('edu_arsipDokumenList')
+            safeFetch<ArsipDokumenDigital>('edu_arsipDokumenList'),
+            safeFetch<PerangkatTabSiswa>('edu_tabMonitoringDevices'),
+            safeFetch<AplikasiPolicyTab>('edu_tabAppPolicies'),
+            safeFetch<LogPelanggaranTab>('edu_tabViolationLogs'),
+            safeFetch<PengaturanPolicyTab>('edu_tabPolicySettings')
           ]);
 
           if (cancelled) return;
@@ -997,6 +1061,17 @@ export default function App() {
           await syncFetchedOrSeed('edu_perpustakaanBukuList', bukuPerpusRes, bukuPerpustakaanList, setBukuPerpustakaanList);
           await syncFetchedOrSeed('edu_perpustakaanPeminjamanList', pinjamPerpusRes, peminjamanBukuList, setPeminjamanBukuList);
           await syncFetchedOrSeed('edu_arsipDokumenList', arsipDokumenRes, arsipDokumenList, setArsipDokumenList);
+          await syncFetchedOrSeed('edu_tabMonitoringDevices', tabDevicesRes, tabDevicesList, setTabDevicesList);
+          await syncFetchedOrSeed('edu_tabAppPolicies', tabAppPoliciesRes, tabAppPoliciesList, setTabAppPoliciesList);
+          await syncFetchedOrSeed('edu_tabViolationLogs', tabViolationLogsRes, tabViolationLogsList, setTabViolationLogsList);
+          if (tabPolicySettingsRes.ok && tabPolicySettingsRes.data.length > 0) {
+            const found = tabPolicySettingsRes.data.find((x) => x.id === 'current') || tabPolicySettingsRes.data[0];
+            if (found) {
+              const merged = { ...DEFAULT_TAB_POLICY_SETTINGS, ...found, id: 'current' };
+              safeSetStorageJson('edu_tabPolicySettings', merged);
+              setTabPolicySettings(merged);
+            }
+          }
 
           const isTagihanForceCleared = localStorage.getItem('edu_tagihan_force_clear') === 'true' || isSystemReset;
           const isTransaksiForceCleared = localStorage.getItem('edu_transaksi_force_clear') === 'true' || isSystemReset;
@@ -1008,13 +1083,15 @@ export default function App() {
             setAbsensiHarian([]); setAbsensiKelasList([]); setAbsensiGuruList([]); setBankSoalList([]); setUjianList([]); setAdministrasiList([]);
             setTagihanList([]); setTransaksiList([]); setTarifBiayaList([]); setHasilUjianList([]); setGajiList([]); setRaporList([]); setRaporTahfidzList([]); setTujuanPembelajaranList([]); setKokurikulerList([]);
             setNilaiSemesterList([]); setBukuPerpustakaanList([]); setPeminjamanBukuList([]); setArsipDokumenList([]);
+            setTabDevicesList([]); setTabAppPoliciesList([]); setTabViolationLogsList([]); setTabPolicySettings(DEFAULT_TAB_POLICY_SETTINGS);
             
             const collectionsToClear = [
               'edu_rombelList', 'edu_siswaList', 'edu_guruList', 'edu_stafList', 'edu_mapelList', 'edu_ekskulList',
               'edu_absensiHarian', 'edu_absensiKelasList', 'edu_absensiGuruList', 'edu_bankSoalList', 'edu_ujianList',
               'edu_administrasiList', 'edu_tagihanList', 'edu_transaksiList', 'edu_tarifBiayaList', 'edu_hasilUjianList',
               'edu_gajiList', 'edu_raporList', 'edu_raporTahfidzList', 'edu_tujuanPembelajaranList', 'edu_kokurikulerList',
-              'edu_nilaiSemesterList', 'edu_perpustakaanBukuList', 'edu_perpustakaanPeminjamanList', 'edu_arsipDokumenList'
+              'edu_nilaiSemesterList', 'edu_perpustakaanBukuList', 'edu_perpustakaanPeminjamanList', 'edu_arsipDokumenList',
+              'edu_tabMonitoringDevices', 'edu_tabAppPolicies', 'edu_tabViolationLogs', 'edu_tabPolicySettings'
             ];
             
             Promise.all(collectionsToClear.map(c => dbClearCollection(c))).then(() => {
@@ -1455,6 +1532,22 @@ export default function App() {
   }, [arsipDokumenList, isDbLoaded, isLoggedIn, currentRole]);
 
   useEffect(() => {
+    safeSetStorageJson('edu_tabMonitoringDevices', tabDevicesList);
+  }, [tabDevicesList]);
+
+  useEffect(() => {
+    safeSetStorageJson('edu_tabAppPolicies', tabAppPoliciesList);
+  }, [tabAppPoliciesList]);
+
+  useEffect(() => {
+    safeSetStorageJson('edu_tabViolationLogs', tabViolationLogsList);
+  }, [tabViolationLogsList]);
+
+  useEffect(() => {
+    safeSetStorageJson('edu_tabPolicySettings', tabPolicySettings);
+  }, [tabPolicySettings]);
+
+  useEffect(() => {
     safeSetStorageJson('edu_schoolSettings', schoolSettings);
     if (isDbLoaded && isLoggedIn && currentRole === 'admin') {
       saveItemWithStatus('edu_schoolSettings', { id: 'current', ...schoolSettings });
@@ -1566,6 +1659,8 @@ export default function App() {
     listenCollection<RekapNilaiSemesterSiswa>('edu_nilaiSemesterList', setNilaiSemesterList);
     listenCollection<BukuPerpustakaan>('edu_perpustakaanBukuList', setBukuPerpustakaanList);
     listenCollection<PeminjamanBuku>('edu_perpustakaanPeminjamanList', setPeminjamanBukuList);
+    listenCollection<PerangkatTabSiswa>('edu_tabMonitoringDevices', setTabDevicesList);
+    listenCollection<AplikasiPolicyTab>('edu_tabAppPolicies', setTabAppPoliciesList);
 
     if (currentRole !== 'siswa') {
       listenCollection<Guru>('edu_guruList', setGuruList);
@@ -1582,6 +1677,7 @@ export default function App() {
       listenCollection<TujuanPembelajaranRapor>('edu_tujuanPembelajaranList', setTujuanPembelajaranList);
       listenCollection<KokurikulerItem>('edu_kokurikulerList', setKokurikulerList);
       listenCollection<ArsipDokumenDigital>('edu_arsipDokumenList', setArsipDokumenList);
+      listenCollection<LogPelanggaranTab>('edu_tabViolationLogs', setTabViolationLogsList);
     }
 
     // Document listener for school settings
@@ -1875,6 +1971,9 @@ export default function App() {
     applyCol('edu_perpustakaanBukuList', setBukuPerpustakaanList);
     applyCol('edu_perpustakaanPeminjamanList', setPeminjamanBukuList);
     applyCol('edu_arsipDokumenList', setArsipDokumenList);
+    applyCol('edu_tabMonitoringDevices', setTabDevicesList);
+    applyCol('edu_tabAppPolicies', setTabAppPoliciesList);
+    applyCol('edu_tabViolationLogs', setTabViolationLogsList);
 
     const extraStorageCols = [
       'edu_jadwalUjianList',
@@ -1983,14 +2082,14 @@ export default function App() {
   // Auto switch tab if current activeTab is not allowed for current role
   useEffect(() => {
     if (currentRole === 'kepsek') {
-      if (activeTab !== 'absensi' && activeTab !== 'rapor' && activeTab !== 'supervisi' && activeTab !== 'perpustakaan' && activeTab !== 'arsip_dokumen') {
+      if (activeTab !== 'absensi' && activeTab !== 'rapor' && activeTab !== 'supervisi' && activeTab !== 'perpustakaan' && activeTab !== 'arsip_dokumen' && activeTab !== 'monitoring_tab') {
         setActiveTab('absensi');
       }
       if (activeTab === 'absensi' && absensiSubTab !== 'perizinan') {
         setAbsensiSubTab('perizinan');
       }
     } else if (currentRole === 'guru_bk') {
-      if (activeTab !== 'bimbingan_konseling' && activeTab !== 'perpustakaan' && activeTab !== 'arsip_dokumen') {
+      if (activeTab !== 'bimbingan_konseling' && activeTab !== 'perpustakaan' && activeTab !== 'arsip_dokumen' && activeTab !== 'monitoring_tab') {
         setActiveTab('bimbingan_konseling');
       }
     } else if (currentRole === 'guru_quran') {
@@ -2011,7 +2110,7 @@ export default function App() {
         setAdministrasiSubTab('modul_ajar');
       }
     } else if (currentRole === 'guru') {
-      if (activeTab !== 'absensi' && activeTab !== 'administrasi' && activeTab !== 'cbt' && activeTab !== 'rapor' && activeTab !== 'perpustakaan' && activeTab !== 'arsip_dokumen') {
+      if (activeTab !== 'absensi' && activeTab !== 'administrasi' && activeTab !== 'cbt' && activeTab !== 'rapor' && activeTab !== 'perpustakaan' && activeTab !== 'arsip_dokumen' && activeTab !== 'monitoring_tab') {
         setActiveTab('cbt');
       }
       if (absensiSubTab === 'scan_barcode') {
@@ -2028,11 +2127,11 @@ export default function App() {
         setActiveTab('absensi');
       }
     } else if (currentRole === 'staf') {
-      if (activeTab !== 'dashboard' && activeTab !== 'keuangan' && activeTab !== 'perpustakaan' && activeTab !== 'arsip_dokumen') {
+      if (activeTab !== 'dashboard' && activeTab !== 'keuangan' && activeTab !== 'perpustakaan' && activeTab !== 'arsip_dokumen' && activeTab !== 'monitoring_tab') {
         setActiveTab('dashboard');
       }
     } else if (currentRole === 'siswa') {
-      if (activeTab !== 'cbt' && activeTab !== 'rapor' && activeTab !== 'perpustakaan') {
+      if (activeTab !== 'cbt' && activeTab !== 'rapor' && activeTab !== 'perpustakaan' && activeTab !== 'monitoring_tab') {
         setActiveTab('cbt');
       }
       if (
@@ -2254,6 +2353,7 @@ export default function App() {
     bimbingan_konseling: 'Bimbingan Konseling',
     perpustakaan: 'Perpustakaan Digital',
     arsip_dokumen: 'Arsip Dokumen Digital',
+    monitoring_tab: 'Monitoring Tab Siswa',
     pengaturan: 'Pengaturan Sekolah'
   };
 
@@ -2334,6 +2434,8 @@ export default function App() {
               setPerpustakaanSubTab={setPerpustakaanSubTab}
               arsipSubTab={arsipSubTab}
               setArsipSubTab={setArsipSubTab}
+              monitoringTabSubTab={monitoringTabSubTab}
+              setMonitoringTabSubTab={setMonitoringTabSubTab}
               siswaCount={siswaList.length}
               guruCount={guruList.length}
               stafCount={stafList.length}
@@ -2342,6 +2444,10 @@ export default function App() {
               ekskulCount={ekskulList.length}
               bukuCount={bukuPerpustakaanList.length}
               arsipCount={arsipDokumenList.length}
+              tabAlertCount={
+                tabViolationLogsList.filter((l) => l.status !== 'Selesai').length +
+                tabAppPoliciesList.filter((a) => a.statusPermohonan === 'Menunggu Persetujuan').length
+              }
               bankSoalCount={
                 currentRole === 'guru'
                   ? filterBankSoalForGuru(
@@ -2752,6 +2858,29 @@ export default function App() {
               stafList={stafList}
               subTab={arsipSubTab}
               setSubTab={setArsipSubTab}
+              theme={effectiveTheme}
+            />
+          )}
+
+          {activeTab === 'monitoring_tab' && currentRole !== 'petugas_absensi' && currentRole !== 'guru_quran' && (
+            <MonitoringTabSiswaView
+              devices={tabDevicesList}
+              setDevices={setTabDevicesList}
+              appPolicies={tabAppPoliciesList}
+              setAppPolicies={setTabAppPoliciesList}
+              violationLogs={tabViolationLogsList}
+              setViolationLogs={setTabViolationLogsList}
+              policySettings={tabPolicySettings}
+              setPolicySettings={setTabPolicySettings}
+              siswaList={siswaList}
+              guruList={guruList}
+              stafList={stafList}
+              currentRole={currentRole}
+              userEmail={userEmail}
+              loginUsername={loginUsername}
+              schoolSettings={schoolSettings}
+              subTab={monitoringTabSubTab}
+              setSubTab={setMonitoringTabSubTab}
               theme={effectiveTheme}
             />
           )}

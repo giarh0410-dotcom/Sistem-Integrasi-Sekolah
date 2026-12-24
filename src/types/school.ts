@@ -23,6 +23,7 @@ export type PengaturanSubTab = 'identitas' | 'logo' | 'tampilan' | 'fonnte' | 'j
 export type RaporSubTab = 'cetak_rapor' | 'rapor_bilingual' | 'rapor_tahfidz' | 'tujuan_pembelajaran' | 'data_kokurikuler' | 'input_nilai' | 'nilai_ekskul' | 'leger_nilai' | 'pengolahan_semester' | 'pengaturan_rapor';
 export type PerpustakaanSubTab = 'katalog' | 'sirkulasi' | 'anggota' | 'statistik';
 export type ArsipSubTab = 'daftar_arsip' | 'surat_masuk_keluar' | 'kategori_rak' | 'statistik';
+export type MonitoringTabSubTab = 'perangkat' | 'aplikasi' | 'pelanggaran' | 'konfigurasi';
 
 export interface TarifBiaya {
   id: string;
@@ -1183,3 +1184,115 @@ export interface ArsipDokumenDigital {
   createdAt: string;
   updatedAt: string;
 }
+
+// ==========================================
+// MONITORING TAB SISWA (AKUN BELAJAR.ID / MDM)
+// ==========================================
+
+export type StatusMdmPerangkat = 'Terdaftar MDM' | 'Menunggu Enroll' | 'Belum Terdaftar';
+export type StatusKepatuhanTab = 'Patuh' | 'Perlu Review' | 'Terindikasi Pelanggaran' | 'Dikunci Admin';
+
+export interface PerangkatTabSiswa {
+  id: string;
+  kodePerangkat: string;
+  siswaId: string;
+  siswaNama: string;
+  nisn?: string;
+  kelas: string;
+  emailBelajarId: string;
+  merekModel?: string;
+  serialNumber?: string;
+  versiAndroid?: string;
+  statusMdm: StatusMdmPerangkat;
+  statusKepatuhan: StatusKepatuhanTab;
+  lastCheckInAt?: string;
+  lastCheckInEmail?: string;
+  lastUserAgent?: string;
+  installedAppsReported?: string[];
+  jumlahPeringatan: number;
+  catatanAdmin?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type KategoriAplikasiTab =
+  | 'Pendidikan'
+  | 'Ujian / CBT'
+  | "Al-Qur'an & Ibadah"
+  | 'Produktivitas'
+  | 'Game'
+  | 'Media Sosial'
+  | 'Browser Bebas'
+  | 'Toko Aplikasi'
+  | 'Utilitas';
+
+export type KebijakanAplikasiTab = 'Diizinkan (Whitelist)' | 'Dibatasi Jam Belajar' | 'Diblokir (Blacklist)';
+export type SumberKebijakanApp = 'Admin' | 'Permohonan Siswa' | 'Permohonan Guru';
+export type StatusPermohonanApp = 'Aktif' | 'Menunggu Persetujuan' | 'Ditolak';
+
+export interface AplikasiPolicyTab {
+  id: string;
+  namaAplikasi: string;
+  packageName: string;
+  kategori: KategoriAplikasiTab;
+  kebijakan: KebijakanAplikasiTab;
+  sumber: SumberKebijakanApp;
+  statusPermohonan: StatusPermohonanApp;
+  dimohonOleh?: string;
+  alasan: string;
+  versiMinimum?: string;
+  managedGooglePlay: boolean;
+  catatanReviewer?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type JenisPelanggaranTab =
+  | 'Percobaan Unduh Aplikasi Terlarang'
+  | 'Akun Bukan belajar.id'
+  | 'Akun belajar.id Tidak Cocok'
+  | 'Instalasi APK / Sideload'
+  | 'Penggunaan di Luar Jam Belajar'
+  | 'Melewati Batas Check-in'
+  | 'Keluar Mode Kiosk / CBT'
+  | 'Lainnya';
+
+export type TingkatPelanggaranTab = 'Rendah' | 'Sedang' | 'Tinggi';
+export type StatusPelanggaranTab = 'Baru' | 'Ditinjau' | 'Selesai';
+
+export interface LogPelanggaranTab {
+  id: string;
+  perangkatId?: string;
+  kodePerangkat?: string;
+  siswaId?: string;
+  siswaNama: string;
+  kelas: string;
+  emailBelajarId?: string;
+  jenisPelanggaran: JenisPelanggaranTab;
+  aplikasiTerkait?: string;
+  tingkat: TingkatPelanggaranTab;
+  status: StatusPelanggaranTab;
+  deskripsi: string;
+  tindakan?: string;
+  dilaporkanOleh: string;
+  waktuKejadian: string;
+  updatedAt: string;
+}
+
+export interface PengaturanPolicyTab {
+  id: string;
+  domainWajib: string;
+  strictBelajarId: boolean;
+  blokirPlayStorePribadi: boolean;
+  blokirUnknownSources: boolean;
+  blokirTambahAkunPribadi: boolean;
+  modeKioskSaatUjian: boolean;
+  jamBelajarMulai: string;
+  jamBelajarSelesai: string;
+  intervalCheckInHari: number;
+  ouPathGoogleAdmin?: string;
+  adminWorkspaceEmail?: string;
+  pesanLayarKunci?: string;
+  updatedAt: string;
+}
+

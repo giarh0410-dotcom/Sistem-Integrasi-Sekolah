@@ -875,6 +875,106 @@
         "required": ["id", "kodeArsip", "judul", "kategori", "jenis", "kerahasiaan", "status", "tanggalDokumen", "tahunAjaran", "pengirim", "penerima", "unitBagian", "ringkasan", "diarsipkanOleh", "createdAt", "updatedAt"]
       },
       "description": "Digital document archive records with physical rack mapping, retention schedule, and optional Google Drive attachment metadata"
+    },
+    "edu_tabMonitoringDevices": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "kodePerangkat": { "type": "string" },
+          "siswaId": { "type": "string" },
+          "siswaNama": { "type": "string" },
+          "nisn": { "type": "string" },
+          "kelas": { "type": "string" },
+          "emailBelajarId": { "type": "string" },
+          "merekModel": { "type": "string" },
+          "serialNumber": { "type": "string" },
+          "versiAndroid": { "type": "string" },
+          "statusMdm": { "type": "string", "enum": ["Terdaftar MDM", "Menunggu Enroll", "Belum Terdaftar"] },
+          "statusKepatuhan": { "type": "string", "enum": ["Patuh", "Perlu Review", "Terindikasi Pelanggaran", "Dikunci Admin"] },
+          "lastCheckInAt": { "type": "string" },
+          "lastCheckInEmail": { "type": "string" },
+          "lastUserAgent": { "type": "string" },
+          "installedAppsReported": { "type": "array" },
+          "jumlahPeringatan": { "type": "number" },
+          "catatanAdmin": { "type": "string" },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        },
+        "required": ["id", "kodePerangkat", "siswaId", "siswaNama", "kelas", "emailBelajarId", "statusMdm", "statusKepatuhan", "jumlahPeringatan", "createdAt", "updatedAt"]
+      },
+      "description": "Managed student tablet inventory mapped to belajar.id accounts and MDM compliance status"
+    },
+    "edu_tabAppPolicies": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "namaAplikasi": { "type": "string" },
+          "packageName": { "type": "string" },
+          "kategori": { "type": "string", "enum": ["Pendidikan", "Ujian / CBT", "Al-Qur'an & Ibadah", "Produktivitas", "Game", "Media Sosial", "Browser Bebas", "Toko Aplikasi", "Utilitas"] },
+          "kebijakan": { "type": "string", "enum": ["Diizinkan (Whitelist)", "Dibatasi Jam Belajar", "Diblokir (Blacklist)"] },
+          "sumber": { "type": "string", "enum": ["Admin", "Permohonan Siswa", "Permohonan Guru"] },
+          "statusPermohonan": { "type": "string", "enum": ["Aktif", "Menunggu Persetujuan", "Ditolak"] },
+          "dimohonOleh": { "type": "string" },
+          "alasan": { "type": "string" },
+          "versiMinimum": { "type": "string" },
+          "managedGooglePlay": { "type": "boolean" },
+          "catatanReviewer": { "type": "string" },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        },
+        "required": ["id", "namaAplikasi", "packageName", "kategori", "kebijakan", "sumber", "statusPermohonan", "alasan", "managedGooglePlay", "createdAt", "updatedAt"]
+      },
+      "description": "Application whitelist/blacklist policy catalog and student/teacher app permission requests for Android tablets"
+    },
+    "edu_tabViolationLogs": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "perangkatId": { "type": "string" },
+          "kodePerangkat": { "type": "string" },
+          "siswaId": { "type": "string" },
+          "siswaNama": { "type": "string" },
+          "kelas": { "type": "string" },
+          "emailBelajarId": { "type": "string" },
+          "jenisPelanggaran": { "type": "string", "enum": ["Percobaan Unduh Aplikasi Terlarang", "Akun Bukan belajar.id", "Akun belajar.id Tidak Cocok", "Instalasi APK / Sideload", "Penggunaan di Luar Jam Belajar", "Melewati Batas Check-in", "Keluar Mode Kiosk / CBT", "Lainnya"] },
+          "aplikasiTerkait": { "type": "string" },
+          "tingkat": { "type": "string", "enum": ["Rendah", "Sedang", "Tinggi"] },
+          "status": { "type": "string", "enum": ["Baru", "Ditinjau", "Selesai"] },
+          "deskripsi": { "type": "string" },
+          "tindakan": { "type": "string" },
+          "dilaporkanOleh": { "type": "string" },
+          "waktuKejadian": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        },
+        "required": ["id", "siswaNama", "kelas", "jenisPelanggaran", "tingkat", "status", "deskripsi", "dilaporkanOleh", "waktuKejadian", "updatedAt"]
+      },
+      "description": "Audit log of student tablet policy violations, account mismatches, and follow-up actions"
+    },
+    "edu_tabPolicySettings": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "domainWajib": { "type": "string" },
+          "strictBelajarId": { "type": "boolean" },
+          "blokirPlayStorePribadi": { "type": "boolean" },
+          "blokirUnknownSources": { "type": "boolean" },
+          "blokirTambahAkunPribadi": { "type": "boolean" },
+          "modeKioskSaatUjian": { "type": "boolean" },
+          "jamBelajarMulai": { "type": "string" },
+          "jamBelajarSelesai": { "type": "string" },
+          "intervalCheckInHari": { "type": "number" },
+          "ouPathGoogleAdmin": { "type": "string" },
+          "adminWorkspaceEmail": { "type": "string" },
+          "pesanLayarKunci": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        },
+        "required": ["id", "domainWajib", "strictBelajarId", "blokirPlayStorePribadi", "blokirUnknownSources", "blokirTambahAkunPribadi", "modeKioskSaatUjian", "jamBelajarMulai", "jamBelajarSelesai", "intervalCheckInHari", "updatedAt"]
+      },
+      "description": "Global policy configuration for belajar.id student tablet restriction and MDM export template"
     }
   }
 }

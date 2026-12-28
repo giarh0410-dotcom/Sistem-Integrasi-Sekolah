@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   FileText, 
   Sparkles, 
@@ -475,12 +475,35 @@ export const AdministrasiGuruView: React.FC<AdministrasiGuruViewProps> = ({
   const [editingProsemDoc, setEditingProsemDoc] = useState<AdministrasiGuru | null>(null);
   const [isAtpEditorOpen, setIsAtpEditorOpen] = useState(false);
   const [editingAtpDoc, setEditingAtpDoc] = useState<AdministrasiGuru | null>(null);
+  const defaultTahunAjaran = schoolSettings?.tahunAjaran?.trim() || '2026/2027';
+  const defaultSemester: 'Ganjil' | 'Genap' = (schoolSettings?.semesterAktif || schoolSettings?.semester || '')
+    .toLowerCase()
+    .includes('genap')
+    ? 'Genap'
+    : 'Ganjil';
   const [aiTipe, setAiTipe] = useState<TipeAdministrasi>('modul_ajar');
   const [aiMapel, setAiMapel] = useState(selectedMapelFilter !== 'Semua' ? selectedMapelFilter : fallbackMapel);
   const [aiKelas, setAiKelas] = useState('VII');
-  const [aiSemester, setAiSemester] = useState<'Ganjil' | 'Genap'>('Ganjil');
+  const [aiSemester, setAiSemester] = useState<'Ganjil' | 'Genap'>(defaultSemester);
+  const [aiTahunAjaran, setAiTahunAjaran] = useState(defaultTahunAjaran);
   const [aiTopik, setAiTopik] = useState('');
   const [loadingAi, setLoadingAi] = useState(false);
+
+  const tahunAjaranOptions = useMemo(() => {
+    const baseYear = new Date().getFullYear();
+    const list = new Set<string>([
+      defaultTahunAjaran,
+      `${baseYear - 1}/${baseYear}`,
+      `${baseYear}/${baseYear + 1}`,
+      `${baseYear + 1}/${baseYear + 2}`,
+      '2024/2025',
+      '2025/2026',
+      '2026/2027',
+      '2027/2028',
+      '2028/2029',
+    ]);
+    return Array.from(list).filter(Boolean).sort();
+  }, [defaultTahunAjaran]);
 
   const resolveModulAyat = (q?: Partial<ModulAjarContent> | Record<string, any> | null, fallbackMapelName?: string, fallbackMateriName?: string) => {
     if (q?.ayatAlQuran && q.ayatAlQuran.surahAyat && q.ayatAlQuran.teksArab) {
@@ -3416,6 +3439,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
     setLoadingAi(true);
     try {
       const teacherName = activeTeacher?.nama || 'Guru Pengampu Mapel';
+      const selectedTahunAjaran = aiTahunAjaran.trim() || defaultTahunAjaran;
+      const selectedSemester: 'Ganjil' | 'Genap' = aiSemester;
       let data: any = null;
       try {
         const res = await fetch('/api/ai/generate-administrasi', {
@@ -3425,7 +3450,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
             tipe: aiTipe,
             mataPelajaran: aiMapel,
             kelas: aiKelas,
-            semester: aiSemester,
+            semester: selectedSemester,
+            tahunAjaran: selectedTahunAjaran,
             topik: aiTopik
           })
         });
@@ -3441,21 +3467,21 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
 
       if (!data || !data.success) {
         if (aiTipe === 'cp') {
-          data = { success: true, isJson: true, formatType: 'cp_resmi', data: buildOfficialCpData({ mataPelajaran: aiMapel, kelas: aiKelas, topik: aiTopik, tahunAjaran: '2026/2027', semester: aiSemester, namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
+          data = { success: true, isJson: true, formatType: 'cp_resmi', data: buildOfficialCpData({ mataPelajaran: aiMapel, kelas: aiKelas, topik: aiTopik, tahunAjaran: selectedTahunAjaran, semester: selectedSemester, namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
         } else if (aiTipe === 'atp') {
-          data = { success: true, isJson: true, formatType: 'atp_resmi', data: buildOfficialAtpData({ mataPelajaran: aiMapel, kelas: aiKelas, topik: aiTopik, tahunAjaran: '2026/2027', namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
+          data = { success: true, isJson: true, formatType: 'atp_resmi', data: buildOfficialAtpData({ mataPelajaran: aiMapel, kelas: aiKelas, topik: aiTopik, tahunAjaran: selectedTahunAjaran, namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
         } else if (aiTipe === 'kktp') {
-          data = { success: true, isJson: true, formatType: 'kktp_resmi', data: buildOfficialKktpData({ mataPelajaran: aiMapel, kelas: aiKelas, topik: aiTopik, tahunAjaran: '2026/2027', semester: aiSemester, namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
+          data = { success: true, isJson: true, formatType: 'kktp_resmi', data: buildOfficialKktpData({ mataPelajaran: aiMapel, kelas: aiKelas, topik: aiTopik, tahunAjaran: selectedTahunAjaran, semester: selectedSemester, namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
         } else if (aiTipe === 'prota') {
-          data = { success: true, isJson: true, formatType: 'prota_resmi', data: buildOfficialProtaData({ mataPelajaran: aiMapel, kelas: aiKelas, topik: aiTopik, tahunAjaran: '2026/2027', namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
+          data = { success: true, isJson: true, formatType: 'prota_resmi', data: buildOfficialProtaData({ mataPelajaran: aiMapel, kelas: aiKelas, topik: aiTopik, tahunAjaran: selectedTahunAjaran, namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
         } else if (aiTipe === 'prosem') {
-          data = { success: true, isJson: true, formatType: 'prosem_resmi', data: buildOfficialProsemData({ mataPelajaran: aiMapel, kelas: aiKelas, semester: aiSemester, topik: aiTopik, tahunAjaran: '2026/2027', namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
+          data = { success: true, isJson: true, formatType: 'prosem_resmi', data: buildOfficialProsemData({ mataPelajaran: aiMapel, kelas: aiKelas, semester: selectedSemester, topik: aiTopik, tahunAjaran: selectedTahunAjaran, namaPenyusun: teacherName, satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir' }) };
         } else {
           const fallbackModul = normalizeModulAjarContent({}, {
             mataPelajaran: aiMapel,
             kelas: aiKelas,
-            semester: aiSemester,
-            tahunAjaran: '2026/2027',
+            semester: selectedSemester,
+            tahunAjaran: selectedTahunAjaran,
             topik: aiTopik?.trim() || undefined,
             guruNama: teacherName,
             namaSekolah: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
@@ -3477,12 +3503,14 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
           const modulData = normalizeModulAjarContent(rawSource, {
             mataPelajaran: aiMapel,
             kelas: aiKelas,
-            semester: aiSemester,
-            tahunAjaran: '2026/2027',
+            semester: selectedSemester,
+            tahunAjaran: selectedTahunAjaran,
             topik: aiTopik?.trim() || undefined,
             guruNama: teacherName,
             namaSekolah: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
           });
+          modulData.informasiUmum.semester = selectedSemester;
+          modulData.informasiUmum.tahunAjaran = selectedTahunAjaran;
           const ayat = modulData.ayatAlQuran || resolveModulAyat(modulData, aiMapel, modulData.informasiUmum.materi);
           modulData.ayatAlQuran = ayat;
 
@@ -3500,6 +3528,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                     namaPenyusun: teacherName,
                     mataPelajaran: aiMapel,
                     kelas: aiKelas,
+                    semester: selectedSemester,
+                    tahunAjaran: selectedTahunAjaran,
                     satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
                   },
                 }
@@ -3507,8 +3537,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                   mataPelajaran: aiMapel,
                   kelas: aiKelas,
                   topik: aiTopik,
-                  tahunAjaran: '2026/2027',
-                  semester: 'Ganjil',
+                  tahunAjaran: selectedTahunAjaran,
+                  semester: selectedSemester,
                   namaPenyusun: teacherName,
                   satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
                 });
@@ -3529,6 +3559,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                     namaPenyusun: teacherName,
                     mataPelajaran: aiMapel,
                     kelas: aiKelas,
+                    tahunAjaran: selectedTahunAjaran,
                     satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
                   },
                 }
@@ -3536,7 +3567,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                   mataPelajaran: aiMapel,
                   kelas: aiKelas,
                   topik: aiTopik,
-                  tahunAjaran: '2026/2027',
+                  tahunAjaran: selectedTahunAjaran,
                   namaPenyusun: teacherName,
                   satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
                 });
@@ -3558,6 +3589,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                     namaPenyusun: teacherName,
                     mataPelajaran: aiMapel,
                     kelas: aiKelas,
+                    semester: selectedSemester,
+                    tahunAjaran: selectedTahunAjaran,
                     satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
                   },
                 }
@@ -3565,8 +3598,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                   mataPelajaran: aiMapel,
                   kelas: aiKelas,
                   topik: aiTopik,
-                  tahunAjaran: '2026/2027',
-                  semester: 'Ganjil',
+                  tahunAjaran: selectedTahunAjaran,
+                  semester: selectedSemester,
                   namaPenyusun: teacherName,
                   satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
                 });
@@ -3585,6 +3618,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                     namaPenyusun: teacherName,
                     mataPelajaran: aiMapel,
                     kelas: aiKelas,
+                    tahunAjaran: selectedTahunAjaran,
                     satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
                   },
                 }
@@ -3592,7 +3626,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                   mataPelajaran: aiMapel,
                   kelas: aiKelas,
                   topik: aiTopik,
-                  tahunAjaran: '2026/2027',
+                  tahunAjaran: selectedTahunAjaran,
                   namaPenyusun: teacherName,
                   satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
                 });
@@ -3614,16 +3648,17 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                     namaPenyusun: teacherName,
                     mataPelajaran: aiMapel,
                     kelas: aiKelas,
-                    semester: aiSemester,
+                    semester: selectedSemester,
+                    tahunAjaran: selectedTahunAjaran,
                     satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
                   },
                 }
               : buildOfficialProsemData({
                   mataPelajaran: aiMapel,
                   kelas: aiKelas,
-                  semester: aiSemester,
+                  semester: selectedSemester,
                   topik: aiTopik,
-                  tahunAjaran: '2026/2027',
+                  tahunAjaran: selectedTahunAjaran,
                   namaPenyusun: teacherName,
                   satuanPendidikan: schoolSettings?.namaSekolah || 'SMP Islam Modern Al Fakhir',
                 });
@@ -3646,8 +3681,8 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
           guruNama: teacherName,
           mataPelajaran: aiMapel,
           kelas: aiKelas,
-          tahunAjaran: '2026/2027',
-          semester: aiTipe === 'prosem' ? aiSemester : 'Ganjil',
+          tahunAjaran: selectedTahunAjaran,
+          semester: selectedSemester,
           judul: titleDoc,
           deskripsi: descDoc,
           content: fullContent,
@@ -4491,27 +4526,35 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                 </div>
               </div>
 
-              {aiTipe === 'prosem' && (
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-bold text-slate-300">Semester Target</label>
-                  <div className="grid grid-cols-2 gap-2 mt-1">
-                    {(['Ganjil', 'Genap'] as const).map((sem) => (
-                      <button
-                        key={sem}
-                        type="button"
-                        onClick={() => setAiSemester(sem)}
-                        className={`p-2 rounded-lg text-xs font-bold border transition-all ${
-                          aiSemester === sem
-                            ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
-                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
-                        }`}
-                      >
-                        Semester {sem} ({sem === 'Ganjil' ? 'Jul–Des' : 'Jan–Jun'})
-                      </button>
-                    ))}
-                  </div>
+                  <label className="text-[11px] font-bold text-slate-300">Semester</label>
+                  <select
+                    value={aiSemester}
+                    onChange={e => setAiSemester(e.target.value as 'Ganjil' | 'Genap')}
+                    className="w-full mt-1 p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  >
+                    <option value="Ganjil" className="bg-slate-900 text-slate-100">Ganjil (Jul–Des)</option>
+                    <option value="Genap" className="bg-slate-900 text-slate-100">Genap (Jan–Jun)</option>
+                  </select>
                 </div>
-              )}
+                <div>
+                  <label className="text-[11px] font-bold text-slate-300">Tahun Ajaran</label>
+                  <input
+                    type="text"
+                    list="ai-tahun-ajaran-list"
+                    value={aiTahunAjaran}
+                    onChange={e => setAiTahunAjaran(e.target.value)}
+                    placeholder="Contoh: 2026/2027"
+                    className="w-full mt-1 p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-slate-100 placeholder:text-slate-500 outline-none focus:ring-1 focus:ring-emerald-500"
+                  />
+                  <datalist id="ai-tahun-ajaran-list">
+                    {tahunAjaranOptions.map(ta => (
+                      <option key={ta} value={ta} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
 
               <div>
                 <label className="text-[11px] font-bold text-slate-300">

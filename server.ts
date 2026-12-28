@@ -2679,8 +2679,8 @@ app.post('/api/ai/generate-administrasi', async (req, res) => {
     mataPelajaran = body.mataPelajaran;
     kelas = body.kelas;
     topik = body.topik;
-    tahunAjaran = body.tahunAjaran;
-    semester = body.semester || 'Ganjil';
+    tahunAjaran = String(body.tahunAjaran || '').trim() || '2026/2027';
+    semester = String(body.semester || '').toLowerCase().includes('genap') ? 'Genap' : 'Ganjil';
 
     const apiKey = process.env.GEMINI_API_KEY;
 
@@ -2693,7 +2693,8 @@ Buatkan **Modul Ajar Pembelajaran Mendalam (Deep Learning)** yang sangat detail,
 Mata Pelajaran: "${mataPelajaran}"
 Kelas: "${kelas}"
 Topik/Materi: "${topikLabel}"
-Tahun Ajaran: "${tahunAjaran || '2026/2027'}"
+Semester: "${semester}"
+Tahun Ajaran: "${tahunAjaran}"
 
 Ketentuan Integrasi Ayat Al-Qur'an:
 - Pilih ayat Al-Qur'an yang paling kontekstual dengan materi "${topikLabel}" pada mata pelajaran "${mataPelajaran}" (jika relevan boleh merujuk seperti ${suggestedAyat.surahAyat} atau ayat Al-Qur'an sahih lainnya yang lebih spesifik).
@@ -2712,8 +2713,8 @@ Format output HARUS berupa JSON object valid yang memiliki struktur berikut (jan
     "mataPelajaran": "${mataPelajaran}",
     "fase": "D",
     "kelas": "${kelas}",
-    "semester": "Ganjil",
-    "tahunAjaran": "${tahunAjaran || '2026/2027'}",
+    "semester": "${semester}",
+    "tahunAjaran": "${tahunAjaran}",
     "alokasiWaktu": "2 JP (2 x 40 Menit)",
     "materi": "${topikLabel}"
   },
@@ -2826,7 +2827,8 @@ Pastikan seluruh isi Modul Ajar Pembelajaran Mendalam benar-benar spesifik, mend
         mataPelajaran,
         kelas,
         topik,
-        tahunAjaran: tahunAjaran || '2026/2027',
+        tahunAjaran,
+        semester: semester as 'Ganjil' | 'Genap',
       });
       const prompt = `Anda adalah pakar Kurikulum Nasional & BSKAP Kemendikdasmen RI sekaligus pendidik di SMP Islam Modern Al Fakhir.
 Buatkan dokumen **CAPAIAN PEMBELAJARAN (CP)** resmi standar BSKAP Kemendikdasmen (Pendekatan Pembelajaran Mendalam) dalam format JSON valid yang rapi dan kontekstual.
@@ -2834,7 +2836,8 @@ Buatkan dokumen **CAPAIAN PEMBELAJARAN (CP)** resmi standar BSKAP Kemendikdasmen
 Mata Pelajaran: "${mataPelajaran}"
 Kelas / Fase: "${kelas}" (${baseCp.identitas.fase})
 Fokus Materi / Topik: "${topik || 'Seluruh Elemen Fase D'}"
-Tahun Ajaran: "${tahunAjaran || '2026/2027'}"
+Semester: "${semester}"
+Tahun Ajaran: "${tahunAjaran}"
 
 PENTING:
 - Ini adalah dokumen CAPAIAN PEMBELAJARAN (CP), BUKAN Modul Ajar/RPP. Jangan sertakan identitas modul atau langkah pendahuluan/inti/penutup!
@@ -2847,8 +2850,8 @@ PENTING:
     "satuanPendidikan": "SMP Islam Modern Al Fakhir",
     "fase": "${baseCp.identitas.fase}",
     "kelas": "${kelas}",
-    "tahunAjaran": "${tahunAjaran || '2026/2027'}",
-    "semester": "Ganjil",
+    "tahunAjaran": "${tahunAjaran}",
+    "semester": "${semester}",
     "namaPenyusun": "Guru Mata Pelajaran",
     "topikFokus": "${topik || `Seluruh Elemen ${mataPelajaran}`}",
     "referensiRegulasi": "Standar Capaian Pembelajaran (CP) BSKAP Kemendikdasmen — Pembelajaran Mendalam"
@@ -2890,6 +2893,8 @@ PENTING:
           ...(parsedCp.identitas || {}),
           mataPelajaran: mataPelajaran || baseCp.identitas.mataPelajaran,
           kelas: kelas || baseCp.identitas.kelas,
+          semester,
+          tahunAjaran,
           topikFokus: topik || parsedCp.identitas?.topikFokus || baseCp.identitas.topikFokus,
         },
         rasional: parsedCp.rasional || baseCp.rasional,
@@ -3030,6 +3035,7 @@ PENTING:
           ...(parsedAtp.identitas || {}),
           mataPelajaran: mataPelajaran || baseAtp.identitas.mataPelajaran,
           kelas: kelas || baseAtp.identitas.kelas,
+          tahunAjaran,
           jpPerMinggu: Number(parsedAtp.identitas?.jpPerMinggu) || baseAtp.identitas.jpPerMinggu,
           fokusTopik: topik || parsedAtp.identitas?.fokusTopik || baseAtp.identitas.fokusTopik,
         },
@@ -3066,7 +3072,8 @@ PENTING:
         mataPelajaran,
         kelas,
         topik,
-        tahunAjaran: tahunAjaran || '2026/2027',
+        tahunAjaran,
+        semester: semester as 'Ganjil' | 'Genap',
       });
       const prompt = `Anda adalah pakar Asesmen Kurikulum Nasional & Panduan Pembelajaran dan Asesmen (PPA) BSKAP Kemendikdasmen RI sekaligus pendidik di SMP Islam Modern Al Fakhir.
 Buatkan dokumen resmi **KKTP (KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN)** dalam format JSON valid yang terstruktur, spesifik, dan siap digunakan oleh guru.
@@ -3074,7 +3081,8 @@ Buatkan dokumen resmi **KKTP (KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN)** dalam
 Mata Pelajaran: "${mataPelajaran}"
 Kelas / Fase: "${kelas}" (${baseKktp.identitas.fase})
 Topik / Materi Pokok: "${topik || baseKktp.identitas.topikMateri}"
-Tahun Ajaran: "${tahunAjaran || '2026/2027'}"
+Semester: "${semester}"
+Tahun Ajaran: "${tahunAjaran}"
 
 PENTING:
 - Ini adalah dokumen resmi KKTP (Kriteria Ketercapaian Tujuan Pembelajaran), BUKAN Modul Ajar.
@@ -3091,8 +3099,8 @@ PENTING:
     "satuanPendidikan": "SMP Islam Modern Al Fakhir",
     "fase": "${baseKktp.identitas.fase}",
     "kelas": "${kelas}",
-    "tahunAjaran": "${tahunAjaran || '2026/2027'}",
-    "semester": "Ganjil",
+    "tahunAjaran": "${tahunAjaran}",
+    "semester": "${semester}",
     "namaPenyusun": "Guru Mata Pelajaran",
     "topikMateri": "${topik || baseKktp.identitas.topikMateri}",
     "pendekatanUtama": "Kombinasi Rubrik 4 Level, Interval Nilai, & Deskripsi Kriteria",
@@ -3156,6 +3164,8 @@ PENTING:
           ...(parsedKktp.identitas || {}),
           mataPelajaran: mataPelajaran || baseKktp.identitas.mataPelajaran,
           kelas: kelas || baseKktp.identitas.kelas,
+          semester,
+          tahunAjaran,
           topikMateri: topik || parsedKktp.identitas?.topikMateri || baseKktp.identitas.topikMateri,
           batasMinimalPersen: Number(parsedKktp.identitas?.batasMinimalPersen) || 66,
         },
@@ -3279,6 +3289,7 @@ PENTING:
           ...(parsedProta.identitas || {}),
           mataPelajaran: mataPelajaran || baseProta.identitas.mataPelajaran,
           kelas: kelas || baseProta.identitas.kelas,
+          tahunAjaran,
           jpPerMinggu: Number(parsedProta.identitas?.jpPerMinggu) || baseProta.identitas.jpPerMinggu,
           mingguEfektifGanjil: Number(parsedProta.identitas?.mingguEfektifGanjil) || baseProta.identitas.mingguEfektifGanjil,
           mingguEfektifGenap: Number(parsedProta.identitas?.mingguEfektifGenap) || baseProta.identitas.mingguEfektifGenap,
@@ -3414,6 +3425,7 @@ PENTING:
           mataPelajaran: mataPelajaran || baseProsem.identitas.mataPelajaran,
           kelas: kelas || baseProsem.identitas.kelas,
           semester: baseProsem.identitas.semester,
+          tahunAjaran,
           jpPerMinggu: jpMg,
           fokusSemester: topik || parsedProsem.identitas?.fokusSemester || baseProsem.identitas.fokusSemester,
         },
@@ -3450,7 +3462,7 @@ PENTING:
     }
 
     const prompt = `Anda adalah konsultan Kurikulum Nasional & Pembelajaran Mendalam Kementerian Pendidikan Indonesia.
-Buatkan draf dokumen Administrasi Guru tipe: "${tipe}" untuk Mata Pelajaran "${mataPelajaran}", Kelas "${kelas}", Topik/Capaian "${topik || 'Standard Kurikulum Nasional'}", Tahun Ajaran "${tahunAjaran || '2026/2027'}".
+Buatkan draf dokumen Administrasi Guru tipe: "${tipe}" untuk Mata Pelajaran "${mataPelajaran}", Kelas "${kelas}", Topik/Capaian "${topik || 'Standard Kurikulum Nasional'}", Semester "${semester}", Tahun Ajaran "${tahunAjaran}".
 
 ${customInstructions}
 

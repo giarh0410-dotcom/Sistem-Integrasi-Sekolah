@@ -42,6 +42,7 @@ import { getServerDbOverride, setServerDbOverride } from '../lib/serverDatabase'
 import { AdministrasiGuru, TipeAdministrasi, Role, Guru, MataPelajaranItem, RombelKelas, AdministrasiSubTab, Siswa, AbsensiSiswaKelas, SchoolSettings, ModulAjarContent } from '../types/school';
 import { dbSaveCollection, dbDeleteItem, dbClearCollection } from '../lib/firebaseSync';
 import { suggestAyatForMateri, PRINSIP_PEMBELAJARAN_MENDALAM } from '../lib/quranAyatPresets';
+import { getKemendikdasmenTopics, getDefaultTopicForDocType } from '../lib/kurikulumTopics';
 import {
   buildOfficialCpData,
   formatCpToPlainText,
@@ -475,8 +476,8 @@ export const AdministrasiGuruView: React.FC<AdministrasiGuruViewProps> = ({
   const [editingProsemDoc, setEditingProsemDoc] = useState<AdministrasiGuru | null>(null);
   const [isAtpEditorOpen, setIsAtpEditorOpen] = useState(false);
   const [editingAtpDoc, setEditingAtpDoc] = useState<AdministrasiGuru | null>(null);
-  const defaultTahunAjaran = schoolSettings?.tahunAjaran?.trim() || '2026/2027';
-  const defaultSemester: 'Ganjil' | 'Genap' = (schoolSettings?.semesterAktif || schoolSettings?.semester || '')
+  const defaultTahunAjaran = String(schoolSettings?.tahunAjaran || '').trim() || '2026/2027';
+  const defaultSemester: 'Ganjil' | 'Genap' = String(schoolSettings?.semesterAktif || schoolSettings?.semester || '')
     .toLowerCase()
     .includes('genap')
     ? 'Genap'
@@ -487,7 +488,24 @@ export const AdministrasiGuruView: React.FC<AdministrasiGuruViewProps> = ({
   const [aiSemester, setAiSemester] = useState<'Ganjil' | 'Genap'>(defaultSemester);
   const [aiTahunAjaran, setAiTahunAjaran] = useState(defaultTahunAjaran);
   const [aiTopik, setAiTopik] = useState('');
+  const [aiTopikAutoMode, setAiTopikAutoMode] = useState(true);
   const [loadingAi, setLoadingAi] = useState(false);
+
+  const kurikulumTopics = useMemo(
+    () => getKemendikdasmenTopics(aiMapel, aiKelas, aiSemester),
+    [aiMapel, aiKelas, aiSemester]
+  );
+
+  const activeTopicOptions = useMemo(
+    () => (aiTipe === 'atp' || aiTipe === 'prota' ? kurikulumTopics.allYearTopics : kurikulumTopics.topics),
+    [aiTipe, kurikulumTopics]
+  );
+
+  useEffect(() => {
+    if (!isAiModalOpen) return;
+    if (!aiTopikAutoMode) return;
+    setAiTopik(getDefaultTopicForDocType(aiTipe, aiMapel, aiKelas, aiSemester));
+  }, [isAiModalOpen, aiTipe, aiMapel, aiKelas, aiSemester, aiTopikAutoMode]);
 
   const tahunAjaranOptions = useMemo(() => {
     const baseYear = new Date().getFullYear();
@@ -3439,7 +3457,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
     setLoadingAi(true);
     try {
       const teacherName = activeTeacher?.nama || 'Guru Pengampu Mapel';
-      const selectedTahunAjaran = aiTahunAjaran.trim() || defaultTahunAjaran;
+      const selectedTahunAjaran = String(aiTahunAjaran || '').trim() || defaultTahunAjaran;
       const selectedSemester: 'Ganjil' | 'Genap' = aiSemester;
       let data: any = null;
       try {
@@ -4416,7 +4434,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
       {/* AI GENERATOR MODAL */}
       {isAiModalOpen && (
         <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-950 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-slate-100">
+          <div className="bg-slate-950 border border-slate-800 rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-6 shadow-2xl space-y-4 text-slate-100">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h3 className="font-bold text-white text-base flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-emerald-400" /> AI Perangkat Pembelajaran
@@ -4431,7 +4449,10 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                 <label className="text-[11px] font-bold text-slate-300">Tipe Dokumen</label>
                 <select
                   value={aiTipe}
-                  onChange={e => setAiTipe(e.target.value as TipeAdministrasi)}
+                  onChange={e => {
+                    setAiTipe(e.target.value as TipeAdministrasi);
+                    setAiTopikAutoMode(true);
+                  }}
                   className="w-full mt-1 p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-slate-100 outline-none focus:ring-1 focus:ring-emerald-500"
                 >
                   <option value="modul_ajar" className="bg-slate-900 text-slate-100">Modul Ajar Pembelajaran Mendalam (Deep Learning + Ayat Al-Qur&apos;an)</option>
@@ -4503,7 +4524,10 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                   <label className="text-[11px] font-bold text-slate-300">Mata Pelajaran</label>
                   <select
                     value={aiMapel}
-                    onChange={e => setAiMapel(e.target.value)}
+                    onChange={e => {
+                      setAiMapel(e.target.value);
+                      setAiTopikAutoMode(true);
+                    }}
                     className="w-full mt-1 p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   >
                     {availableMapelList.length > 0 ? (
@@ -4520,7 +4544,10 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                   <input
                     type="text"
                     value={aiKelas}
-                    onChange={e => setAiKelas(e.target.value)}
+                    onChange={e => {
+                      setAiKelas(e.target.value);
+                      setAiTopikAutoMode(true);
+                    }}
                     className="w-full mt-1 p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-slate-100 outline-none focus:ring-1 focus:ring-emerald-500"
                   />
                 </div>
@@ -4531,7 +4558,10 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                   <label className="text-[11px] font-bold text-slate-300">Semester</label>
                   <select
                     value={aiSemester}
-                    onChange={e => setAiSemester(e.target.value as 'Ganjil' | 'Genap')}
+                    onChange={e => {
+                      setAiSemester(e.target.value as 'Ganjil' | 'Genap');
+                      setAiTopikAutoMode(true);
+                    }}
                     className="w-full mt-1 p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   >
                     <option value="Ganjil" className="bg-slate-900 text-slate-100">Ganjil (Jul–Des)</option>
@@ -4556,31 +4586,83 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                 </div>
               </div>
 
-              <div>
-                <label className="text-[11px] font-bold text-slate-300">
-                  {aiTipe === 'atp'
-                    ? 'Fokus / Tema ATP Tahunan (Opsional)'
-                    : aiTipe === 'prota'
-                    ? 'Fokus / Tema Tahunan (Opsional)'
-                    : aiTipe === 'prosem'
-                    ? 'Fokus / Tema Semester (Opsional)'
-                    : 'Topik / Materi Pembelajaran'}
-                </label>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="text-[11px] font-bold text-slate-300">
+                    {aiTipe === 'atp'
+                      ? 'Fokus / Tema ATP Tahunan (Standar Dinas)'
+                      : aiTipe === 'prota'
+                      ? 'Fokus / Tema Tahunan (Standar Dinas)'
+                      : aiTipe === 'prosem'
+                      ? 'Fokus / Tema Semester (Standar Dinas)'
+                      : 'Topik / Materi Pembelajaran (Standar Dinas)'}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const opts = activeTopicOptions;
+                      if (opts.length > 0 && aiTipe !== 'atp' && aiTipe !== 'prota' && aiTipe !== 'prosem') {
+                        const currIdx = opts.findIndex(t => t === aiTopik.trim());
+                        const nextTopic = currIdx >= 0 ? opts[(currIdx + 1) % opts.length] : opts[0];
+                        setAiTopikAutoMode(false);
+                        setAiTopik(nextTopic);
+                      } else {
+                        setAiTopikAutoMode(true);
+                        setAiTopik(getDefaultTopicForDocType(aiTipe, aiMapel, aiKelas, aiSemester));
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+                    title="Ganti otomatis ke topik standar BSKAP Kemendikdasmen berikutnya"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Ganti Topik Otomatis
+                  </button>
+                </div>
+
+                <select
+                  value={activeTopicOptions.includes(aiTopik) ? aiTopik : '__auto_or_custom__'}
+                  onChange={e => {
+                    const val = e.target.value;
+                    if (val === '__ringkasan__') {
+                      setAiTopikAutoMode(true);
+                      setAiTopik(getDefaultTopicForDocType(aiTipe, aiMapel, aiKelas, aiSemester));
+                    } else if (val !== '__auto_or_custom__') {
+                      setAiTopikAutoMode(false);
+                      setAiTopik(val);
+                    }
+                  }}
+                  className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-emerald-200 outline-none focus:ring-1 focus:ring-emerald-500"
+                >
+                  {(aiTipe === 'atp' || aiTipe === 'prota' || aiTipe === 'prosem') && (
+                    <option value="__ringkasan__" className="bg-slate-900 text-emerald-300">
+                      ★ Ringkasan Otomatis Kurikulum Nasional ({aiTipe === 'prosem' ? `Sem. ${aiSemester}` : '1 Tahun'})
+                    </option>
+                  )}
+                  {activeTopicOptions.map((topic, idx) => (
+                    <option key={`${idx}-${topic}`} value={topic} className="bg-slate-900 text-slate-100">
+                      {idx + 1}. {topic}
+                    </option>
+                  ))}
+                  {!activeTopicOptions.includes(aiTopik) && (
+                    <option value="__auto_or_custom__" className="bg-slate-900 text-slate-400">
+                      — Sesuai teks di bawah (Otomatis / Kustom) —
+                    </option>
+                  )}
+                </select>
+
                 <textarea
                   rows={2}
                   value={aiTopik}
-                  onChange={e => setAiTopik(e.target.value)}
-                  placeholder={
-                    aiTipe === 'atp'
-                      ? 'Opsional: kosongkan untuk alur lengkap 1 tahun atau isi fokus utama (misal: Algoritma & Berpikir Komputasional)...'
-                      : aiTipe === 'prota'
-                      ? 'Opsional: kosongkan untuk 1 tahun penuh atau isi fokus khusus (misal: Penguatan Literasi Digital & Proyek Koding)...'
-                      : aiTipe === 'prosem'
-                      ? 'Opsional: kosongkan untuk distribusi standar 1 semester atau isi fokus khusus (misal: Berpikir Komputasional & Proyek Mini)...'
-                      : 'Contoh: Struktur Data, Topologi Jaringan Komputer, Aritmetika Sosial...'
-                  }
-                  className="w-full mt-1 p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-slate-100 placeholder:text-slate-500 outline-none focus:ring-1 focus:ring-emerald-500"
+                  onChange={e => {
+                    setAiTopikAutoMode(false);
+                    setAiTopik(e.target.value);
+                  }}
+                  placeholder={`Contoh: ${kurikulumTopics.topics[0] || `Materi esensial ${aiMapel}`}`}
+                  className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs font-bold text-slate-100 placeholder:text-slate-500 outline-none focus:ring-1 focus:ring-emerald-500"
                 />
+                <p className="text-[10px] text-emerald-400/90 leading-snug">
+                  Otomatis terisi sesuai {kurikulumTopics.sumberLabel}. Anda tetap dapat memilih topik lain di dropdown atau mengedit manual.
+                </p>
               </div>
 
               <button

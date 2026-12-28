@@ -171,8 +171,6 @@ export const PublicBukuTamuView: React.FC<PublicBukuTamuViewProps> = ({
     alamat: '',
     bertamuDengan: '',
     keperluan: '',
-    jumlahRombongan: 1,
-    noKartuTamu: '',
     fotoTamuDataUrl: '',
     tandaTanganDataUrl: ''
   });
@@ -353,8 +351,7 @@ export const PublicBukuTamuView: React.FC<PublicBukuTamuViewProps> = ({
         keperluan: form.keperluan.trim(),
         tanggal: getLocalDateStr(now),
         jamMasuk: getLocalTimeStr(now),
-        jumlahRombongan: Math.max(1, Math.min(200, Number(form.jumlahRombongan) || 1)),
-        noKartuTamu: form.noKartuTamu.trim() || undefined,
+        jumlahRombongan: 1,
         status: 'Sedang Berkunjung',
         tandaTanganDataUrl: sigUrl || undefined,
         fotoTamuDataUrl: form.fotoTamuDataUrl || undefined,
@@ -682,7 +679,7 @@ export const PublicBukuTamuView: React.FC<PublicBukuTamuViewProps> = ({
                       </div>
                       <div>
                         <label className="text-[11px] font-black uppercase tracking-wider text-slate-300 block mb-1.5">
-                          Instansi / Asal / Orang Tua dari
+                          Instansi / Asal Sekolah
                         </label>
                         <input
                           type="text"
@@ -694,39 +691,24 @@ export const PublicBukuTamuView: React.FC<PublicBukuTamuViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                      <div className="sm:col-span-2">
-                        <label className="text-[11px] font-black uppercase tracking-wider text-slate-300 block mb-1.5">
-                          Ingin Bertemu Dengan *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          list="public-tamu-host-list"
-                          value={form.bertamuDengan}
-                          onChange={(e) => setForm({ ...form, bertamuDengan: e.target.value })}
-                          placeholder="Pilih atau ketik nama guru/staf/unit"
-                          className="w-full px-3.5 py-3 rounded-xl bg-slate-950/75 border border-slate-700 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/25 text-sm font-semibold text-white placeholder:text-slate-500 outline-none"
-                        />
-                        <datalist id="public-tamu-host-list">
-                          {hostSuggestions.map((h) => (
-                            <option key={h} value={h} />
-                          ))}
-                        </datalist>
-                      </div>
-                      <div>
-                        <label className="text-[11px] font-black uppercase tracking-wider text-slate-300 block mb-1.5">
-                          Jumlah Orang
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={200}
-                          value={form.jumlahRombongan}
-                          onChange={(e) => setForm({ ...form, jumlahRombongan: Math.max(1, Number(e.target.value) || 1) })}
-                          className="w-full px-3.5 py-3 rounded-xl bg-slate-950/75 border border-slate-700 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/25 text-sm font-semibold text-white outline-none"
-                        />
-                      </div>
+                    <div>
+                      <label className="text-[11px] font-black uppercase tracking-wider text-slate-300 block mb-1.5">
+                        Ingin Bertemu Dengan *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        list="public-tamu-host-list"
+                        value={form.bertamuDengan}
+                        onChange={(e) => setForm({ ...form, bertamuDengan: e.target.value })}
+                        placeholder="Pilih atau ketik nama guru/staf/unit"
+                        className="w-full px-3.5 py-3 rounded-xl bg-slate-950/75 border border-slate-700 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/25 text-sm font-semibold text-white placeholder:text-slate-500 outline-none"
+                      />
+                      <datalist id="public-tamu-host-list">
+                        {hostSuggestions.map((h) => (
+                          <option key={h} value={h} />
+                        ))}
+                      </datalist>
                     </div>
 
                     <div>
@@ -743,31 +725,17 @@ export const PublicBukuTamuView: React.FC<PublicBukuTamuViewProps> = ({
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                      <div>
-                        <label className="text-[11px] font-black uppercase tracking-wider text-slate-300 block mb-1.5">
-                          Alamat (Opsional)
-                        </label>
-                        <input
-                          type="text"
-                          value={form.alamat}
-                          onChange={(e) => setForm({ ...form, alamat: e.target.value })}
-                          placeholder="Alamat tempat tinggal / kantor"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/75 border border-slate-700 focus:border-teal-400 text-xs font-semibold text-white placeholder:text-slate-500 outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[11px] font-black uppercase tracking-wider text-slate-300 block mb-1.5">
-                          No. Kartu Tamu (Jika Ada)
-                        </label>
-                        <input
-                          type="text"
-                          value={form.noKartuTamu}
-                          onChange={(e) => setForm({ ...form, noKartuTamu: e.target.value })}
-                          placeholder="Contoh: V-01"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/75 border border-slate-700 focus:border-teal-400 text-xs font-semibold text-white placeholder:text-slate-500 outline-none"
-                        />
-                      </div>
+                    <div>
+                      <label className="text-[11px] font-black uppercase tracking-wider text-slate-300 block mb-1.5">
+                        Alamat (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={form.alamat}
+                        onChange={(e) => setForm({ ...form, alamat: e.target.value })}
+                        placeholder="Alamat tempat tinggal / kantor"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/75 border border-slate-700 focus:border-teal-400 text-xs font-semibold text-white placeholder:text-slate-500 outline-none"
+                      />
                     </div>
                   </div>
 

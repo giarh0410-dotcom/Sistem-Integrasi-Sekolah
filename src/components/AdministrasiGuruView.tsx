@@ -3816,7 +3816,7 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
       )}
 
       {activeSubTab === 'kalender' && currentRole !== 'guru_quran' && (
-        <KalenderPendidikan />
+        <KalenderPendidikan schoolSettings={schoolSettings} />
       )}
 
       {activeSubTab === 'jurnal_guru' && (

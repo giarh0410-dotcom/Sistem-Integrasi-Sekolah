@@ -39,6 +39,7 @@ export const ALL_DB_COLLECTIONS = [
   'edu_tabAppPolicies',
   'edu_tabViolationLogs',
   'edu_tabPolicySettings',
+  'edu_bukuTamuList',
   'edu_schoolSettings',
 ] as const;
 

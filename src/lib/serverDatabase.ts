@@ -85,6 +85,7 @@ export const ALL_SERVER_SYNC_COLLECTIONS = [
   'edu_tabAppPolicies',
   'edu_tabViolationLogs',
   'edu_tabPolicySettings',
+  'edu_bukuTamuList',
   'edu_schoolSettings',
   'pos_products',
   'pos_suppliers',

@@ -89,19 +89,38 @@ export const matchesPersonNameOrHandle = (personName?: string | null, rawInput?:
   const normInput = normalizePersonIdentifier(rawInput);
   if (!normName || !normInput) return false;
 
+  const compactName = normName.replace(/\s+/g, '');
+  const compactInput = normInput.replace(/\s+/g, '');
+  const compactInputNoDigits = compactInput.replace(/\d+$/, '');
+
   if (normName === normInput) return true;
-  if (normName.replace(/\s+/g, '') === normInput.replace(/\s+/g, '')) return true;
+  if (compactName === compactInput) return true;
+  if (compactInputNoDigits.length >= 5 && compactName === compactInputNoDigits) return true;
 
   const nameTokens = normName.split(/\s+/).filter(Boolean);
   const inputTokens = normInput.split(/\s+/).filter(Boolean);
   if (inputTokens.length === 0) return false;
 
-  const allInputMatch = inputTokens.every(t => nameTokens.includes(t));
-  if (!allInputMatch) return false;
+  const matchesTokenSet = (tokens: string[]): boolean => {
+    if (tokens.length === 0) return false;
+    const allInputMatch = tokens.every(t => nameTokens.includes(t));
+    if (!allInputMatch) return false;
+    if (tokens.length >= 2) return true;
+    const single = tokens[0];
+    return single.length >= 4 && !GENERIC_PERSON_TOKENS.has(single);
+  };
 
-  if (inputTokens.length >= 2) return true;
-  const single = inputTokens[0];
-  return single.length >= 4 && !GENERIC_PERSON_TOKENS.has(single);
+  if (matchesTokenSet(inputTokens)) return true;
+
+  // Handle Google Workspace / belajar.id numeric suffixes (e.g. giar.hermawan4 -> giar hermawan)
+  const strippedTokens = inputTokens
+    .map(t => t.replace(/\d+$/, ''))
+    .filter(Boolean);
+  if (strippedTokens.join(' ') !== inputTokens.join(' ')) {
+    return matchesTokenSet(strippedTokens);
+  }
+
+  return false;
 };
 
 const normalizeMapelText = (raw?: string): string => {

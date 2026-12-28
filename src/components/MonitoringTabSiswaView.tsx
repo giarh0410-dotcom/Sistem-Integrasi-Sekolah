@@ -33,8 +33,13 @@ import {
   ChevronDown,
   ChevronUp,
   Zap,
-  SlidersHorizontal
+  SlidersHorizontal,
+  QrCode,
+  MessageSquare,
+  ListChecks,
+  CheckSquare
 } from 'lucide-react';
+import { BrowserQRCodeSvgWriter } from '@zxing/library';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import type {
@@ -61,8 +66,13 @@ import {
   POLICY_PRESETS,
   RECOMMENDED_APP_POLICY_TEMPLATES,
   buildAndroidManagementPolicyJson,
+  buildBatchQrCardsHtml,
   buildPaktaIntegritasHtml,
+  buildPlainAppListText,
+  buildQrPanduanHtml,
+  buildTabletPortalUrl,
   buildViolationReportHtml,
+  buildWhatsappGuideText,
   isValidBelajarIdEmail,
   normalizeDomain,
   printHtmlViaIframe,
@@ -71,6 +81,47 @@ import {
 } from '../lib/tabPolicyExport';
 import { resolveActiveAccountDisplay } from '../lib/guruMapelFilter';
 import type { Guru, Staf } from '../types/school';
+
+const QrCodeBox: React.FC<{ value: string; size?: number; className?: string }> = ({
+  value,
+  size = 156,
+  className = ''
+}) => {
+  const containerRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !value) return;
+    try {
+      const writer = new BrowserQRCodeSvgWriter();
+      const svg = writer.write(value, size, size);
+      svg.setAttribute('width', String(size));
+      svg.setAttribute('height', String(size));
+      svg.style.display = 'block';
+      svg.style.maxWidth = '100%';
+      svg.style.height = 'auto';
+      el.replaceChildren(svg);
+    } catch {
+      el.replaceChildren();
+    }
+  }, [value, size]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={`inline-flex items-center justify-center bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm ${className}`}
+      aria-label="Kode QR check-in tablet siswa"
+    />
+  );
+};
+
+const TABLET_CHECKLIST_STORAGE_KEY = 'sisma_tab_setup_checklist_v1';
+const TABLET_SETUP_CHECKLIST_ITEMS = [
+  'Keluarkan akun Gmail pribadi dari tablet (sisakan hanya akun @belajar.id)',
+  'Di Google Admin: atur aplikasi agar siswa hanya bisa unduh dari daftar Whitelist',
+  'Di tablet: buka Pengaturan → Keamanan → matikan Instal aplikasi tidak dikenal (APK)',
+  'Minta siswa scan QR Check-in untuk memastikan status berubah menjadi Patuh'
+];
 
 interface MonitoringTabSiswaViewProps {
   devices: PerangkatTabSiswa[];
@@ -260,11 +311,46 @@ export const MonitoringTabSiswaView: React.FC<MonitoringTabSiswaViewProps> = ({
   }, [policySettings]);
   const [copiedJson, setCopiedJson] = useState(false);
   const [showAdvancedMdm, setShowAdvancedMdm] = useState(false);
+  const [showDetailSettings, setShowDetailSettings] = useState(false);
   const [showQuickSetup, setShowQuickSetup] = useState<boolean>(() => devices.length === 0 || appPolicies.length === 0);
   const [isQuickSettingUp, setIsQuickSettingUp] = useState(false);
+  const [setupDeviceTarget, setSetupDeviceTarget] = useState<PerangkatTabSiswa | null>(null);
+  const [isBulkMarking, setIsBulkMarking] = useState(false);
+  const [setupChecklist, setSetupChecklist] = useState<boolean[]>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem(TABLET_CHECKLIST_STORAGE_KEY) : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length === TABLET_SETUP_CHECKLIST_ITEMS.length) {
+          return parsed.map(Boolean);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return TABLET_SETUP_CHECKLIST_ITEMS.map(() => false);
+  });
+
+  const toggleSetupChecklistItem = (index: number) => {
+    setSetupChecklist((prev) => {
+      const next = prev.map((v, i) => (i === index ? !v : v));
+      try {
+        window.localStorage.setItem(TABLET_CHECKLIST_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   // Student check-in & app request state
-  const [checkInEmail, setCheckInEmail] = useState(userEmail || '');
+  const [checkInEmail, setCheckInEmail] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const paramEmail = new URLSearchParams(window.location.search).get('email_tab');
+      if (paramEmail && paramEmail.includes('@')) return paramEmail.trim();
+    }
+    return userEmail || '';
+  });
   const [checkInAppsText, setCheckInAppsText] = useState('');
   const [isSubmittingCheckIn, setIsSubmittingCheckIn] = useState(false);
 
@@ -609,6 +695,64 @@ export const MonitoringTabSiswaView: React.FC<MonitoringTabSiswaViewProps> = ({
     await dbSaveItem('edu_tabMonitoringDevices', updated);
     showToast(`Status ${device.siswaNama} diubah ke "${statusKepatuhan}".`);
   };
+
+  const handleToggleDeviceMdm = async (device: PerangkatTabSiswa, nextMdm?: StatusMdmPerangkat) => {
+    const targetMdm: StatusMdmPerangkat =
+      nextMdm || (device.statusMdm === 'Terdaftar MDM' ? 'Belum Terdaftar' : 'Terdaftar MDM');
+    const updated: PerangkatTabSiswa = {
+      ...device,
+      statusMdm: targetMdm,
+      updatedAt: new Date().toISOString()
+    };
+    setDevices((prev) => prev.map((d) => (d.id === device.id ? updated : d)));
+    if (setupDeviceTarget?.id === device.id) {
+      setSetupDeviceTarget(updated);
+    }
+    await dbSaveItem('edu_tabMonitoringDevices', updated);
+    showToast(
+      targetMdm === 'Terdaftar MDM'
+        ? `Tablet ${device.siswaNama} ditandai sudah disetting.`
+        : `Status setting tablet ${device.siswaNama} diubah ke "${targetMdm}".`
+    );
+  };
+
+  const handleBulkMarkMdmRegistered = async (targetDevices: PerangkatTabSiswa[]) => {
+    const pending = targetDevices.filter((d) => d.statusMdm !== 'Terdaftar MDM');
+    if (pending.length === 0) {
+      showToast('Semua tablet pada daftar ini sudah ditandai selesai disetting.', 'info');
+      return;
+    }
+    setIsBulkMarking(true);
+    try {
+      const now = new Date().toISOString();
+      const pendingIds = new Set(pending.map((d) => d.id));
+      const updatedList = pending.map((d) => ({ ...d, statusMdm: 'Terdaftar MDM' as StatusMdmPerangkat, updatedAt: now }));
+      setDevices((prev) =>
+        prev.map((d) => (pendingIds.has(d.id) ? { ...d, statusMdm: 'Terdaftar MDM', updatedAt: now } : d))
+      );
+      for (const item of updatedList) {
+        await dbSaveItem('edu_tabMonitoringDevices', item);
+      }
+      showToast(`${updatedList.length} tablet berhasil ditandai sudah disetting.`);
+    } finally {
+      setIsBulkMarking(false);
+    }
+  };
+
+  const copyPlainText = async (text: string, successMessage: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(successMessage);
+    } catch {
+      showToast('Gagal menyalin otomatis. Silakan coba lagi.', 'error');
+    }
+  };
+
+  const portalCheckInUrl = useMemo(() => buildTabletPortalUrl(), []);
+  const mdmProgressPercent = useMemo(() => {
+    if (stats.totalDevices === 0) return 0;
+    return Math.round((stats.mdmRegistered / stats.totalDevices) * 100);
+  }, [stats.totalDevices, stats.mdmRegistered]);
 
   // App Policy CRUD
   const openAddApp = () => {
@@ -1656,7 +1800,7 @@ export const MonitoringTabSiswaView: React.FC<MonitoringTabSiswaViewProps> = ({
         <div className="flex items-start gap-2 text-xs">
           <Info className={`w-4 h-4 shrink-0 mt-0.5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`} />
           <p>
-            <strong>Info singkat:</strong> Aplikasi ini memantau akun <strong>belajar.id</strong> &amp; laporan siswa otomatis. Untuk mengunci tombol unduh di Play Store tablet, cukup salin/unduh aturan siap pakai di tab <strong>Konfigurasi &amp; MDM</strong> lalu pasang di Google Admin sekolah.
+            <strong>Info singkat:</strong> Aplikasi ini memantau akun <strong>belajar.id</strong> &amp; laporan siswa otomatis. Untuk mengunci tombol unduh di Play Store tablet, buka tab <strong>Pasang ke Tab &amp; Pengaturan</strong>.
           </p>
         </div>
         <button
@@ -1718,7 +1862,7 @@ export const MonitoringTabSiswaView: React.FC<MonitoringTabSiswaViewProps> = ({
             { id: 'perangkat', label: 'Inventaris & belajar.id', icon: TabletSmartphone, badge: stats.totalDevices },
             { id: 'aplikasi', label: 'Whitelist & Blacklist App', icon: AppWindow, badge: stats.pendingRequests || undefined },
             { id: 'pelanggaran', label: 'Log Pelanggaran', icon: ShieldAlert, badge: stats.openViolations || undefined },
-            { id: 'konfigurasi', label: 'Konfigurasi & MDM', icon: Settings }
+            { id: 'konfigurasi', label: 'Pasang ke Tab & Pengaturan', icon: QrCode }
           ] as { id: MonitoringTabSubTab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[]
         ).map((tab) => {
           const Icon = tab.icon;
@@ -1794,6 +1938,14 @@ export const MonitoringTabSiswaView: React.FC<MonitoringTabSiswaViewProps> = ({
                     Sinkron Siswa
                   </button>
                   <button
+                    onClick={() => handleBulkMarkMdmRegistered(filteredDevices)}
+                    disabled={isBulkMarking || filteredDevices.length === 0}
+                    className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 ${isDark ? 'border-sky-500/30 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20' : 'border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100'}`}
+                  >
+                    <CheckSquare className="w-3.5 h-3.5" />
+                    Tandai Terdaftar
+                  </button>
+                  <button
                     onClick={openAddDevice}
                     className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5"
                   >
@@ -1802,6 +1954,19 @@ export const MonitoringTabSiswaView: React.FC<MonitoringTabSiswaViewProps> = ({
                   </button>
                 </>
               )}
+              <button
+                onClick={() =>
+                  printHtmlViaIframe(
+                    'Kartu QR Check-in Tablet Siswa',
+                    buildBatchQrCardsHtml(filteredDevices, settingsDraft, schoolSettings)
+                  )
+                }
+                disabled={filteredDevices.length === 0}
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 ${isDark ? 'border-white/15 bg-white/5 hover:bg-white/10 text-slate-200' : 'border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800'}`}
+              >
+                <QrCode className="w-3.5 h-3.5 text-sky-400" />
+                Kartu QR
+              </button>
               <button
                 onClick={handleExportDevicesExcel}
                 disabled={filteredDevices.length === 0}
@@ -1872,8 +2037,27 @@ export const MonitoringTabSiswaView: React.FC<MonitoringTabSiswaViewProps> = ({
                           )}
                         </td>
                         <td className="px-3 py-3">
-                          <div className="font-semibold text-[11px]">{d.statusMdm}</div>
-                          <div className={`text-[10px] ${mutedText}`}>Check-in: {formatDateTimeId(d.lastCheckInAt)}</div>
+                          {canManage ? (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleDeviceMdm(d)}
+                              title="Klik untuk ubah status setup tablet"
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors ${
+                                d.statusMdm === 'Terdaftar MDM'
+                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25'
+                                  : d.statusMdm === 'Menunggu Enroll'
+                                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/30 hover:bg-amber-500/25'
+                                  : isDark
+                                  ? 'bg-white/5 text-slate-300 border-white/15 hover:bg-white/10'
+                                  : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
+                              }`}
+                            >
+                              {d.statusMdm === 'Terdaftar MDM' ? 'Sudah Disetting' : 'Belum Disetting'}
+                            </button>
+                          ) : (
+                            <div className="font-semibold text-[11px]">{d.statusMdm}</div>
+                          )}
+                          <div className={`text-[10px] mt-1 ${mutedText}`}>Check-in: {formatDateTimeId(d.lastCheckInAt)}</div>
                         </td>
                         <td className="px-3 py-3">
                           <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold inline-block ${statusKepatuhanBadge(d.statusKepatuhan)}`}>
@@ -1887,6 +2071,13 @@ export const MonitoringTabSiswaView: React.FC<MonitoringTabSiswaViewProps> = ({
                         </td>
                         <td className="px-3 py-3">
                           <div className="flex items-center justify-end gap-1">
+                            <button
+                              title="QR & Panduan Pasang ke Tablet"
+                              onClick={() => setSetupDeviceTarget(d)}
+                              className="p-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-400"
+                            >
+                              <QrCode className="w-3.5 h-3.5" />
+                            </button>
                             <button
                               title="Cetak Pakta Integritas"
                               onClick={() =>
@@ -2317,9 +2508,272 @@ export const MonitoringTabSiswaView: React.FC<MonitoringTabSiswaViewProps> = ({
         </div>
       )}
 
-      {/* TAB 4: KONFIGURASI & PANDUAN MDM BELAJAR.ID */}
+      {/* TAB 4: PASANG KE TABLET SISWA & PENGATURAN */}
       {activeSubTab === 'konfigurasi' && (
         <div className="space-y-4">
+          {/* Progress Bar Banner */}
+          <div
+            className={`rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+              isDark
+                ? 'bg-gradient-to-r from-sky-950/60 via-slate-900/80 to-emerald-950/40 border-sky-500/30'
+                : 'bg-gradient-to-r from-sky-50 via-white to-emerald-50 border-sky-200'
+            }`}
+          >
+            <div className="space-y-2 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold flex items-center gap-2">
+                  <QrCode className="w-4 h-4 text-sky-400" />
+                  Progres Pengaturan ke Tablet Siswa
+                </h2>
+                <span className="text-xs font-bold text-emerald-400">
+                  {stats.mdmRegistered} / {stats.totalDevices} selesai ({mdmProgressPercent}%)
+                </span>
+              </div>
+              <div className={`w-full h-2.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                <div
+                  className="h-full bg-gradient-to-r from-sky-500 to-emerald-500 transition-all duration-300"
+                  style={{ width: `${mdmProgressPercent}%` }}
+                />
+              </div>
+              <p className={`text-[11px] ${mutedText}`}>
+                Gunakan <strong>Scan QR</strong>, <strong>Pesan WhatsApp</strong>, atau <strong>Checklist di bawah</strong> agar konfigurasi ke setiap tablet selesai dalam hitungan menit.
+              </p>
+            </div>
+            {canManage && stats.totalDevices > 0 && (
+              <div className="flex flex-wrap gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleBulkMarkMdmRegistered(devices)}
+                  disabled={isBulkMarking}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5"
+                >
+                  <CheckSquare className="w-3.5 h-3.5" />
+                  {isBulkMarking ? 'Memproses...' : 'Tandai Semua Selesai'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* 3 Easy Ways to Configure Student Tablets */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* Cara 1: QR Code Check-in */}
+            <div className={`${cardCls} rounded-2xl p-5 flex flex-col justify-between gap-4`}>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-sky-400">Cara 1 • Paling Cepat</span>
+                  <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[10px] font-bold">
+                    Scan QR
+                  </span>
+                </div>
+                <h3 className="text-sm font-bold">Scan QR dari Kamera Tablet</h3>
+                <p className={`text-[11px] ${mutedText}`}>
+                  Tampilkan QR ini di layar/proyektor atau cetak untuk kelas. Siswa cukup scan untuk langsung masuk check-in.
+                </p>
+              </div>
+
+              <div className="flex justify-center py-1">
+                <QrCodeBox value={portalCheckInUrl} size={150} />
+              </div>
+
+              <div className="grid grid-cols-1 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    printHtmlViaIframe(
+                      'Poster QR & Panduan Tablet Siswa',
+                      buildQrPanduanHtml(settingsDraft, appPolicies, schoolSettings, portalCheckInUrl)
+                    )
+                  }
+                  className="w-full py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Cetak Poster QR Kelas
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => copyPlainText(portalCheckInUrl, 'Link check-in tablet berhasil disalin.')}
+                    className={`py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 ${isDark ? 'border-white/15 bg-white/5 hover:bg-white/10' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'}`}
+                  >
+                    <Copy className="w-3 h-3" />
+                    Salin Link
+                  </button>
+                  <button
+                    type="button"
+                    disabled={devices.length === 0}
+                    onClick={() =>
+                      printHtmlViaIframe(
+                        'Kartu QR Per Siswa',
+                        buildBatchQrCardsHtml(devices, settingsDraft, schoolSettings)
+                      )
+                    }
+                    className={`py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 disabled:opacity-50 ${isDark ? 'border-white/15 bg-white/5 hover:bg-white/10' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'}`}
+                  >
+                    <QrCode className="w-3 h-3" />
+                    Kartu Siswa
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Cara 2: Share via WhatsApp */}
+            <div className={`${cardCls} rounded-2xl p-5 flex flex-col justify-between gap-4`}>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-emerald-400">Cara 2 • Tanpa Ribet</span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">
+                    Grup WA
+                  </span>
+                </div>
+                <h3 className="text-sm font-bold">Kirim Panduan ke Grup WhatsApp</h3>
+                <p className={`text-[11px] ${mutedText}`}>
+                  Cocok jika tablet dibawa pulang. Tinggal salin pesan siap kirim lalu tempel ke grup wali murid/kelas.
+                </p>
+                <div className={`p-3 rounded-xl border text-[11px] leading-relaxed whitespace-pre-line max-h-40 overflow-y-auto ${isDark ? 'bg-slate-950/60 border-white/10 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'}`}>
+                  {buildWhatsappGuideText(settingsDraft, appPolicies, schoolSettings)}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyPlainText(
+                      buildWhatsappGuideText(settingsDraft, appPolicies, schoolSettings),
+                      'Pesan panduan WhatsApp siap ditempel ke grup kelas/wali murid.'
+                    )
+                  }
+                  className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  Salin Pesan Panduan WA
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => printHtmlViaIframe('Pakta Integritas Tablet Siswa', buildPaktaIntegritasHtml(settingsDraft, appPolicies, schoolSettings))}
+                    className={`py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 ${isDark ? 'border-white/15 bg-white/5 hover:bg-white/10' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'}`}
+                  >
+                    <Printer className="w-3 h-3" />
+                    Pakta
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportMdmCsv}
+                    className={`py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 ${isDark ? 'border-white/15 bg-white/5 hover:bg-white/10' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'}`}
+                  >
+                    <Download className="w-3 h-3" />
+                    File CSV
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Cara 3: Interactive Tablet Checklist */}
+            <div className={`${cardCls} rounded-2xl p-5 flex flex-col justify-between gap-4`}>
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-amber-400">Cara 3 • Kunci Play Store</span>
+                  <span className="text-[10px] font-bold text-amber-400">
+                    {setupChecklist.filter(Boolean).length}/{TABLET_SETUP_CHECKLIST_ITEMS.length}
+                  </span>
+                </div>
+                <h3 className="text-sm font-bold flex items-center gap-1.5">
+                  <ListChecks className="w-4 h-4 text-amber-400" />
+                  Checklist Setting Langsung
+                </h3>
+                <div className="space-y-2">
+                  {TABLET_SETUP_CHECKLIST_ITEMS.map((label, idx) => (
+                    <label
+                      key={idx}
+                      className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-[11px] cursor-pointer transition-colors ${
+                        setupChecklist[idx]
+                          ? isDark
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200 line-through opacity-85'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-800 line-through opacity-85'
+                          : isDark
+                          ? 'bg-slate-950/40 border-white/10 hover:bg-white/[0.03]'
+                          : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(setupChecklist[idx])}
+                        onChange={() => toggleSetupChecklistItem(idx)}
+                        className="w-4 h-4 mt-0.5 accent-emerald-500 rounded shrink-0"
+                      />
+                      <span className="leading-snug">{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className={`px-3 py-2 rounded-xl border text-[11px] flex items-center justify-between gap-2 ${isDark ? 'bg-slate-950/50 border-white/10 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'}`}>
+                  <div className="min-w-0">
+                    <div className={`text-[10px] font-semibold ${mutedText}`}>Akun Google Admin</div>
+                    <div className="font-mono font-bold truncate">{settingsDraft.adminWorkspaceEmail || 'giarh0410@gmail.com'}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyPlainText(
+                        settingsDraft.adminWorkspaceEmail || 'giarh0410@gmail.com',
+                        'Email Google Admin disalin.'
+                      )
+                    }
+                    className="p-1.5 rounded-lg hover:bg-amber-500/20 text-amber-400 shrink-0"
+                    title="Salin email Google Admin"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {(settingsDraft.adminWorkspaceEmail || 'giarh0410@gmail.com').toLowerCase().endsWith('@gmail.com') && (
+                  <p className={`text-[10px] leading-snug ${isDark ? 'text-amber-300/90' : 'text-amber-800'}`}>
+                    Catatan: Akun <strong>@gmail.com</strong> dipakai untuk mengelola aplikasi ini. Untuk mengunci tablet <strong>@belajar.id</strong> di <strong>admin.google.com</strong>, pastikan akun tersebut terdaftar sebagai admin Google Workspace/MDM sekolah.
+                  </p>
+                )}
+                <a
+                  href={`https://admin.google.com/?authuser=${encodeURIComponent(settingsDraft.adminWorkspaceEmail || 'giarh0410@gmail.com')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Buka Google Admin Sekolah
+                </a>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyPlainText(
+                        buildPlainAppListText(appPolicies, 'whitelist'),
+                        'Daftar aplikasi DIIZINKAN berhasil disalin.'
+                      )
+                    }
+                    className={`py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 ${isDark ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20' : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}`}
+                  >
+                    <Copy className="w-3 h-3" />
+                    Salin Whitelist
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyPlainText(
+                        buildPlainAppListText(appPolicies, 'blacklist'),
+                        'Daftar aplikasi DIBLOKIR berhasil disalin.'
+                      )
+                    }
+                    className={`py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 ${isDark ? 'border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20' : 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100'}`}
+                  >
+                    <Copy className="w-3 h-3" />
+                    Salin Blacklist
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* 1-Click Mode Presets */}
           <div className={`${cardCls} rounded-2xl p-5 space-y-3`}>
             <div>
@@ -2328,7 +2782,7 @@ export const MonitoringTabSiswaView: React.FC<MonitoringTabSiswaViewProps> = ({
                 Pilih Mode Pengawasan (Cukup 1 Klik)
               </h2>
               <p className={`text-xs mt-0.5 ${mutedText}`}>
-                Pilih salah satu mode siap pakai di bawah ini — semua pengaturan akan otomatis disimpan.
+                Pilih salah satu mode siap pakai di bawah ini — semua pengaturan otomatis disimpan.
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -2373,200 +2827,175 @@ export const MonitoringTabSiswaView: React.FC<MonitoringTabSiswaViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            {/* Simple Settings Form */}
-            <form onSubmit={handleSaveSettings} className={`${cardCls} rounded-2xl p-5 space-y-4`}>
-              <div className="flex items-center gap-2">
-                <Settings className="w-4 h-4 text-sky-400" />
-                <h2 className="text-sm font-bold">Aturan Dasar Sekolah</h2>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className={`block text-[11px] font-semibold mb-1 ${mutedText}`}>Akhiran Email Siswa</label>
-                  <input
-                    type="text"
-                    value={settingsDraft.domainWajib}
-                    onChange={(e) => setSettingsDraft((p) => ({ ...p, domainWajib: e.target.value }))}
-                    placeholder="belajar.id"
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className={`block text-[11px] font-semibold mb-1 ${mutedText}`}>Jam Mulai Belajar</label>
-                  <input
-                    type="time"
-                    value={settingsDraft.jamBelajarMulai}
-                    onChange={(e) => setSettingsDraft((p) => ({ ...p, jamBelajarMulai: e.target.value }))}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className={`block text-[11px] font-semibold mb-1 ${mutedText}`}>Jam Selesai Belajar</label>
-                  <input
-                    type="time"
-                    value={settingsDraft.jamBelajarSelesai}
-                    onChange={(e) => setSettingsDraft((p) => ({ ...p, jamBelajarSelesai: e.target.value }))}
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className={`block text-[11px] font-semibold mb-1 ${mutedText}`}>Jadwal Lapor Tablet (Setiap ... Hari)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={30}
-                    value={settingsDraft.intervalCheckInHari}
-                    onChange={(e) => setSettingsDraft((p) => ({ ...p, intervalCheckInHari: Number(e.target.value) || 3 }))}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className={`block text-[11px] font-semibold mb-1 ${mutedText}`}>Folder Siswa Google Admin (Opsional)</label>
-                  <input
-                    type="text"
-                    value={settingsDraft.ouPathGoogleAdmin || ''}
-                    onChange={(e) => setSettingsDraft((p) => ({ ...p, ouPathGoogleAdmin: e.target.value }))}
-                    placeholder="/Siswa/Tablet-Sekolah"
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className={`block text-[11px] font-semibold mb-1 ${mutedText}`}>Pesan Saat Tablet Dikunci</label>
-                <textarea
-                  rows={2}
-                  value={settingsDraft.pesanLayarKunci || ''}
-                  onChange={(e) => setSettingsDraft((p) => ({ ...p, pesanLayarKunci: e.target.value }))}
-                  className={inputCls}
-                />
-              </div>
-
-              <div className="space-y-2 pt-1">
-                <div className={`text-[11px] font-bold ${mutedText}`}>Pengaturan Tambahan (Opsional):</div>
-                {(
-                  [
-                    { key: 'strictBelajarId', label: 'Wajib pakai akun belajar.id (tolak Gmail pribadi)' },
-                    { key: 'blokirPlayStorePribadi', label: 'Batasi Play Store hanya untuk aplikasi yang diizinkan' },
-                    { key: 'blokirUnknownSources', label: 'Larang install file APK dari luar Play Store' },
-                    { key: 'blokirTambahAkunPribadi', label: 'Larang siswa menambahkan akun Google lain' },
-                    { key: 'modeKioskSaatUjian', label: 'Kunci layar tetap di aplikasi ujian saat CBT' }
-                  ] as { key: keyof PengaturanPolicyTab; label: string }[]
-                ).map((item) => (
-                  <label key={item.key} className="flex items-center gap-2.5 text-xs cursor-pointer">
+          {/* Collapsible Detail Settings */}
+          <div className={`${cardCls} rounded-2xl overflow-hidden`}>
+            <button
+              type="button"
+              onClick={() => setShowDetailSettings((v) => !v)}
+              className={`w-full px-5 py-3.5 flex items-center justify-between text-left text-xs font-bold transition-colors ${
+                isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-slate-50'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-sky-400" />
+                Ubah Aturan Detail (Jam Belajar, Pesan Layar Kunci, Akhiran Email) — Opsional
+              </span>
+              {showDetailSettings ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
+            {showDetailSettings && (
+              <form onSubmit={handleSaveSettings} className="px-5 pb-5 pt-3 space-y-4 border-t border-white/10">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className={`block text-[11px] font-semibold mb-1 ${mutedText}`}>Akhiran Email Siswa</label>
                     <input
-                      type="checkbox"
-                      checked={Boolean(settingsDraft[item.key])}
-                      onChange={(e) => setSettingsDraft((p) => ({ ...p, [item.key]: e.target.checked }))}
-                      className="w-4 h-4 accent-sky-500 rounded"
+                      type="text"
+                      value={settingsDraft.domainWajib}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, domainWajib: e.target.value }))}
+                      placeholder="belajar.id"
+                      className={inputCls}
                     />
-                    <span>{item.label}</span>
-                  </label>
-                ))}
-              </div>
+                  </div>
+                  <div>
+                    <label className={`block text-[11px] font-semibold mb-1 ${mutedText}`}>Jam Mulai Belajar</label>
+                    <input
+                      type="time"
+                      value={settingsDraft.jamBelajarMulai}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, jamBelajarMulai: e.target.value }))}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={`block text-[11px] font-semibold mb-1 ${mutedText}`}>Jam Selesai Belajar</label>
+                    <input
+                      type="time"
+                      value={settingsDraft.jamBelajarSelesai}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, jamBelajarSelesai: e.target.value }))}
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
 
-              {canManage && (
-                <button
-                  type="submit"
-                  className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold"
-                >
-                  Simpan Perubahan
-                </button>
-              )}
-            </form>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className={`block text-[11px] font-semibold mb-1 ${mutedText}`}>Email Google Admin</label>
+                    <input
+                      type="email"
+                      value={settingsDraft.adminWorkspaceEmail || ''}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, adminWorkspaceEmail: e.target.value }))}
+                      placeholder="giarh0410@gmail.com"
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={`block text-[11px] font-semibold mb-1 ${mutedText}`}>Jadwal Lapor Tablet (Setiap ... Hari)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={settingsDraft.intervalCheckInHari}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, intervalCheckInHari: Number(e.target.value) || 3 }))}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={`block text-[11px] font-semibold mb-1 ${mutedText}`}>Folder Siswa Google Admin (Opsional)</label>
+                    <input
+                      type="text"
+                      value={settingsDraft.ouPathGoogleAdmin || ''}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, ouPathGoogleAdmin: e.target.value }))}
+                      placeholder="/Siswa/Tablet-Sekolah"
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
 
-            {/* Simple Practical Guide + Actions */}
-            <div className="space-y-4">
-              <div className={`${cardCls} rounded-2xl p-5 space-y-3`}>
-                <h2 className="text-sm font-bold flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-400" />
-                  Cara Mudah Kunci Play Store Tablet (4 Langkah)
-                </h2>
-                <ol className={`list-decimal list-inside text-xs space-y-2 ${mutedText}`}>
-                  <li>Buka <strong>Google Admin Console</strong> memakai akun admin sekolah (<strong>{normalizeDomain(settingsDraft.domainWajib)}</strong>).</li>
-                  <li>Masukkan akun siswa ke grup/folder <strong>{settingsDraft.ouPathGoogleAdmin || '/Siswa/Tablet-Sekolah'}</strong>.</li>
-                  <li>Aktifkan <strong>Manajemen Perangkat Android</strong> &amp; <strong>Managed Google Play</strong>, lalu pilih hanya aplikasi dari daftar <strong>Whitelist</strong>.</li>
-                  <li>Cetak <strong>Pakta Integritas</strong> untuk ditandatangani siswa &amp; wali murid sebelum tablet dibagikan.</li>
-                </ol>
+                <div>
+                  <label className={`block text-[11px] font-semibold mb-1 ${mutedText}`}>Pesan Saat Tablet Dikunci</label>
+                  <textarea
+                    rows={2}
+                    value={settingsDraft.pesanLayarKunci || ''}
+                    onChange={(e) => setSettingsDraft((p) => ({ ...p, pesanLayarKunci: e.target.value }))}
+                    className={inputCls}
+                  />
+                </div>
 
-                <div className="flex flex-wrap gap-2 pt-2">
-                  <a
-                    href="https://admin.google.com"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5"
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  {(
+                    [
+                      { key: 'strictBelajarId', label: 'Wajib pakai akun belajar.id (tolak Gmail pribadi)' },
+                      { key: 'blokirPlayStorePribadi', label: 'Batasi Play Store hanya aplikasi yang diizinkan' },
+                      { key: 'blokirUnknownSources', label: 'Larang install file APK dari luar Play Store' },
+                      { key: 'blokirTambahAkunPribadi', label: 'Larang siswa menambahkan akun Google lain' },
+                      { key: 'modeKioskSaatUjian', label: 'Kunci layar tetap di aplikasi ujian saat CBT' }
+                    ] as { key: keyof PengaturanPolicyTab; label: string }[]
+                  ).map((item) => (
+                    <label key={item.key} className="flex items-center gap-2.5 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(settingsDraft[item.key])}
+                        onChange={(e) => setSettingsDraft((p) => ({ ...p, [item.key]: e.target.checked }))}
+                        className="w-4 h-4 accent-sky-500 rounded"
+                      />
+                      <span>{item.label}</span>
+                    </label>
+                  ))}
+                </div>
+
+                {canManage && (
+                  <button
+                    type="submit"
+                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold"
                   >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    Buka Google Admin
-                  </a>
+                    Simpan Perubahan
+                  </button>
+                )}
+              </form>
+            )}
+          </div>
+
+          {/* Collapsible Technical JSON MDM Section */}
+          <div className={`${cardCls} rounded-2xl overflow-hidden`}>
+            <button
+              type="button"
+              onClick={() => setShowAdvancedMdm((v) => !v)}
+              className={`w-full px-5 py-3.5 flex items-center justify-between text-left text-xs font-bold transition-colors ${
+                isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-slate-50'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <FileJson className="w-4 h-4 text-emerald-400" />
+                Pengaturan Teknis / File JSON MDM (Untuk Operator IT)
+              </span>
+              {showAdvancedMdm ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
+            {showAdvancedMdm && (
+              <div className="px-5 pb-5 pt-3 space-y-3 border-t border-white/10">
+                <p className={`text-[11px] ${mutedText}`}>
+                  File ini otomatis mengikuti pilihan mode &amp; daftar aplikasi Anda. Salin atau unduh bila sekolah memakai Android Management API / MDM pihak ketiga.
+                </p>
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => printHtmlViaIframe('Pakta Integritas Tablet Siswa', buildPaktaIntegritasHtml(settingsDraft, appPolicies, schoolSettings))}
-                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 ${isDark ? 'border-white/15 bg-white/5 hover:bg-white/10' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'}`}
+                    onClick={handleCopyJson}
+                    className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 ${isDark ? 'border-white/15 bg-white/5 hover:bg-white/10' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'}`}
                   >
-                    <Printer className="w-3.5 h-3.5" />
-                    Cetak Pakta Integritas
+                    {copiedJson ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedJson ? 'Disalin' : 'Salin JSON'}
                   </button>
                   <button
                     type="button"
-                    onClick={handleExportMdmCsv}
-                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 ${isDark ? 'border-white/15 bg-white/5 hover:bg-white/10' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'}`}
+                    onClick={handleDownloadJson}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    Unduh Daftar CSV
+                    Unduh File JSON
                   </button>
                 </div>
+                <pre className="p-3 rounded-xl bg-slate-950 text-emerald-300 border border-white/10 text-[10px] font-mono overflow-x-auto max-h-60">
+                  {mdmPolicyJsonText}
+                </pre>
               </div>
-
-              {/* Collapsible Technical JSON MDM Section */}
-              <div className={`${cardCls} rounded-2xl overflow-hidden`}>
-                <button
-                  type="button"
-                  onClick={() => setShowAdvancedMdm((v) => !v)}
-                  className={`w-full px-5 py-3.5 flex items-center justify-between text-left text-xs font-bold transition-colors ${
-                    isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <FileJson className="w-4 h-4 text-emerald-400" />
-                    Pengaturan Teknis / File JSON MDM (Untuk Operator IT)
-                  </span>
-                  {showAdvancedMdm ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                </button>
-                {showAdvancedMdm && (
-                  <div className="px-5 pb-5 pt-1 space-y-3 border-t border-white/10">
-                    <p className={`text-[11px] ${mutedText}`}>
-                      File ini otomatis mengikuti pilihan mode &amp; daftar aplikasi Anda. Salin atau unduh bila sekolah memakai Android Management API / MDM pihak ketiga.
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={handleCopyJson}
-                        className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 ${isDark ? 'border-white/15 bg-white/5 hover:bg-white/10' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'}`}
-                      >
-                        {copiedJson ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                        {copiedJson ? 'Disalin' : 'Salin JSON'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleDownloadJson}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Unduh File JSON
-                      </button>
-                    </div>
-                    <pre className="p-3 rounded-xl bg-slate-950 text-emerald-300 border border-white/10 text-[10px] font-mono overflow-x-auto max-h-60">
-                      {mdmPolicyJsonText}
-                    </pre>
-                  </div>
-                )}
-              </div>
-            </div>
+            )}
           </div>
         </div>
       )}
@@ -2956,6 +3385,119 @@ export const MonitoringTabSiswaView: React.FC<MonitoringTabSiswaViewProps> = ({
                 Hapus
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* QUICK PER-STUDENT TABLET SETUP MODAL */}
+      {setupDeviceTarget && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className={`${cardCls} w-full max-w-lg rounded-2xl p-5 space-y-4 max-h-[92vh] overflow-y-auto`}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold flex items-center gap-2">
+                  <QrCode className="w-4 h-4 text-sky-400" />
+                  Pasang ke Tablet — {setupDeviceTarget.siswaNama}
+                </h3>
+                <p className={`text-[11px] mt-0.5 ${mutedText}`}>
+                  Kelas {setupDeviceTarget.kelas} &bull; Kode {setupDeviceTarget.kodePerangkat}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSetupDeviceTarget(null)}
+                className="p-1 rounded-lg hover:bg-white/10"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className={`rounded-xl border p-4 flex flex-col sm:flex-row items-center gap-4 ${isDark ? 'bg-slate-950/60 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
+              <QrCodeBox value={buildTabletPortalUrl(setupDeviceTarget)} size={140} />
+              <div className="space-y-2.5 flex-1 min-w-0 text-center sm:text-left">
+                <div>
+                  <div className={`text-[10px] font-bold uppercase ${mutedText}`}>Akun belajar.id Siswa</div>
+                  <div className="flex items-center justify-center sm:justify-start gap-1.5 mt-0.5">
+                    <span className="font-mono text-xs font-bold break-all">{setupDeviceTarget.emailBelajarId}</span>
+                    <button
+                      type="button"
+                      onClick={() => copyPlainText(setupDeviceTarget.emailBelajarId, 'Email belajar.id disalin.')}
+                      className="p-1 rounded-md hover:bg-sky-500/20 text-sky-400 shrink-0"
+                      title="Salin email"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <ol className={`list-decimal list-inside text-[11px] space-y-1 text-left ${mutedText}`}>
+                  <li>Login akun <strong>belajar.id</strong> di atas pada tablet.</li>
+                  <li>Matikan izin install APK dari luar Play Store.</li>
+                  <li>Scan QR ini dari kamera tablet untuk check-in.</li>
+                </ol>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  copyPlainText(
+                    buildWhatsappGuideText(settingsDraft, appPolicies, schoolSettings, setupDeviceTarget),
+                    `Pesan WA untuk ${setupDeviceTarget.siswaNama} disalin.`
+                  )
+                }
+                className="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                Salin Panduan WA
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  printHtmlViaIframe(
+                    `Kartu Setup Tablet - ${setupDeviceTarget.siswaNama}`,
+                    buildQrPanduanHtml(
+                      settingsDraft,
+                      appPolicies,
+                      schoolSettings,
+                      buildTabletPortalUrl(setupDeviceTarget),
+                      setupDeviceTarget
+                    )
+                  )
+                }
+                className={`py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${isDark ? 'border-white/15 bg-white/5 hover:bg-white/10' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'}`}
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Cetak Kartu Siswa
+              </button>
+            </div>
+
+            {canManage && (
+              <div className="pt-2 border-t border-white/10 flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleToggleDeviceMdm(setupDeviceTarget, setupDeviceTarget.statusMdm === 'Terdaftar MDM' ? 'Belum Terdaftar' : 'Terdaftar MDM')}
+                  className={`flex-1 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${
+                    setupDeviceTarget.statusMdm === 'Terdaftar MDM'
+                      ? isDark
+                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25'
+                        : 'bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100'
+                      : 'bg-sky-600 hover:bg-sky-500 text-white'
+                  }`}
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  {setupDeviceTarget.statusMdm === 'Terdaftar MDM'
+                    ? 'Sudah Disetting di Tablet'
+                    : 'Tandai Sudah Disetting di Tablet'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSetupDeviceTarget(null)}
+                  className={`px-4 py-2.5 rounded-xl border text-xs font-semibold ${isDark ? 'border-white/15 hover:bg-white/5' : 'border-slate-300 hover:bg-slate-100'}`}
+                >
+                  Tutup
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

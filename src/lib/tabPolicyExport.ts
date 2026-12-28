@@ -1,3 +1,4 @@
+import { BrowserQRCodeSvgWriter } from '@zxing/library';
 import type {
   AplikasiPolicyTab,
   KategoriAplikasiTab,
@@ -20,7 +21,7 @@ export const DEFAULT_TAB_POLICY_SETTINGS: PengaturanPolicyTab = {
   jamBelajarSelesai: '14:30',
   intervalCheckInHari: 3,
   ouPathGoogleAdmin: '/Siswa/Tablet-Sekolah',
-  adminWorkspaceEmail: '',
+  adminWorkspaceEmail: 'giarh0410@gmail.com',
   pesanLayarKunci: 'Tablet ini milik sekolah dan hanya boleh digunakan dengan akun belajar.id resmi. Hubungi Admin IT/Wali Kelas untuk membuka kunci.',
   updatedAt: new Date().toISOString()
 };
@@ -294,6 +295,7 @@ export function buildAndroidManagementPolicyJson(
   return {
     _note: 'Template Kebijakan Android Management API / Managed Google Play. Impor melalui konsol MDM sekolah atau skrip Google Workspace Admin Anda.',
     _ouPathGoogleAdmin: settings.ouPathGoogleAdmin || '/Siswa/Tablet-Sekolah',
+    _adminWorkspaceEmail: settings.adminWorkspaceEmail || 'giarh0410@gmail.com',
     _allowedAccountDomain: domain,
     _studyHours: {
       start: settings.jamBelajarMulai,
@@ -478,3 +480,187 @@ export function buildViolationReportHtml(
     </table>
   `;
 }
+
+export function buildQrSvgString(value: string, size = 200): string {
+  if (typeof document === 'undefined' || !value) return '';
+  try {
+    const writer = new BrowserQRCodeSvgWriter();
+    const svg = writer.write(value, size, size);
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('style', 'display:block;max-width:100%;height:auto;background:#ffffff;border-radius:8px;');
+    return svg.outerHTML;
+  } catch {
+    return '';
+  }
+}
+
+export function buildTabletPortalUrl(device?: PerangkatTabSiswa): string {
+  if (typeof window === 'undefined') return '';
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('menu', 'monitoring_tab');
+  if (device) {
+    url.searchParams.set('kode_tab', device.kodePerangkat);
+    if (device.emailBelajarId) {
+      url.searchParams.set('email_tab', device.emailBelajarId);
+    }
+  }
+  return url.toString();
+}
+
+export function buildPlainAppListText(
+  appPolicies: AplikasiPolicyTab[],
+  type: 'whitelist' | 'blacklist'
+): string {
+  const filtered = appPolicies.filter((a) => {
+    if (a.statusPermohonan !== 'Aktif') return false;
+    return type === 'blacklist'
+      ? a.kebijakan === 'Diblokir (Blacklist)'
+      : a.kebijakan !== 'Diblokir (Blacklist)';
+  });
+  if (filtered.length === 0) return '-';
+  return filtered
+    .map((a, idx) => `${idx + 1}. ${a.namaAplikasi} (${a.packageName})`)
+    .join('\n');
+}
+
+export function buildWhatsappGuideText(
+  settings: PengaturanPolicyTab,
+  appPolicies: AplikasiPolicyTab[],
+  schoolSettings?: SchoolSettings,
+  device?: PerangkatTabSiswa
+): string {
+  const schoolName = schoolSettings?.namaSekolah || 'Sekolah';
+  const domain = normalizeDomain(settings.domainWajib || 'belajar.id');
+  const portalUrl = buildTabletPortalUrl(device);
+  const allowedNames = appPolicies
+    .filter((a) => a.statusPermohonan === 'Aktif' && a.kebijakan !== 'Diblokir (Blacklist)')
+    .map((a) => a.namaAplikasi);
+  const blockedNames = appPolicies
+    .filter((a) => a.statusPermohonan === 'Aktif' && a.kebijakan === 'Diblokir (Blacklist)')
+    .map((a) => a.namaAplikasi);
+
+  const lines = [
+    `*PANDUAN PENGATURAN TABLET BELAJAR - ${schoolName.toUpperCase()}*`,
+    '',
+    device
+      ? `Halo Ananda/Wali Murid *${device.siswaNama}* (${device.kelas}):`
+      : 'Assalamualaikum Wr. Wb. / Salam sejahtera Bapak/Ibu Wali Murid & Siswa,',
+    device
+      ? `Berikut panduan singkat untuk tablet *${device.kodePerangkat}* dengan akun resmi: *${device.emailBelajarId}*`
+      : `Mohon bantuannya untuk mengatur tablet belajar agar hanya menggunakan akun resmi *@${domain}*.`,
+    '',
+    '*Langkah Mudah (Cukup 3 Menit):*',
+    `1. Pastikan akun Google di tablet hanya memakai akun *@${domain}* (keluarkan akun Gmail pribadi).`,
+    '2. Buka *Pengaturan > Keamanan*, lalu matikan *Instal aplikasi tidak dikenal (APK)*.',
+    '3. Di Play Store, gunakan hanya aplikasi belajar resmi yang diizinkan sekolah.',
+    `4. Buka tautan check-in berikut di tablet untuk verifikasi otomatis (setiap ${settings.intervalCheckInHari} hari):`,
+    portalUrl,
+    '',
+    allowedNames.length ? `*Aplikasi Diizinkan:* ${allowedNames.slice(0, 10).join(', ')}` : '',
+    blockedNames.length ? `*Aplikasi Dilarang:* ${blockedNames.slice(0, 10).join(', ')}` : '',
+    '',
+    `Jam belajar efektif: ${settings.jamBelajarMulai} - ${settings.jamBelajarSelesai} WIB.`,
+    'Terima kasih atas kerja samanya.'
+  ];
+
+  return lines.filter((line, i, arr) => !(line === '' && arr[i - 1] === '')).join('\n');
+}
+
+export function buildQrPanduanHtml(
+  settings: PengaturanPolicyTab,
+  appPolicies: AplikasiPolicyTab[],
+  schoolSettings?: SchoolSettings,
+  portalUrl?: string,
+  device?: PerangkatTabSiswa
+): string {
+  const schoolName = escapeHtml(schoolSettings?.namaSekolah || 'Sekolah');
+  const domain = normalizeDomain(settings.domainWajib || 'belajar.id');
+  const targetUrl = portalUrl || buildTabletPortalUrl(device);
+  const qrSvg = buildQrSvgString(targetUrl, 220);
+  const allowedList = appPolicies.filter((a) => a.statusPermohonan === 'Aktif' && a.kebijakan !== 'Diblokir (Blacklist)');
+  const blockedList = appPolicies.filter((a) => a.statusPermohonan === 'Aktif' && a.kebijakan === 'Diblokir (Blacklist)');
+
+  return `
+    <div class="header" style="text-align:center;">
+      <h1>${device ? `KARTU SETUP TABLET - ${escapeHtml(device.siswaNama)}` : 'KARTU QR &amp; PANDUAN SETUP TABLET SISWA'}</h1>
+      <p class="sub">${schoolName} &bull; Akun Resmi: @${escapeHtml(domain)} &bull; Jam Belajar: ${escapeHtml(settings.jamBelajarMulai)}–${escapeHtml(settings.jamBelajarSelesai)} WIB</p>
+    </div>
+    <div style="display:flex;gap:24px;align-items:center;border:1px solid #cbd5e1;border-radius:12px;padding:18px;margin-bottom:16px;">
+      <div style="flex-shrink:0;text-align:center;">
+        <div style="padding:10px;border:2px solid #0f172a;border-radius:12px;display:inline-block;background:#fff;">${qrSvg}</div>
+        <div style="font-size:10px;color:#475569;margin-top:6px;">Scan dari kamera tablet</div>
+      </div>
+      <div style="flex:1;">
+        ${
+          device
+            ? `<div style="margin-bottom:10px;padding:8px 10px;background:#f1f5f9;border-radius:8px;font-size:12px;">
+                <div><strong>Siswa:</strong> ${escapeHtml(device.siswaNama)} (${escapeHtml(device.kelas)})</div>
+                <div><strong>Kode Tablet:</strong> ${escapeHtml(device.kodePerangkat)}</div>
+                <div><strong>Akun belajar.id:</strong> ${escapeHtml(device.emailBelajarId)}</div>
+              </div>`
+            : ''
+        }
+        <h2 style="margin-top:0;">4 Langkah Cepat di Tablet Siswa</h2>
+        <ol style="margin:6px 0 0;padding-left:18px;font-size:12px;line-height:1.6;">
+          <li>Hapus akun Gmail pribadi, sisakan hanya akun <strong>@${escapeHtml(domain)}</strong>.</li>
+          <li>Buka <strong>Pengaturan &rarr; Keamanan</strong>, matikan <strong>Instal aplikasi tidak dikenal</strong>.</li>
+          <li>Pastikan hanya memasang aplikasi belajar resmi sekolah.</li>
+          <li><strong>Scan QR di samping</strong> untuk membuka halaman check-in &amp; verifikasi status <strong>Patuh</strong>.</li>
+        </ol>
+      </div>
+    </div>
+    <table>
+      <tr>
+        <th style="width:50%;">Aplikasi Diizinkan (${allowedList.length})</th>
+        <th style="width:50%;">Aplikasi Dilarang (${blockedList.length})</th>
+      </tr>
+      <tr>
+        <td>${allowedList.length ? allowedList.map((a) => escapeHtml(a.namaAplikasi)).join(', ') : '-'}</td>
+        <td>${blockedList.length ? blockedList.map((a) => escapeHtml(a.namaAplikasi)).join(', ') : '-'}</td>
+      </tr>
+    </table>
+    <p class="sub" style="margin-top:12px;text-align:center;">Tautan Check-in: ${escapeHtml(targetUrl)}</p>
+  `;
+}
+
+export function buildBatchQrCardsHtml(
+  devices: PerangkatTabSiswa[],
+  settings: PengaturanPolicyTab,
+  schoolSettings?: SchoolSettings
+): string {
+  const schoolName = escapeHtml(schoolSettings?.namaSekolah || 'Sekolah');
+  const domain = escapeHtml(normalizeDomain(settings.domainWajib || 'belajar.id'));
+
+  const cards = devices
+    .map((d) => {
+      const url = buildTabletPortalUrl(d);
+      const qrSvg = buildQrSvgString(url, 128);
+      return `
+        <div style="border:1.5px solid #334155;border-radius:10px;padding:10px;display:flex;gap:10px;align-items:center;break-inside:avoid;page-break-inside:avoid;">
+          <div style="flex-shrink:0;padding:4px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">${qrSvg}</div>
+          <div style="min-width:0;flex:1;font-size:10.5px;line-height:1.35;">
+            <div style="font-size:9px;color:#0284c7;font-weight:bold;text-transform:uppercase;">${schoolName}</div>
+            <div style="font-size:12px;font-weight:bold;margin:2px 0;">${escapeHtml(d.siswaNama)}</div>
+            <div><strong>Kelas:</strong> ${escapeHtml(d.kelas)} &bull; <strong>Kode:</strong> ${escapeHtml(d.kodePerangkat)}</div>
+            <div style="word-break:break-all;"><strong>Akun:</strong> ${escapeHtml(d.emailBelajarId)}</div>
+            <div style="margin-top:4px;color:#475569;font-size:9.5px;">Scan QR untuk verifikasi tablet (@${domain})</div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <div class="header" style="margin-bottom:12px;">
+      <h1>KARTU QR CHECK-IN TABLET SISWA (${devices.length} SISWA)</h1>
+      <p class="sub">${schoolName} &bull; Potong dan tempelkan pada tablet atau bagikan ke siswa untuk scan check-in.</p>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      ${cards || '<p>Belum ada data perangkat siswa.</p>'}
+    </div>
+  `;
+}
+

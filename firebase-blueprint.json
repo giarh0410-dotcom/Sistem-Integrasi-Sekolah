@@ -975,6 +975,38 @@
         "required": ["id", "domainWajib", "strictBelajarId", "blokirPlayStorePribadi", "blokirUnknownSources", "blokirTambahAkunPribadi", "modeKioskSaatUjian", "jamBelajarMulai", "jamBelajarSelesai", "intervalCheckInHari", "updatedAt"]
       },
       "description": "Global policy configuration for belajar.id student tablet restriction and MDM export template"
+    },
+    "edu_bukuTamuList": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "kodeKunjungan": { "type": "string" },
+          "namaTamu": { "type": "string" },
+          "instansiAsal": { "type": "string" },
+          "kategoriTamu": { "type": "string", "enum": ["Wali Murid / Orang Tua", "Tamu Dinas / Pengawas", "Tamu Umum / Masyarakat", "Vendor / Rekanan", "Alumni", "Jurnalis / Media", "Lainnya"] },
+          "noHp": { "type": "string" },
+          "nik": { "type": "string" },
+          "alamat": { "type": "string" },
+          "bertamuDengan": { "type": "string" },
+          "keperluan": { "type": "string" },
+          "tanggal": { "type": "string" },
+          "jamMasuk": { "type": "string" },
+          "jamKeluar": { "type": "string" },
+          "jumlahRombongan": { "type": "number" },
+          "noKartuTamu": { "type": "string" },
+          "status": { "type": "string", "enum": ["Sedang Berkunjung", "Selesai", "Dibatalkan"] },
+          "tandaTanganDataUrl": { "type": "string" },
+          "fotoTamuDataUrl": { "type": "string" },
+          "catatanPetugas": { "type": "string" },
+          "dicatatOleh": { "type": "string" },
+          "dicatatOlehRole": { "type": "string" },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        },
+        "required": ["id", "kodeKunjungan", "namaTamu", "instansiAsal", "kategoriTamu", "noHp", "bertamuDengan", "keperluan", "tanggal", "jamMasuk", "jumlahRombongan", "status", "dicatatOleh", "createdAt", "updatedAt"]
+      },
+      "description": "Digital school guestbook records with check-in/check-out times, host mapping, optional signature and compressed visitor photo"
     }
   }
 }

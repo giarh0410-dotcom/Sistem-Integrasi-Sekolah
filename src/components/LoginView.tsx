@@ -15,7 +15,8 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  AlertCircle
+  AlertCircle,
+  BookUser
 } from 'lucide-react';
 import { Role, SchoolSettings, Guru, Staf, Siswa } from '../types/school';
 import { TEACHER_MAPPINGS } from '../types/scheduleData';
@@ -36,6 +37,7 @@ import { applyAppearanceCssVariables } from '../lib/appearancePresets';
 interface LoginViewProps {
   onLoginSuccess: (email: string, token: string, role: Role, username?: string) => void;
   onOpenPublicSlip?: (slipId?: string) => void;
+  onOpenPublicBukuTamu?: () => void;
   schoolSettings: SchoolSettings;
   guruList?: Guru[];
   stafList?: Staf[];
@@ -51,6 +53,7 @@ interface LoginViewProps {
 export const LoginView: React.FC<LoginViewProps> = ({
   onLoginSuccess,
   onOpenPublicSlip,
+  onOpenPublicBukuTamu,
   schoolSettings,
   guruList = [],
   stafList = [],
@@ -638,7 +641,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         return;
       }
 
-      setErrorMessage('Akses Ditolak: Akun dengan Username/Email tersebut tidak ditemukan di database.');
+      setErrorMessage('Akses Ditolak: Akun dengan Username/Email tersebut tidak ditemukan. Pastikan penulisan email/username sesuai data sekolah (untuk Admin gunakan "admin" atau giarh0410@gmail.com).');
     } catch {
       setErrorMessage('Gagal memverifikasi akun ke database. Silakan coba lagi.');
     } finally {
@@ -848,6 +851,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       id="login-username"
                       type="text"
                       autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       value={emailInput}
                       onChange={(e) => setEmailInput(e.target.value)}
                       placeholder="Masukkan username atau email"
@@ -903,6 +909,17 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   )}
                 </button>
               </form>
+
+              {onOpenPublicBukuTamu && (
+                <button
+                  type="button"
+                  onClick={onOpenPublicBukuTamu}
+                  className="relative z-10 w-full py-2.5 px-4 rounded-2xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/35 text-teal-200 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
+                >
+                  <BookUser className="w-4 h-4 text-teal-300" />
+                  <span>Isi Buku Tamu Sekolah (Tanpa Login)</span>
+                </button>
+              )}
 
               {/* Footer */}
               <div className="relative z-10 pt-4 border-t border-white/15 flex items-center justify-between gap-2 text-[11px] text-slate-300/80 tabular-nums">

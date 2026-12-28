@@ -24,6 +24,7 @@ export type RaporSubTab = 'cetak_rapor' | 'rapor_bilingual' | 'rapor_tahfidz' | 
 export type PerpustakaanSubTab = 'katalog' | 'sirkulasi' | 'anggota' | 'statistik';
 export type ArsipSubTab = 'daftar_arsip' | 'surat_masuk_keluar' | 'kategori_rak' | 'statistik';
 export type MonitoringTabSubTab = 'perangkat' | 'aplikasi' | 'pelanggaran' | 'konfigurasi';
+export type BukuTamuSubTab = 'daftar_tamu' | 'formulir_checkin' | 'kunjungan_aktif' | 'statistik';
 
 export interface TarifBiaya {
   id: string;
@@ -1293,6 +1294,47 @@ export interface PengaturanPolicyTab {
   ouPathGoogleAdmin?: string;
   adminWorkspaceEmail?: string;
   pesanLayarKunci?: string;
+  updatedAt: string;
+}
+
+// ==========================================
+// BUKU TAMU DIGITAL SEKOLAH
+// ==========================================
+
+export type KategoriTamu =
+  | 'Wali Murid / Orang Tua'
+  | 'Tamu Dinas / Pengawas'
+  | 'Tamu Umum / Masyarakat'
+  | 'Vendor / Rekanan'
+  | 'Alumni'
+  | 'Jurnalis / Media'
+  | 'Lainnya';
+
+export type StatusKunjunganTamu = 'Sedang Berkunjung' | 'Selesai' | 'Dibatalkan';
+
+export interface BukuTamuItem {
+  id: string;
+  kodeKunjungan: string;
+  namaTamu: string;
+  instansiAsal: string;
+  kategoriTamu: KategoriTamu;
+  noHp: string;
+  nik?: string;
+  alamat?: string;
+  bertamuDengan: string;
+  keperluan: string;
+  tanggal: string; // YYYY-MM-DD (local)
+  jamMasuk: string; // HH:mm
+  jamKeluar?: string; // HH:mm
+  jumlahRombongan: number;
+  noKartuTamu?: string;
+  status: StatusKunjunganTamu;
+  tandaTanganDataUrl?: string;
+  fotoTamuDataUrl?: string;
+  catatanPetugas?: string;
+  dicatatOleh: string;
+  dicatatOlehRole?: Role;
+  createdAt: string;
   updatedAt: string;
 }
 

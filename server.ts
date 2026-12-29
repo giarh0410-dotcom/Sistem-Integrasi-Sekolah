@@ -2687,25 +2687,29 @@ app.post('/api/ai/generate-administrasi', async (req, res) => {
     if (tipe === 'modul_ajar') {
       const suggestedAyat = suggestAyatForMateri(mataPelajaran, topik);
       const topikLabel = (topik || '').trim() || getDefaultMateriByMapel(mataPelajaran);
+      const semesterRoman = semester === 'Genap' ? 'II (Genap)' : 'I (Ganjil)';
       const prompt = `Anda adalah pakar Pembelajaran Mendalam (Deep Learning) Kemendikdasmen RI sekaligus pendidik di SMP Islam Modern Al Fakhir.
-Buatkan **Modul Ajar Pembelajaran Mendalam (Deep Learning)** yang sangat detail, profesional, ramah inklusi, berlandaskan 3 prinsip Pembelajaran Mendalam (Berkesadaran/Mindful, Bermakna/Meaningful, Menggembirakan/Joyful), mengacu pada **8 Dimensi Profil Lulusan**, menggunakan pengalaman belajar bertahap (**Memahami, Mengaplikasi, Merefleksi**), serta **WAJIB menyisipkan 1 Ayat Al-Qur'an yang sahih, tepat, dan benar-benar relevan dengan materi yang diajarkan** dalam format JSON terstruktur yang valid.
+Buatkan **MODUL AJAR** lengkap sesuai **template resmi SMP Islam Modern Al Fakhir** (bagian **A. IDENTITAS**, **B. IDENTIFIKASI**, **C. DESAIN PEMBELAJARAN**, **D. PENGALAMAN BELAJAR** per pertemuan berbasis PJBL, **E. ASESMEN** lengkap dengan Tabel Jenis Asesmen, Rubrik Nilai Asesmen Skor 1–4, Rencana Remedial dan Pengayaan, & Penyesuaian Asesmen Inklusi, serta **F. Refleksi** Guru, Reguler, dan Inklusi).
 
-Mata Pelajaran: "${mataPelajaran}"
-Kelas: "${kelas}"
-Topik/Materi: "${topikLabel}"
-Semester: "${semester}"
-Tahun Ajaran: "${tahunAjaran}"
+IDENTITAS WAJIB:
+- Mata Pelajaran: "${mataPelajaran}"
+- Kelas: "${kelas}"
+- Topik/Materi: "${topikLabel}"
+- Semester: "${semesterRoman}"
+- Tahun Ajaran: "${tahunAjaran}"
 
-Ketentuan Integrasi Ayat Al-Qur'an:
-- Pilih ayat Al-Qur'an yang paling kontekstual dengan materi "${topikLabel}" pada mata pelajaran "${mataPelajaran}" (jika relevan boleh merujuk seperti ${suggestedAyat.surahAyat} atau ayat Al-Qur'an sahih lainnya yang lebih spesifik).
-- Pastikan "teksArab" ditulis dengan huruf Arab Al-Qur'an berharakat yang benar dan sahih.
-- Pastikan "terjemahan" akurat sesuai terjemahan Al-Qur'an Kemenag RI.
-- Pastikan "kaitanMateri" menjelaskan secara mendalam hubungan/tadabbur ayat tersebut dengan materi "${topikLabel}" dan bagaimana nilai ayat dihidupkan selama pembelajaran.
+ATURAN KONSISTENSI KETAT (SANGAT PENTING):
+1. SELURUH isi (elemen CP, materi, tujuan pembelajaran, KKTP SOLO, proyek per pertemuan, tabel asesmen, rubrik skor 1–4, remedial & pengayaan, serta refleksi) WAJIB 100% sesuai dengan mata pelajaran "${mataPelajaran}" dan topik "${topikLabel}". JANGAN PERNAH mencampur materi dari mata pelajaran lain!
+2. Integrasi Nilai Islami ("integrasiIslamiList") wajib berisi 3 Ayat Al-Qur'an sahih + 1 Hadits sahih (misalnya HR. Muslim tentang menuntut ilmu) yang relevan dengan "${topikLabel}" (rujukan awal: ${suggestedAyat.surahAyat}), lengkap dengan "teksArab" berharakat sahih dan "terjemahan" ringkas akurat Kemenag RI.
+3. "dimensiProfilDetail" memuat 5–6 dimensi dari daftar 8 Dimensi Profil Lulusan: ["Keimanan dan Ketakwaan terhadap Tuhan YME", "Kewargaan", "Penalaran Kritis", "Kreativitas", "Kolaborasi", "Kemandirian", "Kesehatan", "Komunikasi"], masing-masing dengan deskripsi relevansinya pada materi "${topikLabel}".
+4. "kktpRegular" memuat 3 indikator KKTP berjenjang taksonomi SOLO: Unistructural, Multi Structural, dan Relasional.
+5. "pengalamanPerPertemuan" minimal 3 pertemuan terstruktur (Pertemuan 1 pengenalan/memahami, Pertemuan 2–3 proyek aplikasi bermakna berbasis PJBL, Pertemuan terakhir evaluasi/asesmen sumatif & refleksi) dengan langkah jelas dan aplikatif.
+6. "tabelAsesmen" memuat 3 baris: "Asesmen Awal (Formative - awal)", "Asesmen Formatif (Proses)", dan "Asesmen Sumatif (Akhir)" — semuanya khusus materi "${topikLabel}".
+7. "rubrikSkorList" memuat 5 aspek penilaian khusus "${topikLabel}" dengan deskriptor Skor 4, 3, 2, dan 1.
+8. "rencanaRemedialPengayaan" memuat 7 komponen wajib: "Tujuan", "Kriteria Peserta", "Materi Fokus", "Metode/Strategi", "Instrument", "Waktu", "Penilaian".
+9. Kembalikan RAW JSON valid tanpa pembungkus markdown.
 
-Ketentuan 8 Dimensi Profil Lulusan (pilih 3-5 yang paling relevan dari daftar ini):
-["Keimanan dan Ketakwaan terhadap Tuhan YME", "Kewargaan", "Penalaran Kritis", "Kreativitas", "Kolaborasi", "Kemandirian", "Kesehatan", "Komunikasi"]
-
-Format output HARUS berupa JSON object valid yang memiliki struktur berikut (jangan gunakan pembungkus markdown, langsung kembalikan raw JSON):
+Struktur JSON yang WAJIB dihasilkan:
 {
   "informasiUmum": {
     "namaPenyusun": "[Nama Penyusun Guru]",
@@ -2713,87 +2717,138 @@ Format output HARUS berupa JSON object valid yang memiliki struktur berikut (jan
     "mataPelajaran": "${mataPelajaran}",
     "fase": "D",
     "kelas": "${kelas}",
-    "semester": "${semester}",
+    "semester": "${semesterRoman}",
     "tahunAjaran": "${tahunAjaran}",
-    "alokasiWaktu": "2 JP (2 x 40 Menit)",
+    "alokasiWaktu": "2 x 120 menit (3–4x pertemuan)",
     "materi": "${topikLabel}"
   },
   "ayatAlQuran": {
-    "surahAyat": "Contoh: QS. Nama Surah (No): Ayat",
-    "teksArab": "Teks Arab ayat Al-Qur'an berharakat lengkap dan sahih",
-    "terjemahan": "Terjemahan Bahasa Indonesia yang akurat sesuai Kemenag RI",
-    "kaitanMateri": "Uraian tadabbur mendalam mengenai kaitan ayat Al-Qur'an dengan materi ${topikLabel} dan penerapannya dalam pembelajaran."
+    "surahAyat": "${suggestedAyat.surahAyat}",
+    "teksArab": "Teks Arab berharakat lengkap dan sahih",
+    "terjemahan": "Terjemahan Bahasa Indonesia Kemenag RI",
+    "kaitanMateri": "Uraian tadabbur mendalam terkait ${topikLabel}"
   },
-  "kompetensiAwal": "Identifikasi kesiapan belajar, pengetahuan prasyarat, minat, dan kebutuhan inklusi peserta didik sebelum mempelajari ${topikLabel}.",
-  "dimensiProfilLulusan": ["Keimanan dan Ketakwaan terhadap Tuhan YME", "Penalaran Kritis", "Kreativitas", "Kolaborasi", "Komunikasi"],
-  "profilPelajarPancasila": ["Keimanan dan Ketakwaan terhadap Tuhan YME", "Penalaran Kritis", "Kreativitas", "Kolaborasi", "Komunikasi"],
-  "capaianPembelajaran": "Uraian Capaian Pembelajaran (CP) Fase D yang relevan untuk mata pelajaran ${mataPelajaran} pada materi ${topikLabel}.",
-  "lintasDisiplinIlmu": "Keterkaitan materi ${topikLabel} dengan mata pelajaran/disiplin ilmu lain (termasuk PAI & Budi Pekerti serta konteks kehidupan nyata).",
-  "kerangkaPembelajaran": {
-    "praktikPedagogis": "Model dan strategi pedagogis mendalam (misalnya Problem-Based / Inquiry / Project-Based Learning) yang menumbuhkan pemahaman bermakna.",
-    "kemitraanPembelajaran": "Kolaborasi dengan guru mapel serumpun, orang tua, praktisi, atau komunitas sekolah.",
-    "lingkunganPembelajaran": "Pengaturan ruang fisik (kelas/lab/lingkungan sekolah), ruang virtual, serta budaya belajar yang aman, inklusif, dan saling menghargai.",
-    "pemanfaatanDigital": "Pemanfaatan media digital interaktif, simulasi, LKPD digital, atau platform asesmen daring yang mendukung pembelajaran."
-  },
-  "saranaPrasarana": ["Laptop/Chromebook", "Koneksi Internet", "Proyektor LCD", "Slide Presentasi & Simulasi Interaktif", "Mushaf Al-Qur'an / Aplikasi Qur'an Digital", "LKPD Pembelajaran Mendalam"],
-  "targetPesertaDidik": "Reguler",
-  "modelPembelajaran": "Problem Based Learning (Pembelajaran Mendalam)",
+  "kompetensiAwal": "Narasi 2 paragraf mengenai tahap perkembangan murid kelas ${kelas}, pengalaman awal pada mata pelajaran ${mataPelajaran}, serta rancangan pembelajaran yang aktif dan inklusif untuk materi ${topikLabel}.",
+  "materiDetail": "${topikLabel} (uraikan 4–6 sub-materi terperinci dalam tanda kurung).",
+  "dimensiProfilLulusan": ["Keimanan dan Ketakwaan terhadap Tuhan YME", "Penalaran Kritis", "Kreativitas", "Kolaborasi", "Kemandirian", "Komunikasi"],
+  "profilPelajarPancasila": ["Keimanan dan Ketakwaan terhadap Tuhan YME", "Penalaran Kritis", "Kreativitas", "Kolaborasi", "Kemandirian", "Komunikasi"],
+  "dimensiProfilDetail": [
+    { "dimensi": "Keimanan dan Ketakwaan terhadap Tuhan YME", "deskripsi": "Penjelasan spesifik kaitannya dengan ${topikLabel}" }
+  ],
+  "elemenCp": "Nama Elemen Resmi BSKAP untuk mata pelajaran ${mataPelajaran} (contoh sesuai mapel)",
+  "capaianPembelajaran": "Uraian Capaian Pembelajaran Fase D resmi mata pelajaran ${mataPelajaran} untuk materi ${topikLabel}.",
+  "lintasDisiplinIlmu": "Keterkaitan ${topikLabel} dengan 3–4 mata pelajaran lain (Bahasa Indonesia, PAI, IPA/IPS/Matematika sesuai konteks).",
   "tujuanPembelajaran": [
-    "Menjelaskan konsep esensial ${topikLabel} serta mengaitkannya dengan nilai ayat Al-Qur'an secara mendalam.",
-    "Menganalisis dan mengaplikasikan konsep ${topikLabel} untuk memecahkan permasalahan nyata secara kolaboratif.",
-    "Merefleksikan makna pembelajaran ${topikLabel} dan menumbuhkan karakter unggul sesuai Dimensi Profil Lulusan."
+    "Memahami konsep esensial ${topikLabel}...",
+    "Menerapkan keterampilan/teknik ${topikLabel}...",
+    "Menghasilkan karya/solusi atau mempresentasikan hasil terkait ${topikLabel}..."
   ],
-  "pemahamanBermakna": "Penjelasan kontekstual mengapa penguasaan ${topikLabel} sangat bermakna bagi kehidupan peserta didik dan kontribusinya bagi kemaslahatan umat.",
-  "pertanyaanPemantik": [
-    "Pertanyaan pemantik berbasis fenomena nyata terkait ${topikLabel} yang mendorong rasa ingin tahu?",
-    "Bagaimana nilai ayat Al-Qur'an yang kita tadabburi hari ini membimbing sikap kita saat menerapkan ${topikLabel}?"
+  "tujuanPembelajaranInklusi": "Tujuan pembelajaran bagi peserta didik inklusi disesuaikan dengan karakteristik dan akomodasi masing-masing tanpa mengurangi esensi capaian pembelajaran ${mataPelajaran}.",
+  "kktpRegular": [
+    { "nomor": 1, "deskripsi": "Mengidentifikasi konsep dasar ${topikLabel}.", "levelSolo": "Unistructural" },
+    { "nomor": 2, "deskripsi": "Mengaplikasikan langkah/teknik pada ${topikLabel}.", "levelSolo": "Multi Structural" },
+    { "nomor": 3, "deskripsi": "Mengekspresikan/menganalisis gagasan untuk menghasilkan karya/solusi ${topikLabel}.", "levelSolo": "Relasional" }
   ],
-  "pengalamanBelajarMendalam": {
-    "prinsipPembelajaran": ["Berkesadaran (Mindful)", "Bermakna (Meaningful)", "Menggembirakan (Joyful)"],
-    "memahami": "Tahap Memahami (Berkesadaran & Bermakna): Aktivitas mengkonstruksi konsep esensial ${topikLabel} secara mendalam melalui pengamatan kasus nyata, tadabbur ayat Al-Qur'an, dan diskusi konsep.",
-    "mengaplikasi": "Tahap Mengaplikasi (Bermakna & Menggembirakan): Aktivitas menerapkan konsep ${topikLabel} pada konteks/proyek nyata secara kolaboratif, eksploratif, dan terdiferensiasi.",
-    "merefleksi": "Tahap Merefleksi (Berkesadaran & Bermakna): Aktivitas mengevaluasi proses dan hasil belajar, memaknai hikmah ayat Al-Qur'an, serta merencanakan tindak lanjut pengembangan diri."
+  "kemitraanPembelajaran": "Guru Pendidikan Agama Islam dan guru mata pelajaran serumpun serta orang tua.",
+  "kerangkaPembelajaran": {
+    "praktikPedagogis": "Project Based Learning (PJBL)",
+    "kemitraanPembelajaran": "Guru Pendidikan Agama Islam dan guru mata pelajaran serumpun.",
+    "lingkunganPembelajaran": "ruang kelas dan lingkungan sekolah yang aman, nyaman, dan inklusif.",
+    "pemanfaatanDigital": "LCD proyektor, Canva, Quizizz/Padlet, Google Classroom, dan tablet/laptop."
   },
+  "integrasiIslamiList": [
+    { "sumber": "QS. ... (...): ...", "teksArab": "Teks Arab berharakat", "terjemahan": "Terjemahan ringkas" },
+    { "sumber": "HR. Muslim", "teksArab": "وَمَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا، سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ", "terjemahan": "Barang siapa menempuh suatu jalan untuk mencari ilmu, maka Allah akan memudahkan baginya jalan menuju surga." }
+  ],
+  "saranaPrasarana": ["Laptop/Chromebook", "Proyektor LCD", "LKPD", "Buku Paket ${mataPelajaran}", "Al-Qur'an / Aplikasi Qur'an Digital"],
+  "targetPesertaDidik": "Reguler",
+  "modelPembelajaran": "Project Based Learning (PJBL)",
+  "pemahamanBermakna": "Makna kontekstual mempelajari ${topikLabel} bagi kehidupan sehari-hari.",
+  "pertanyaanPemantik": ["Pertanyaan pemantik 1?", "Pertanyaan pemantik 2?"],
+  "pengalamanPerPertemuan": [
+    {
+      "labelPertemuan": "Pertemuan 1 — Memahami & Eksplorasi Konsep",
+      "pendahuluan": ["Salam dan berdoa (dipimpin murid secara bergantian).", "Apersepsi dan motivasi...", "Presensi.", "Pertanyaan pemantik...", "Menyampaikan tujuan pembelajaran."],
+      "kegiatanAwalMemahami": ["Guru menayangkan video/gambar...", "Tanya jawab lisan...", "Murid mengerjakan LKPD eksplorasi...", "Guru menjelaskan konsep inti ${topikLabel}...", "Kaitan dengan nilai Islami..."],
+      "proyekJudul": "Judul proyek spesifik ${topikLabel}",
+      "pertanyaanMendasar": ["Langkah 1...", "Langkah 2..."],
+      "mendesainProyek": ["Langkah 1...", "Langkah 2...", "Langkah 3..."],
+      "menyusunJadwal": ["Guru membimbing murid membagi waktu pengerjaan..."],
+      "memantauProyek": ["Guru berkeliling membimbing...", "Murid berkonsultasi..."],
+      "menilaiHasilProyek": ["Presentasi/pajang karya...", "Umpan balik guru & apresiasi teman..."],
+      "penutupRefleksi": ["Refleksi bersama (lisan/Padlet): \"...\""],
+      "tindakLanjut": "Pesan tindak lanjut spesifik untuk pertemuan berikutnya."
+    }
+  ],
+  "tabelAsesmen": [
+    { "jenisAsesmen": "Asesmen Awal (Formative - awal)", "teknik": "...", "bentuk": "...", "contohInstrumen": "...", "rubrik": "...", "pedomanPenskoran": "..." },
+    { "jenisAsesmen": "Asesmen Formatif (Proses)", "teknik": "...", "bentuk": "...", "contohInstrumen": "...", "rubrik": "...", "pedomanPenskoran": "..." },
+    { "jenisAsesmen": "Asesmen Sumatif (Akhir)", "teknik": "...", "bentuk": "...", "contohInstrumen": "...", "rubrik": "...", "pedomanPenskoran": "..." }
+  ],
+  "rubrikSkorList": [
+    { "aspek": "Aspek spesifik ${topikLabel}", "skor4": "...", "skor3": "...", "skor2": "...", "skor1": "..." }
+  ],
+  "rencanaRemedialPengayaan": [
+    { "komponen": "Tujuan", "remedial": "...", "pengayaan": "..." },
+    { "komponen": "Kriteria Peserta", "remedial": "Peserta didik dengan nilai < KKTP (misalnya < 70).", "pengayaan": "Peserta didik dengan nilai ≥ 85." },
+    { "komponen": "Materi Fokus", "remedial": "...", "pengayaan": "..." },
+    { "komponen": "Metode/Strategi", "remedial": "...", "pengayaan": "..." },
+    { "komponen": "Instrument", "remedial": "...", "pengayaan": "..." },
+    { "komponen": "Waktu", "remedial": "1–2 pertemuan tambahan setelah asesmen sumatif.", "pengayaan": "Dilaksanakan paralel/setelah asesmen sumatif sebagai tantangan tambahan." },
+    { "komponen": "Penilaian", "remedial": "Skor remedial minimal 70 jika mampu menyelesaikan tugas dasar dengan benar.", "pengayaan": "Penilaian berbasis proyek; skor pengayaan ≥ 85 dianggap tuntas." }
+  ],
+  "penyesuaianAsesmenInklusi": [
+    "Soal disederhanakan – kalimat lebih pendek dan langsung, tanpa mengurangi inti materi.",
+    "Jumlah soal dikurangi – misalnya dari 10 soal menjadi 5 soal inti.",
+    "Jawaban disampaikan secara lisan – bagi peserta didik dengan kesulitan menulis/membaca.",
+    "Jawaban berupa gambar – menunjuk atau menempel gambar yang sesuai dengan pertanyaan.",
+    "Penilaian praktik – menunjukkan pemahaman melalui tindakan langsung sesuai kemampuan peserta didik.",
+    "Penilaian observasi – guru mencatat partisipasi dan respons selama kegiatan berlangsung.",
+    "Tambahan waktu – diberikan 10–15 menit tambahan untuk menyelesaikan asesmen."
+  ],
+  "refleksiGuruList": ["Pertanyaan refleksi guru 1?", "Pertanyaan 2?", "Pertanyaan 3?", "Pertanyaan 4?", "Pertanyaan 5?"],
+  "refleksiSiswaRegulerList": ["Pernyataan refleksi siswa 1.", "Pernyataan 2.", "Pernyataan 3.", "Pernyataan 4.", "Pernyataan 5."],
+  "refleksiSiswaInklusi": "Cara refleksi sederhana untuk peserta didik inklusi (kartu emosi/lisan/pendampingan).",
   "kegiatanPembelajaran": {
-    "pendahuluan": { "deskripsi": "1. Salam, doa bersama, dan pengkondisian suasana kelas yang nyaman serta berkesadaran (Mindful).\\n2. Tadabbur singkat Ayat Al-Qur'an yang relevan dengan materi ${topikLabel}.\\n3. Apersepsi kontekstual, pertanyaan pemantik, dan asesmen awal kesiapan belajar.\\n4. Penyampaian tujuan pembelajaran mendalam dan alur aktivitas hari ini.", "durasi": "15 Menit" },
-    "inti": { "deskripsi": "A. TAHAP MEMAHAMI (Berkesadaran & Bermakna)\\n- Peserta didik mengeksplorasi konsep esensial ${topikLabel} melalui studi kasus/simulasi interaktif dan diskusi terpimpin.\\n\\nB. TAHAP MENGAPLIKASI (Bermakna & Menggembirakan)\\n- Peserta didik bekerja dalam kelompok inklusif untuk merancang solusi/proyek nyata berbasis ${topikLabel} dengan diferensiasi proses dan produk.\\n- Kelompok mempresentasikan karya dan menerima umpan balik konstruktif.\\n\\nC. TAHAP MEREFLEKSI (Berkesadaran)\\n- Peserta didik menguji kembali pemahaman, mengaitkan temuan dengan tadabbur ayat Al-Qur'an, dan menyimpulkan nilai guna materi.", "durasi": "50 Menit" },
-    "penutup": { "deskripsi": "1. Guru bersama peserta didik merangkum konsep inti dan hikmah ayat Al-Qur'an.\\n2. Refleksi diri peserta didik terkait pengalaman belajar (Mindful, Meaningful, Joyful).\\n3. Tindak lanjut (pengayaan/remedial) dan informasi materi pertemuan berikutnya.\\n4. Doa penutup majelis dan salam.", "durasi": "15 Menit" }
+    "pendahuluan": { "deskripsi": "Ringkasan pendahuluan", "durasi": "15 Menit" },
+    "inti": { "deskripsi": "Ringkasan kegiatan inti PJBL", "durasi": "85 Menit" },
+    "penutup": { "deskripsi": "Ringkasan penutup dan refleksi", "durasi": "20 Menit" }
   },
   "asesmen": {
-    "diagnostik": "Asesmen pada Awal Pembelajaran: Tanya jawab pemantik, kuis singkat prasyarat, dan pemetaan kesiapan serta gaya belajar peserta didik.",
-    "formatif": "Asesmen pada Proses Pembelajaran: Observasi penalaran kritis, kolaborasi kelompok, umpan balik sejawat, dan pemeriksaan LKPD selama tahap Memahami & Mengaplikasi.",
-    "sumatif": "Asesmen pada Akhir Pembelajaran: Evaluasi proyek/unjuk karya nyata dan soal studi kasus HOTS mengenai ${topikLabel}.",
-    "teknik": "Observasi Kinerja, Penilaian Proyek/Produk, dan Tes Uraian Kontekstual",
-    "instrumen": "LKPD Pembelajaran Mendalam, Lembar Observasi Dimensi Profil Lulusan, dan Rubrik Analitik",
-    "rubrik": "Mahir (Skor 4): Menguasai konsep ${topikLabel} secara mendalam, mampu mengaplikasikan pada kasus baru, dan mengaitkannya dengan nilai Al-Qur'an.\\nCakap (Skor 3): Memahami konsep inti dengan tepat dan mampu menerapkannya dalam diskusi/proyek.\\nLayak (Skor 2): Memahami sebagian konsep dasar namun masih memerlukan bimbingan saat aplikasi.\\nBaru Berkembang (Skor 1): Membutuhkan pendampingan intensif untuk memahami konsep dasar.",
-    "kriteriaPenilaian": "Peserta didik dinyatakan tuntas mencapai tujuan pembelajaran mendalam jika minimal mencapai predikat Cakap (Skor 3) pada aspek Memahami, Mengaplikasi, dan Merefleksi."
+    "diagnostik": "Ringkasan asesmen awal",
+    "formatif": "Ringkasan asesmen formatif",
+    "sumatif": "Ringkasan asesmen sumatif",
+    "teknik": "Tanya jawab, observasi diskusi kelompok, tes tertulis & proyek",
+    "instrumen": "Kuis, LKPD, proyek, dan rubrik skor 1–4",
+    "rubrik": "Skor 4 Sangat Baik, 3 Baik, 2 Cukup, 1 Kurang",
+    "kriteriaPenilaian": "Rentang nilai 85–100=A, 75–84=B, 65–74=C, <65=D"
   },
   "diferensiasi": {
-    "konten": "Menyediakan variasi sumber belajar (teks terstruktur, infografis visual, simulasi digital, serta panduan audio) sesuai kesiapan dan profil belajar.",
-    "proses": "Pendampingan scaffolding bagi peserta didik yang membutuhkan dukungan tambahan (inklusi) serta tantangan eksplorasi terbuka bagi peserta didik dengan kesiapan tinggi.",
-    "produk": "Peserta didik memilih bentuk karya akhir yang sesuai minat (laporan analisis, poster infografis, simulasi digital, atau presentasi lisan)."
+    "konten": "Variasi sumber belajar sesuai kesiapan",
+    "proses": "Scaffolding bagi peserta didik inklusi",
+    "produk": "Pilihan format karya akhir sesuai minat"
   },
-  "remedial": "Pendampingan personal atau kelompok kecil menggunakan media visual konkret dan penyederhanaan tahapan latihan hingga peserta didik menguasai konsep inti ${topikLabel}.",
-  "pengayaan": "Tantangan proyek eksploratif lanjutan berupa studi kasus lintas disiplin atau peran sebagai tutor sebaya dalam diskusi kelas.",
-  "refleksiGuru": "1. Sejauh mana prinsip Berkesadaran, Bermakna, dan Menggembirakan terwujud sepanjang sesi?\\n2. Apakah integrasi tadabbur Ayat Al-Qur'an membantu siswa memaknai materi ${topikLabel} lebih dalam?\\n3. Bagian mana yang perlu disesuaikan agar peserta didik inklusi lebih optimal berpartisipasi?",
-  "refleksiPesertaDidik": "1. Pemahaman baru apa yang paling bermakna dari materi ${topikLabel} hari ini?\\n2. Hikmah apa yang kamu petik dari Ayat Al-Qur'an yang dibahas bersama?\\n3. Bagaimana kamu akan menerapkan ilmu ini dalam kehidupan sehari-hari?",
+  "remedial": "Ringkasan strategi remedial untuk ${topikLabel}",
+  "pengayaan": "Ringkasan strategi pengayaan untuk ${topikLabel}",
+  "refleksiGuru": "Ringkasan refleksi guru",
+  "refleksiPesertaDidik": "Ringkasan refleksi peserta didik",
   "lampiran": {
-    "lkpd": "Lembar Kerja Pembelajaran Mendalam (Tahap Memahami, Mengaplikasi, dan Merefleksi) beserta kolom tadabbur nilai Al-Qur'an untuk materi ${topikLabel}.",
-    "bahanBacaan": "Ringkasan konsep esensial ${topikLabel}, glosarium istilah kunci, dan catatan tadabbur Ayat Al-Qur'an relevan.",
-    "rubrik": "Rubrik Penilaian Analitik (Baru Berkembang, Layak, Cakap, Mahir) untuk asesmen proses, produk, dan dimensi profil lulusan.",
-    "instrumenAsesmen": "3 soal penalaran HOTS kontekstual dan 1 tugas proyek kolaboratif tentang ${topikLabel}.",
-    "daftarPustaka": "Buku Panduan Guru & Siswa ${mataPelajaran} Kemendikdasmen, Panduan Pembelajaran Mendalam (Deep Learning) Kemendikdasmen 2025, serta Al-Qur'an dan Terjemahannya Kemenag RI."
+    "lkpd": "LKPD Pembelajaran Mendalam untuk ${topikLabel}",
+    "bahanBacaan": "Bahan bacaan ringkas ${topikLabel}",
+    "rubrik": "Rubrik skor 1–4 dan penyesuaian inklusi",
+    "instrumenAsesmen": "Instrumen asesmen akhir ${topikLabel}",
+    "daftarPustaka": "Buku Panduan Guru & Siswa ${mataPelajaran} Kemendikdasmen, Panduan Pembelajaran Mendalam 2025, Al-Qur'an dan Terjemahannya Kemenag RI."
   }
 }
 
-Pastikan seluruh isi Modul Ajar Pembelajaran Mendalam benar-benar spesifik, mendalam, aplikatif untuk materi "${topikLabel}", dan menggunakan Bahasa Indonesia yang profesional. Jangan tambahkan komentar teks apapun di luar JSON tersebut agar JSON dapat diparse langsung.`;
+JANGAN tambahkan teks apa pun di luar objek JSON.`;
 
       const response = await generateContentWithFallback({
         model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           systemInstruction:
-            'Anda adalah generator Modul Ajar Pembelajaran Mendalam Kurikulum Nasional RI. Wajib keluarkan SATU objek JSON valid yang memuat seluruh kunci: informasiUmum, ayatAlQuran, kompetensiAwal, dimensiProfilLulusan, profilPelajarPancasila, capaianPembelajaran, lintasDisiplinIlmu, kerangkaPembelajaran, saranaPrasarana, targetPesertaDidik, modelPembelajaran, tujuanPembelajaran, pemahamanBermakna, pertanyaanPemantik, pengalamanBelajarMendalam, kegiatanPembelajaran, asesmen, diferensiasi, remedial, pengayaan, refleksiGuru, refleksiPesertaDidik, dan lampiran. Jangan pernah menghilangkan informasiUmum.',
+            'Anda adalah generator Modul Ajar resmi SMP Islam Modern Al Fakhir (Kurikulum Nasional / Pembelajaran Mendalam). Wajib keluarkan SATU objek JSON valid yang memuat lengkap: informasiUmum, kompetensiAwal, materiDetail, dimensiProfilDetail, elemenCp, capaianPembelajaran, lintasDisiplinIlmu, tujuanPembelajaran, tujuanPembelajaranInklusi, kktpRegular, kemitraanPembelajaran, kerangkaPembelajaran, integrasiIslamiList, pengalamanPerPertemuan (minimal 3 pertemuan PJBL), tabelAsesmen (3 baris), rubrikSkorList (5 aspek), rencanaRemedialPengayaan (7 komponen), penyesuaianAsesmenInklusi, refleksiGuruList, refleksiSiswaRegulerList, dan refleksiSiswaInklusi. Semua konten harus 100% konsisten dengan mata pelajaran dan topik yang diminta.',
           responseMimeType: 'application/json'
         }
       });

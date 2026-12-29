@@ -80,6 +80,7 @@ import {
   AtpData,
 } from '../lib/atpHelper';
 import {
+  buildOfficialModulAjarHtml,
   formatModulAjarToPlainText,
   formatModulJudul,
   isCompleteModulJsonData,
@@ -1892,142 +1893,47 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
       `;
     } else if (shouldRenderStructuredModul(activeDoc)) {
       const q = resolveModulAjar(activeDoc);
-      const ayat = resolveModulAyat(q, activeDoc.mataPelajaran, q.informasiUmum.materi);
-      const dimensiList = (q.dimensiProfilLulusan && q.dimensiProfilLulusan.length > 0)
-        ? q.dimensiProfilLulusan
-        : (q.profilPelajarPancasila || []);
-      const prinsipList = q.pengalamanBelajarMendalam?.prinsipPembelajaran?.length
-        ? q.pengalamanBelajarMendalam.prinsipPembelajaran
-        : PRINSIP_PEMBELAJARAN_MENDALAM;
-
-      finalHtmlContent = `
-        <div class="section-header">A. INFORMASI UMUM</div>
-        <table>
-          <tr><td class="label-cell">Nama Penyusun</td><td class="val-cell">${q.informasiUmum.namaPenyusun || activeDoc.guruNama}</td></tr>
-          <tr><td class="label-cell">Nama Sekolah</td><td class="val-cell">${q.informasiUmum.namaSekolah}</td></tr>
-          <tr><td class="label-cell">Mata Pelajaran</td><td class="val-cell">${q.informasiUmum.mataPelajaran}</td></tr>
-          <tr><td class="label-cell">Fase / Kelas</td><td class="val-cell">Fase ${q.informasiUmum.fase} / Kelas ${q.informasiUmum.kelas}</td></tr>
-          <tr><td class="label-cell">Semester</td><td class="val-cell">${q.informasiUmum.semester}</td></tr>
-          <tr><td class="label-cell">Tahun Ajaran</td><td class="val-cell">${q.informasiUmum.tahunAjaran}</td></tr>
-          <tr><td class="label-cell">Alokasi Waktu</td><td class="val-cell">${q.informasiUmum.alokasiWaktu}</td></tr>
-          <tr><td class="label-cell">Materi Pokok</td><td class="val-cell"><b>${q.informasiUmum.materi}</b></td></tr>
-        </table>
-
-        <div class="section-header" style="background-color: #D9EAD3; color: #14532D;">INTEGRASI AYAT AL-QUR'AN SESUAI MATERI (${ayat.surahAyat})</div>
-        <div style="padding: 12px; border: 1.5px solid #15803D; background-color: #F0FDF4; margin-bottom: 12px;">
-          <div dir="rtl" style="font-family: 'Traditional Arabic', 'Times New Roman', serif; font-size: 16pt; line-height: 1.8; text-align: right; color: #064E3B; margin-bottom: 8px;">${ayat.teksArab}</div>
-          <p style="margin: 4px 0;"><b>Artinya (${ayat.surahAyat}):</b> <i>"${ayat.terjemahan}"</i></p>
-          <p style="margin: 6px 0 0 0;"><b>Tadabbur &amp; Relevansi Materi:</b> ${(ayat.kaitanMateri || '-').replace(/\n/g, '<br/>')}</p>
-        </div>
-
-        <div class="section-header">B. IDENTIFIKASI KESIAPAN &amp; KOMPETENSI AWAL</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">${(q.kompetensiAwal || '-').replace(/\n/g, '<br/>')}</div>
-
-        <div class="section-header">C. 8 DIMENSI PROFIL LULUSAN (PEMBELAJARAN MENDALAM)</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">
-          <ul>
-            ${dimensiList.map((p: string) => `<li>${p}</li>`).join('') || '<li>-</li>'}
-          </ul>
-        </div>
-
-        <div class="section-header">D. SARANA DAN PRASARANA</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">
-          <ul>
-            ${(q.saranaPrasarana || []).map((s: string) => `<li>${s}</li>`).join('') || '<li>-</li>'}
-          </ul>
-        </div>
-
-        <div class="section-header">E. TARGET PESERTA DIDIK</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">Target: <b>${q.targetPesertaDidik || 'Reguler'}</b></div>
-
-        <div class="section-header">F. DESAIN &amp; KERANGKA PEMBELAJARAN MENDALAM</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">
-          <p><b>Model Pembelajaran:</b> ${q.modelPembelajaran || 'Problem Based Learning (Pembelajaran Mendalam)'}</p>
-          ${q.capaianPembelajaran ? `<p><b>Capaian Pembelajaran (CP):</b> ${q.capaianPembelajaran.replace(/\n/g, '<br/>')}</p>` : ''}
-          ${q.lintasDisiplinIlmu ? `<p><b>Lintas Disiplin Ilmu:</b> ${q.lintasDisiplinIlmu.replace(/\n/g, '<br/>')}</p>` : ''}
-          ${q.kerangkaPembelajaran ? `
-            <p><b>1. Praktik Pedagogis:</b> ${q.kerangkaPembelajaran.praktikPedagogis || '-'}</p>
-            <p><b>2. Kemitraan Pembelajaran:</b> ${q.kerangkaPembelajaran.kemitraanPembelajaran || '-'}</p>
-            <p><b>3. Lingkungan Pembelajaran:</b> ${q.kerangkaPembelajaran.lingkunganPembelajaran || '-'}</p>
-            <p><b>4. Pemanfaatan Digital:</b> ${q.kerangkaPembelajaran.pemanfaatanDigital || '-'}</p>
-          ` : ''}
-        </div>
-
-        <div class="section-header">G. TUJUAN PEMBELAJARAN</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">
-          <ol>
-            ${(q.tujuanPembelajaran || []).map((tp: string) => `<li>${tp}</li>`).join('') || '<li>-</li>'}
-          </ol>
-        </div>
-
-        <div class="section-header">H. PEMAHAMAN BERMAKNA</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">${(q.pemahamanBermakna || '-').replace(/\n/g, '<br/>')}</div>
-
-        <div class="section-header">I. PERTANYAAN PEMANTIK</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">
-          <ul>
-            ${(q.pertanyaanPemantik || []).map((pp: string) => `<li>${pp}</li>`).join('') || '<li>-</li>'}
-          </ul>
-        </div>
-
-        <div class="section-header">J. PENGALAMAN BELAJAR MENDALAM &amp; KEGIATAN PEMBELAJARAN</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">
-          <p><b>Prinsip Pembelajaran Mendalam:</b> ${prinsipList.join(' • ')}</p>
-          ${q.pengalamanBelajarMendalam ? `
-            <p><b>• Tahap Memahami:</b> ${(q.pengalamanBelajarMendalam.memahami || '-').replace(/\n/g, '<br/>')}</p>
-            <p><b>• Tahap Mengaplikasi:</b> ${(q.pengalamanBelajarMendalam.mengaplikasi || '-').replace(/\n/g, '<br/>')}</p>
-            <p><b>• Tahap Merefleksi:</b> ${(q.pengalamanBelajarMendalam.merefleksi || '-').replace(/\n/g, '<br/>')}</p>
-            <hr/>
-          ` : ''}
-          <p><b>1. Pendahuluan (${q.kegiatanPembelajaran.pendahuluan.durasi || '15 Menit'}):</b></p>
-          <p>${(q.kegiatanPembelajaran.pendahuluan.deskripsi || '-').replace(/\n/g, '<br/>')}</p>
-          
-          <p><b>2. Kegiatan Inti (${q.kegiatanPembelajaran.inti.durasi || '50 Menit'}):</b></p>
-          <p>${(q.kegiatanPembelajaran.inti.deskripsi || '-').replace(/\n/g, '<br/>')}</p>
-
-          <p><b>3. Penutup (${q.kegiatanPembelajaran.penutup.durasi || '15 Menit'}):</b></p>
-          <p>${(q.kegiatanPembelajaran.penutup.deskripsi || '-').replace(/\n/g, '<br/>')}</p>
-        </div>
-
-        <div class="section-header">K. ASESMEN PEMBELAJARAN</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">
-          <p><b>Asesmen Awal (Diagnostik):</b> ${(q.asesmen.diagnostik || '-').replace(/\n/g, '<br/>')}</p>
-          <p><b>Asesmen Proses (Formatif):</b> ${(q.asesmen.formatif || '-').replace(/\n/g, '<br/>')}</p>
-          <p><b>Asesmen Akhir (Sumatif):</b> ${(q.asesmen.sumatif || '-').replace(/\n/g, '<br/>')}</p>
-          <p><b>Teknik Asesmen:</b> ${q.asesmen.teknik || '-'}</p>
-          <p><b>Instrumen:</b> ${q.asesmen.instrumen || '-'}</p>
-          <p><b>Rubrik Penilaian:</b> ${(q.asesmen.rubrik || '-').replace(/\n/g, '<br/>')}</p>
-          <p><b>Kriteria Penilaian:</b> ${(q.asesmen.kriteriaPenilaian || '-').replace(/\n/g, '<br/>')}</p>
-        </div>
-
-        <div class="section-header">L. DIFERENSIASI &amp; INKLUSI PEMBELAJARAN</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">
-          <p><b>Diferensiasi Konten:</b> ${(q.diferensiasi.konten || '-').replace(/\n/g, '<br/>')}</p>
-          <p><b>Diferensiasi Proses:</b> ${(q.diferensiasi.proses || '-').replace(/\n/g, '<br/>')}</p>
-          <p><b>Diferensiasi Produk:</b> ${(q.diferensiasi.produk || '-').replace(/\n/g, '<br/>')}</p>
-        </div>
-
-        <div class="section-header">M. REMEDIAL</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">${(q.remedial || '-').replace(/\n/g, '<br/>')}</div>
-
-        <div class="section-header">N. PENGAYAAN</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">${(q.pengayaan || '-').replace(/\n/g, '<br/>')}</div>
-
-        <div class="section-header">O. REFLEKSI GURU</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">${(q.refleksiGuru || '-').replace(/\n/g, '<br/>')}</div>
-
-        <div class="section-header">P. REFLEKSI PESERTA DIDIK</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">${(q.refleksiPesertaDidik || '-').replace(/\n/g, '<br/>')}</div>
-
-        <div class="section-header">Q. LAMPIRAN</div>
-        <div style="padding: 10px; border: 1px solid #000; margin-bottom: 10px;">
-          <p><b>LKPD:</b> ${(q.lampiran.lkpd || '-').replace(/\n/g, '<br/>')}</p>
-          <p><b>Bahan Bacaan Guru &amp; Peserta Didik:</b> ${(q.lampiran.bahanBacaan || '-').replace(/\n/g, '<br/>')}</p>
-          <p><b>Rubrik Penilaian:</b> ${(q.lampiran.rubrik || '-').replace(/\n/g, '<br/>')}</p>
-          <p><b>Instrumen Asesmen:</b> ${(q.lampiran.instrumenAsesmen || '-').replace(/\n/g, '<br/>')}</p>
-          <p><b>Daftar Pustaka:</b> ${(q.lampiran.daftarPustaka || '-').replace(/\n/g, '<br/>')}</p>
-        </div>
+      const modulDocHtml = buildOfficialModulAjarHtml(q, {
+        logoUrl: schoolSettings?.logoUrl || undefined,
+        schoolName: schoolSettings?.namaSekolah || q.informasiUmum.namaSekolah || 'SMP Islam Modern Al Fakhir',
+        city: schoolSettings?.kotaKabupaten || 'Sawangan',
+        dateLabel: new Date(activeDoc.tanggalInput || Date.now()).toLocaleDateString('id-ID', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        }),
+        principalName,
+        principalNip,
+        teacherName: q.informasiUmum.namaPenyusun || activeDoc.guruNama,
+        teacherNip: docGuruNip,
+        isWord: true,
+      });
+      const wordHtml = `
+        <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+        <head>
+          <meta charset="utf-8" />
+          <title>${activeDoc.judul}</title>
+          <style>
+            @page { size: A4; margin: 1.2cm; }
+            body { font-family: 'Times New Roman', 'Arial', serif; font-size: 9pt; line-height: 1.35; color: #000000; margin: 0; padding: 0; }
+            table { border-collapse: collapse; }
+            thead { display: table-header-group; }
+            tr { page-break-inside: avoid; }
+            p, ol, ul { margin-top: 2px; margin-bottom: 4px; }
+          </style>
+        </head>
+        <body>
+          ${modulDocHtml}
+        </body>
+        </html>
       `;
+      const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${activeDoc.judul.replace(/[^a-zA-Z0-9_-]/g, '_')}.doc`;
+      a.click();
+      return;
     } else {
       // Process content: Replace section headers with styled divs
       let processedContent = text;
@@ -2214,6 +2120,61 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
     // Find teacher of active document in guruList to get their actual NIP / NUPTK
     const docGuru = guruList?.find(g => g.nama.toLowerCase() === activeDoc.guruNama.toLowerCase());
     const docGuruNip = docGuru ? (docGuru.nip || '-') : '-';
+
+    if (shouldRenderStructuredModul(activeDoc)) {
+      const q = resolveModulAjar(activeDoc);
+      const modulHtml = buildOfficialModulAjarHtml(q, {
+        logoUrl: schoolSettings?.logoUrl || undefined,
+        schoolName: schoolSettings?.namaSekolah || q.informasiUmum.namaSekolah || 'SMP Islam Modern Al Fakhir',
+        city: schoolSettings?.kotaKabupaten || 'Sawangan',
+        dateLabel: new Date(activeDoc.tanggalInput || Date.now()).toLocaleDateString('id-ID', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        }),
+        principalName,
+        principalNip,
+        teacherName: q.informasiUmum.namaPenyusun || activeDoc.guruNama,
+        teacherNip: docGuruNip,
+        isWord: false,
+      });
+      doc.write(`
+        <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>${activeDoc.judul}</title>
+          <style>
+            @page { size: A4; margin: 12mm; }
+            body {
+              font-family: 'Times New Roman', 'Arial', serif;
+              color: #000000;
+              line-height: 1.35;
+              margin: 0;
+              padding: 0;
+              background-color: #ffffff;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+              orphans: 2;
+              widows: 2;
+            }
+            * {
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+              box-sizing: border-box;
+            }
+            table { page-break-inside: auto; break-inside: auto; }
+            thead { display: table-header-group; }
+            tr { page-break-inside: avoid; break-inside: avoid; }
+            li { page-break-inside: avoid; break-inside: avoid; }
+          </style>
+        </head>
+        <body>
+          ${modulHtml}
+        </body>
+        </html>
+      `);
+      return;
+    }
 
     doc.write(`
       <html>
@@ -6002,255 +5963,409 @@ NIP: ${principalNipVal.padEnd(37, ' ')}NIP: ${teacherNip}`;
                 );
               })() : shouldRenderStructuredModul(activeDoc) && !isEditingActiveDoc ? (() => {
                 const q = resolveModulAjar(activeDoc);
-                const ayat = resolveModulAyat(q, activeDoc.mataPelajaran, q.informasiUmum.materi);
-                const dimensiList = (q.dimensiProfilLulusan && q.dimensiProfilLulusan.length > 0)
-                  ? q.dimensiProfilLulusan
-                  : (q.profilPelajarPancasila || []);
-                const prinsipList = q.pengalamanBelajarMendalam?.prinsipPembelajaran?.length
-                  ? q.pengalamanBelajarMendalam.prinsipPembelajaran
-                  : PRINSIP_PEMBELAJARAN_MENDALAM;
+                const docGuru = guruList?.find(g => g.nama.toLowerCase() === activeDoc.guruNama.toLowerCase());
+                const docGuruNip = docGuru ? (docGuru.nip || '-') : '-';
+                const schoolNameDisplay = schoolSettings?.namaSekolah || q.informasiUmum.namaSekolah || 'SMP Islam Modern Al Fakhir';
+                const tahunLabel = (q.informasiUmum.tahunAjaran || '2026/2027').replace(/\s*\/\s*/, ' / ');
+                const tahunDash = (q.informasiUmum.tahunAjaran || '2026/2027').replace(/\s*\/\s*/, '-');
+                const semesterDisplay = (q.informasiUmum.semester || '').toLowerCase().includes('genap') || (q.informasiUmum.semester || '').toLowerCase().includes('ii') ? 'II (Genap)' : 'I (Ganjil)';
+                const inklusiRows = q.dataPesertaDidikInklusi && q.dataPesertaDidikInklusi.length > 0 ? q.dataPesertaDidikInklusi : [{ nama: '', jenisKebutuhanKhusus: '', karakteristikBelajar: '', akomodasi: '', pendamping: '' }, { nama: '', jenisKebutuhanKhusus: '', karakteristikBelajar: '', akomodasi: '', pendamping: '' }, { nama: '', jenisKebutuhanKhusus: '', karakteristikBelajar: '', akomodasi: '', pendamping: '' }];
+                const dimensiDetail = q.dimensiProfilDetail && q.dimensiProfilDetail.length > 0 ? q.dimensiProfilDetail : (q.dimensiProfilLulusan || []).map((d) => ({ dimensi: d, deskripsi: '' }));
+                const kktpReg = q.kktpRegular || [];
+                const kktpInklusi = q.kktpInklusi && q.kktpInklusi.length > 0 ? q.kktpInklusi : [{ namaKebutuhan: '', kktpDisesuaikan: '', targetSolo: '' }, { namaKebutuhan: '', kktpDisesuaikan: '', targetSolo: '' }, { namaKebutuhan: '', kktpDisesuaikan: '', targetSolo: '' }];
+                const integrasiList = q.integrasiIslamiList && q.integrasiIslamiList.length > 0 ? q.integrasiIslamiList : (() => { const a = resolveModulAyat(q, activeDoc.mataPelajaran, q.informasiUmum.materi); return [{ sumber: a.surahAyat, teksArab: a.teksArab, terjemahan: a.terjemahan }]; })();
+                const meetings = q.pengalamanPerPertemuan || [];
+                const tabelAsesmen = q.tabelAsesmen || [];
+                const rubrikList = q.rubrikSkorList || [];
+                const remedialList = q.rencanaRemedialPengayaan || [];
+                const penyesuaianList = q.penyesuaianAsesmenInklusi || [];
+                const refGuru = q.refleksiGuruList || [];
+                const refSiswa = q.refleksiSiswaRegulerList || [];
+                const letters = 'abcdefghijklm';
+                const cityLabel = schoolSettings?.kotaKabupaten || 'Sawangan';
+                const dateLabel = new Date(activeDoc.tanggalInput || Date.now()).toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
+                const teacherDisplay = q.informasiUmum.namaPenyusun || activeDoc.guruNama;
 
                 return (
-                <div className="p-8 space-y-8 bg-white min-h-full">
-                  {/* A. INFORMASI UMUM */}
-                  <div className="space-y-4">
-                    <h4 className="text-lg font-black text-slate-900 border-b-2 border-emerald-500 pb-1 inline-block">A. INFORMASI UMUM</h4>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                      <p><span className="font-bold text-slate-500 uppercase tracking-tighter">Penyusun:</span> {q.informasiUmum.namaPenyusun || activeDoc.guruNama}</p>
-                      <p><span className="font-bold text-slate-500 uppercase tracking-tighter">Sekolah:</span> {q.informasiUmum.namaSekolah}</p>
-                      <p><span className="font-bold text-slate-500 uppercase tracking-tighter">Mapel:</span> {q.informasiUmum.mataPelajaran}</p>
-                      <p><span className="font-bold text-slate-500 uppercase tracking-tighter">Kelas/Fase:</span> {q.informasiUmum.kelas} / Fase {q.informasiUmum.fase}</p>
-                      <p><span className="font-bold text-slate-500 uppercase tracking-tighter">Materi:</span> {q.informasiUmum.materi}</p>
-                      <p><span className="font-bold text-slate-500 uppercase tracking-tighter">Waktu:</span> {q.informasiUmum.alokasiWaktu}</p>
+                <div className="p-6 md:p-8 bg-white text-black min-h-full font-serif text-[12px] leading-relaxed">
+                  {/* KOP RESMI MODUL AJAR */}
+                  <div className="flex items-center justify-between gap-4 pb-2 border-b-[3px] border-black mb-3">
+                    <div className="w-20 shrink-0 flex items-center justify-start">
+                      {schoolSettings?.logoUrl ? (
+                        <img src={schoolSettings.logoUrl} alt="Logo" className="h-14 w-auto object-contain" />
+                      ) : null}
                     </div>
+                    <div className="flex-1 text-center">
+                      <div className="text-[15px] font-bold tracking-wide">MODUL AJAR</div>
+                      <div className="text-[14px] font-bold uppercase">{schoolNameDisplay}</div>
+                      <div className="text-[13px] font-bold">TAHUN AJARAN {tahunLabel}</div>
+                    </div>
+                    <div className="w-20 shrink-0" />
                   </div>
 
-                  {/* INTEGRASI AYAT AL-QUR'AN SESUAI MATERI */}
-                  <div className="p-6 rounded-2xl bg-gradient-to-br from-emerald-50 via-teal-50/60 to-white border-2 border-emerald-200 space-y-4 shadow-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
-                          <BookMarked className="w-4 h-4" />
+                  {/* A. IDENTITAS */}
+                  <div>
+                    <div className="border border-black">
+                      <div className="bg-[#70AD47] text-black font-bold text-[12.5px] px-2.5 py-1 border-b border-black uppercase">A. IDENTITAS</div>
+                      <table className="w-full border-collapse">
+                      <tbody>
+                        {[
+                          ['Nama Penyusun', teacherDisplay],
+                          ['Nama Sekolah', schoolNameDisplay],
+                          ['Mata Pelajaran', q.informasiUmum.mataPelajaran],
+                          ['Fase/Kelas', `${q.informasiUmum.fase}/${q.informasiUmum.kelas}`],
+                          ['Semester', semesterDisplay],
+                          ['Materi Pokok', q.informasiUmum.materi],
+                          ['Alokasi Waktu', q.informasiUmum.alokasiWaktu],
+                          ['Tahun Pelajaran', tahunDash],
+                        ].map(([label, val], idx, arr) => (
+                          <tr key={label}>
+                            <td className={`bg-[#FFFF00] font-bold w-[32%] px-2.5 py-1 border-r border-black ${idx < arr.length - 1 ? 'border-b border-black' : ''}`}>{label}</td>
+                            <td className={`bg-white w-[68%] px-2.5 py-1 ${idx < arr.length - 1 ? 'border-b border-black' : ''}`}>{val}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    </div>
+
+                    {/* B. IDENTIFIKASI */}
+                    <div className="bg-[#70AD47] text-black font-bold text-[12.5px] px-2.5 py-1 border border-black mt-3 uppercase">B. IDENTIFIKASI</div>
+                    <div className="px-1 py-2.5 space-y-3">
+                      <div>
+                        <p className="font-bold">1. Murid</p>
+                        <p className="pl-3 text-justify whitespace-pre-wrap">{q.kompetensiAwal || '-'}</p>
+                        <p className="font-bold italic pl-3 mt-2.5">Data Peserta Didik Inklusi</p>
+                        <p className="pl-3 text-justify mb-1.5">
+                          Berikut data rinci peserta didik berkebutuhan khusus di kelas {q.informasiUmum.kelas} beserta bentuk akomodasi pembelajaran (<i>differentiated instruction</i>) yang diterapkan pada modul ini, mengacu pada prinsip pendidikan inklusif.
+                        </p>
+                        <div className="overflow-x-auto pl-3">
+                          <table className="w-full border-collapse border border-black text-[11px]">
+                            <thead>
+                              <tr className="bg-[#B4C6E7]">
+                                <th className="border border-black px-1.5 py-1 w-[5%] text-center">No</th>
+                                <th className="border border-black px-1.5 py-1 w-[19%] text-center">Nama</th>
+                                <th className="border border-black px-1.5 py-1 w-[18%] text-center">Jenis Kebutuhan Khusus</th>
+                                <th className="border border-black px-1.5 py-1 w-[20%] text-center">Karakteristik Belajar</th>
+                                <th className="border border-black px-1.5 py-1 w-[23%] text-center">Akomodasi / Modifikasi Pembelajaran</th>
+                                <th className="border border-black px-1.5 py-1 w-[15%] text-center">Pendamping</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {inklusiRows.map((row, idx) => (
+                                <tr key={idx}>
+                                  <td className="border border-black px-1.5 py-1 text-center h-6">{idx + 1}</td>
+                                  <td className="border border-black px-1.5 py-1">{row.nama}</td>
+                                  <td className="border border-black px-1.5 py-1">{row.jenisKebutuhanKhusus}</td>
+                                  <td className="border border-black px-1.5 py-1">{row.karakteristikBelajar}</td>
+                                  <td className="border border-black px-1.5 py-1">{row.akomodasi}</td>
+                                  <td className="border border-black px-1.5 py-1">{row.pendamping}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      <div>
+                        <p className="font-bold">2. Materi</p>
+                        <p className="pl-3 text-justify"><span className="font-bold">Materi:</span> {q.materiDetail || q.informasiUmum.materi}</p>
+                      </div>
+
+                      <div>
+                        <p className="font-bold">3. Dimensi Profil Lulusan</p>
+                        <p className="pl-3 mb-0.5">Delapan Dimensi Profil Lulusan</p>
+                        <div className="pl-3 space-y-0.5">
+                          {dimensiDetail.map((item, idx) => (
+                            <div key={idx} className="flex gap-1.5 text-justify">
+                              <span className="w-4 shrink-0">{letters[idx] || '-'}.</span>
+                              <span><span className="font-bold">{item.dimensi}:</span> {item.deskripsi}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* C. DESAIN PEMBELAJARAN */}
+                    <div className="bg-[#70AD47] text-black font-bold text-[12.5px] px-2.5 py-1 border border-black mt-3 uppercase">C. DESAIN PEMBELAJARAN</div>
+                    <div className="px-1 py-2.5 space-y-2.5">
+                      <p className="font-bold">1. Capaian Pembelajaran:</p>
+                      <div className="pl-4 space-y-2">
+                        <div className="text-justify">
+                          <p className="font-bold">a. Elemen: {q.elemenCp || '-'}</p>
+                          <p className="whitespace-pre-wrap">{q.capaianPembelajaran || '-'}</p>
+                        </div>
+                        <p className="text-justify"><span className="font-bold">b. Lintas Disiplin Ilmu:</span> {q.lintasDisiplinIlmu || '-'}</p>
+                        <div className="text-justify">
+                          <p><span className="font-bold">c. Tujuan Pembelajaran:</span> {(q.tujuanPembelajaran || []).join('; ')}</p>
+                          <div className="pl-3 mt-1.5">
+                            <p className="font-bold italic">Terdiferensiasi (Peserta Didik Inklusi)</p>
+                            <p>{q.tujuanPembelajaranInklusi || '-'}</p>
+                          </div>
+                        </div>
+
+                        <div>
+                          <p className="font-bold">d. KKTP:</p>
+                          <div className="pl-3 space-y-1.5">
+                            <p className="font-bold">Regular :</p>
+                            <ol className="list-decimal list-inside space-y-0.5">
+                              {kktpReg.map((item, idx) => (
+                                <li key={idx}>{item.deskripsi} (<span className="font-bold">{item.levelSolo}</span>)</li>
+                              ))}
+                            </ol>
+
+                            <p className="font-bold italic pt-1">Terdiferensiasi (Peserta Didik Inklusi)</p>
+                            <div className="overflow-x-auto">
+                              <table className="w-full border-collapse border border-black text-[11px]">
+                                <thead>
+                                  <tr className="bg-[#B4C6E7]">
+                                    <th className="border border-black px-2 py-1 w-[32%] text-center">Nama / Kebutuhan Khusus</th>
+                                    <th className="border border-black px-2 py-1 w-[46%] text-center">KKTP yang Disesuaikan</th>
+                                    <th className="border border-black px-2 py-1 w-[22%] text-center">Target Level SOLO</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {kktpInklusi.map((r, idx) => (
+                                    <tr key={idx}>
+                                      <td className="border border-black px-2 py-1 h-6">{r.namaKebutuhan}</td>
+                                      <td className="border border-black px-2 py-1">{r.kktpDisesuaikan}</td>
+                                      <td className="border border-black px-2 py-1">{r.targetSolo}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                            <p className="text-[11px] italic">Catatan: KKTP terdiferensiasi bersifat individual dan dapat disesuaikan kembali oleh guru berdasarkan perkembangan peserta didik serta rekomendasi Guru Pendamping.</p>
+                          </div>
+                        </div>
+
+                        <p><span className="font-bold">e. Topik Pembelajaran :</span> {q.informasiUmum.materi}</p>
+                        <div>
+                          <p><span className="font-bold">f. Praktik Pedagogis :</span> {q.kerangkaPembelajaran?.praktikPedagogis || q.modelPembelajaran}</p>
+                          <p className="pl-4 italic">Kemitraan Pembelajaran: <span className="not-italic">{q.kemitraanPembelajaran || q.kerangkaPembelajaran?.kemitraanPembelajaran || '-'}</span></p>
+                        </div>
+                        <p><span className="font-bold">g. Lingkungan Pembelajaran :</span> {q.kerangkaPembelajaran?.lingkunganPembelajaran || '-'}</p>
+                        <p><span className="font-bold">h. Pemanfaatan Digital :</span> {q.kerangkaPembelajaran?.pemanfaatanDigital || '-'}</p>
+
+                        <div>
+                          <p className="font-bold mb-1.5">i. Integrasi Nilai Islami dalam Pembelajaran</p>
+                          <div className="pl-3 space-y-3">
+                            {integrasiList.map((it, idx) => (
+                              <div key={idx} className="space-y-1">
+                                <p className="font-bold italic text-[11.5px]">{it.sumber}</p>
+                                <p dir="rtl" className="text-right text-[20px] leading-[2] font-serif">{it.teksArab}</p>
+                                <p className="text-justify text-[11.5px]">Artinya (ringkas): {it.terjemahan}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* D. PENGALAMAN BELAJAR */}
+                    <div className="bg-[#70AD47] text-black font-bold text-[12.5px] px-2.5 py-1 border border-black mt-3 uppercase">D. PENGALAMAN BELAJAR</div>
+                    <div className="space-y-3">
+                      {meetings.map((p, idx) => (
+                        <div key={idx} className="px-1 py-2.5 space-y-2">
+                          <p className="font-bold underline">{p.labelPertemuan}</p>
+                          <div>
+                            <p className="font-bold">1. Pendahuluan</p>
+                            <ol className="list-decimal list-outside pl-8 space-y-0.5 text-justify">
+                              {p.pendahuluan.map((s, i) => <li key={i}>{s}</li>)}
+                            </ol>
+                          </div>
+                          <div>
+                            <p className="font-bold">2. Kegiatan Awal</p>
+                            <p className="font-bold italic pl-4">Memahami</p>
+                            <ol className="list-decimal list-outside pl-8 space-y-0.5 text-justify">
+                              {p.kegiatanAwalMemahami.map((s, i) => <li key={i}>{s}</li>)}
+                            </ol>
+                          </div>
+                          <div>
+                            <p className="font-bold">3. Kegiatan Inti</p>
+                            <div className="pl-4 space-y-1.5">
+                              <p className="font-bold italic">Mengaplikasi (bermakna)</p>
+                              {p.proyekJudul && <p><span className="font-bold">Proyek:</span> &ldquo;{p.proyekJudul}&rdquo;</p>}
+                              {p.pertanyaanMendasar && p.pertanyaanMendasar.length > 0 && (
+                                <div>
+                                  <p className="font-bold italic">Pertanyaan Mendasar (Proyek apa yang akan dibuat)</p>
+                                  <ol className="list-decimal list-outside pl-4 space-y-0.5 text-justify">{p.pertanyaanMendasar.map((s, i) => <li key={i}>{s}</li>)}</ol>
+                                </div>
+                              )}
+                              {p.mendesainProyek && p.mendesainProyek.length > 0 && (
+                                <div>
+                                  <p className="font-bold italic">Mendesain Proyek</p>
+                                  <ol className="list-decimal list-outside pl-4 space-y-0.5 text-justify">{p.mendesainProyek.map((s, i) => <li key={i}>{s}</li>)}</ol>
+                                </div>
+                              )}
+                              {p.menyusunJadwal && p.menyusunJadwal.length > 0 && (
+                                <div>
+                                  <p className="font-bold italic">Menyusun Jadwal</p>
+                                  <ol className="list-decimal list-outside pl-4 space-y-0.5 text-justify">{p.menyusunJadwal.map((s, i) => <li key={i}>{s}</li>)}</ol>
+                                </div>
+                              )}
+                              {p.memantauProyek && p.memantauProyek.length > 0 && (
+                                <div>
+                                  <p className="font-bold italic">Memantau Kemajuan Proyek</p>
+                                  <ol className="list-decimal list-outside pl-4 space-y-0.5 text-justify">{p.memantauProyek.map((s, i) => <li key={i}>{s}</li>)}</ol>
+                                </div>
+                              )}
+                              {p.menilaiHasilProyek && p.menilaiHasilProyek.length > 0 && (
+                                <div>
+                                  <p className="font-bold italic">Menilai Hasil Proyek</p>
+                                  <ol className="list-decimal list-outside pl-4 space-y-0.5 text-justify">{p.menilaiHasilProyek.map((s, i) => <li key={i}>{s}</li>)}</ol>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div>
+                            <p className="font-bold">4. Penutup</p>
+                            <div className="pl-4 space-y-0.5">
+                              <p className="font-bold italic">Merefleksi — Evaluasi Pengalaman Belajar</p>
+                              <ol className="list-decimal list-outside pl-4 space-y-0.5 text-justify">
+                                {(p.penutupRefleksi || []).map((s, i) => <li key={i}>{s}</li>)}
+                              </ol>
+                              {p.tindakLanjut && <p><span className="font-bold">Tindak Lanjut:</span> {p.tindakLanjut}</p>}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* E. ASESMEN */}
+                    <div className="bg-[#70AD47] text-black font-bold text-[12.5px] px-2.5 py-1 border border-black mt-3 uppercase">E. ASESMEN</div>
+                    <div className="px-1 py-2.5 space-y-4">
+                      <div className="overflow-x-auto">
+                        <table className="w-full border-collapse border border-black text-[11px]">
+                          <thead>
+                            <tr className="bg-[#B4C6E7]">
+                              <th className="border border-black px-2 py-1 w-[14%] text-center">Jenis Asesmen</th>
+                              <th className="border border-black px-2 py-1 w-[12%] text-center">Teknik</th>
+                              <th className="border border-black px-2 py-1 w-[13%] text-center">Bentuk</th>
+                              <th className="border border-black px-2 py-1 w-[22%] text-center">Contoh Instrumen</th>
+                              <th className="border border-black px-2 py-1 w-[22%] text-center">Rubrik</th>
+                              <th className="border border-black px-2 py-1 w-[17%] text-center">Pedoman Penskoran</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {tabelAsesmen.map((row, idx) => (
+                              <tr key={idx}>
+                                <td className="border border-black px-2 py-1 font-bold align-top">{row.jenisAsesmen}</td>
+                                <td className="border border-black px-2 py-1 align-top">{row.teknik}</td>
+                                <td className="border border-black px-2 py-1 align-top">{row.bentuk}</td>
+                                <td className="border border-black px-2 py-1 align-top">{row.contohInstrumen}</td>
+                                <td className="border border-black px-2 py-1 align-top">{row.rubrik}</td>
+                                <td className="border border-black px-2 py-1 align-top">{row.pedomanPenskoran}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <div>
+                        <p className="font-bold uppercase mb-1.5">RUBRIK NILAI ASESMEN</p>
+                        <div className="overflow-x-auto">
+                          <table className="w-full border-collapse border border-black text-[11px]">
+                            <thead>
+                              <tr className="bg-[#B4C6E7]">
+                                <th className="border border-black px-2 py-1 w-[20%] text-center">Aspek yang Dinilai</th>
+                                <th className="border border-black px-2 py-1 w-[20%] text-center">Skor 4 (Sangat Baik)</th>
+                                <th className="border border-black px-2 py-1 w-[20%] text-center">Skor 3 (Baik)</th>
+                                <th className="border border-black px-2 py-1 w-[20%] text-center">Skor 2 (Cukup)</th>
+                                <th className="border border-black px-2 py-1 w-[20%] text-center">Skor 1 (Kurang)</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {rubrikList.map((row, idx) => (
+                                <tr key={idx}>
+                                  <td className="border border-black px-2 py-1 font-bold align-top">{row.aspek}</td>
+                                  <td className="border border-black px-2 py-1 align-top">{row.skor4}</td>
+                                  <td className="border border-black px-2 py-1 align-top">{row.skor3}</td>
+                                  <td className="border border-black px-2 py-1 align-top">{row.skor2}</td>
+                                  <td className="border border-black px-2 py-1 align-top">{row.skor1}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      <div>
+                        <p className="font-bold mb-1.5">Rencana Remedial dan Pengayaan</p>
+                        <div className="overflow-x-auto">
+                          <table className="w-full border-collapse border border-black text-[11px]">
+                            <thead>
+                              <tr className="bg-[#B4C6E7]">
+                                <th className="border border-black px-2 py-1 w-[18%] text-center">Komponen</th>
+                                <th className="border border-black px-2 py-1 w-[41%] text-center">Remedial</th>
+                                <th className="border border-black px-2 py-1 w-[41%] text-center">Pengayaan</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {remedialList.map((row, idx) => (
+                                <tr key={idx}>
+                                  <td className="border border-black px-2 py-1 font-bold align-top">{row.komponen}</td>
+                                  <td className="border border-black px-2 py-1 align-top">{row.remedial}</td>
+                                  <td className="border border-black px-2 py-1 align-top">{row.pengayaan}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      <div>
+                        <p className="font-bold mb-1">Penyesuaian Asesmen untuk Peserta Didik Inklusi</p>
+                        <div className="pl-2 space-y-0.5 text-[11.5px]">
+                          {penyesuaianList.map((item, idx) => (
+                            <div key={idx} className="flex gap-1.5">
+                              <span className="w-4 shrink-0">{letters[idx] || '-'}.</span>
+                              <span>{item}</span>
+                            </div>
+                          ))}
+                        </div>
+                        <p className="pl-6 mt-1 italic text-[11px]">Penggunaan media visual – kartu bergambar atau simbol untuk membantu memahami soal.</p>
+                      </div>
+                    </div>
+
+                    {/* F. REFLEKSI */}
+                    <div className="bg-[#70AD47] text-black font-bold text-[12.5px] px-2.5 py-1 border border-black mt-3 uppercase">F. Refleksi</div>
+                    <div className="px-1 py-2.5 space-y-3">
+                      <div>
+                        <p className="font-bold">Refleksi Guru</p>
+                        <ol className="list-decimal list-outside pl-8 space-y-0.5 text-justify">
+                          {refGuru.map((item, i) => <li key={i}>{item}</li>)}
+                        </ol>
+                      </div>
+                      <div>
+                        <p className="font-bold">Refleksi Peserta Didik – Reguler</p>
+                        <ol className="list-decimal list-outside pl-8 space-y-0.5 text-justify">
+                          {refSiswa.map((item, i) => <li key={i}>{item}</li>)}
+                        </ol>
+                      </div>
+                      <div>
+                        <p className="font-bold">Refleksi Peserta Didik – Inklusi</p>
+                        <div className="h-8" />
+                      </div>
+
+                      {/* SIGNATURE BLOCK */}
+                      <div className="grid grid-cols-2 gap-8 pt-6 pb-2 px-2 text-[12px]">
+                        <div>
+                          <p>&nbsp;</p>
+                          <p>Mengetahui,</p>
+                          <p className="font-bold">Kepala Sekolah</p>
+                          <div className="h-14" />
+                          <p className="font-bold underline">{principalName}</p>
                         </div>
                         <div>
-                          <h4 className="text-sm font-black text-emerald-950 uppercase tracking-tight">Integrasi Ayat Al-Qur&apos;an Sesuai Materi</h4>
-                          <p className="text-[11px] font-semibold text-emerald-700">{ayat.surahAyat}</p>
+                          <p>{cityLabel}, {dateLabel}</p>
+                          <p>&nbsp;</p>
+                          <p className="font-bold">Guru Mata Pelajaran</p>
+                          <div className="h-14" />
+                          <p className="font-bold underline">{teacherDisplay}</p>
                         </div>
                       </div>
-                      <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-200">
-                        Tadabbur Pembelajaran Mendalam
-                      </span>
-                    </div>
-
-                    <div
-                      dir="rtl"
-                      className="p-4 rounded-xl bg-white/90 border border-emerald-100 text-right font-serif text-2xl leading-[2.1] text-emerald-950"
-                    >
-                      {ayat.teksArab}
-                    </div>
-
-                    <div className="space-y-2 text-xs">
-                      <p className="text-emerald-900 italic leading-relaxed">
-                        <span className="font-bold not-italic text-emerald-800">Artinya ({ayat.surahAyat}): </span>
-                        &ldquo;{ayat.terjemahan}&rdquo;
-                      </p>
-                      <div className="p-3.5 rounded-xl bg-white border border-emerald-100 text-slate-700 leading-relaxed">
-                        <span className="font-bold text-emerald-800">Tadabbur &amp; Relevansi Materi: </span>
-                        {ayat.kaitanMateri}
-                      </div>
                     </div>
                   </div>
-
-                  {/* B. IDENTIFIKASI KESIAPAN & KOMPETENSI AWAL */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-blue-500 pl-3">B. IDENTIFIKASI KESIAPAN &amp; KOMPETENSI AWAL</h4>
-                    <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">{q.kompetensiAwal || '-'}</p>
-                  </div>
-
-                  {/* C. 8 DIMENSI PROFIL LULUSAN */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-emerald-500 pl-3">C. 8 DIMENSI PROFIL LULUSAN (PEMBELAJARAN MENDALAM)</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {dimensiList.map((p: string) => (
-                        <span key={p} className="px-2.5 py-1 bg-emerald-50 text-emerald-800 text-[11px] font-bold rounded-lg border border-emerald-200">{p}</span>
-                      ))}
-                      {dimensiList.length === 0 && <span className="text-xs text-slate-500 italic">Tidak ada</span>}
-                    </div>
-                  </div>
-
-                  {/* D. SARANA DAN PRASARANA */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-indigo-500 pl-3">D. SARANA DAN PRASARANA</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {q.saranaPrasarana?.map((s: string) => (
-                        <span key={s} className="px-2 py-1 bg-indigo-50 text-indigo-700 text-[10px] font-bold rounded border border-indigo-100">{s}</span>
-                      )) || <span className="text-xs text-slate-500 italic">Tidak ada</span>}
-                    </div>
-                  </div>
-
-                  {/* E. TARGET PESERTA DIDIK */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-rose-500 pl-3">E. TARGET PESERTA DIDIK</h4>
-                    <p className="text-xs text-slate-700 font-medium">Target: <span className="px-2.5 py-1 bg-rose-50 text-rose-700 font-bold rounded-lg text-[10px] border border-rose-100">{q.targetPesertaDidik || 'Reguler'}</span></p>
-                  </div>
-
-                  {/* F. DESAIN & KERANGKA PEMBELAJARAN MENDALAM */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-cyan-500 pl-3">F. DESAIN &amp; KERANGKA PEMBELAJARAN MENDALAM</h4>
-                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-2.5">
-                      <p><span className="font-bold text-slate-700">Model Pembelajaran:</span> <span className="px-2 py-0.5 bg-cyan-50 text-cyan-800 font-bold rounded border border-cyan-200">{q.modelPembelajaran || 'Problem Based Learning (Pembelajaran Mendalam)'}</span></p>
-                      {q.capaianPembelajaran && <p><span className="font-bold text-slate-700">Capaian Pembelajaran (CP):</span> {q.capaianPembelajaran}</p>}
-                      {q.lintasDisiplinIlmu && <p><span className="font-bold text-slate-700">Lintas Disiplin Ilmu:</span> {q.lintasDisiplinIlmu}</p>}
-                      {q.kerangkaPembelajaran && (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-                          <div className="p-3 bg-white rounded-lg border border-slate-200">
-                            <p className="font-bold text-cyan-800 mb-1">1. Praktik Pedagogis</p>
-                            <p className="text-slate-600">{q.kerangkaPembelajaran.praktikPedagogis || '-'}</p>
-                          </div>
-                          <div className="p-3 bg-white rounded-lg border border-slate-200">
-                            <p className="font-bold text-cyan-800 mb-1">2. Kemitraan Pembelajaran</p>
-                            <p className="text-slate-600">{q.kerangkaPembelajaran.kemitraanPembelajaran || '-'}</p>
-                          </div>
-                          <div className="p-3 bg-white rounded-lg border border-slate-200">
-                            <p className="font-bold text-cyan-800 mb-1">3. Lingkungan Pembelajaran</p>
-                            <p className="text-slate-600">{q.kerangkaPembelajaran.lingkunganPembelajaran || '-'}</p>
-                          </div>
-                          <div className="p-3 bg-white rounded-lg border border-slate-200">
-                            <p className="font-bold text-cyan-800 mb-1">4. Pemanfaatan Digital</p>
-                            <p className="text-slate-600">{q.kerangkaPembelajaran.pemanfaatanDigital || '-'}</p>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* G. TUJUAN PEMBELAJARAN */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-purple-500 pl-3">G. TUJUAN PEMBELAJARAN</h4>
-                    <ul className="list-decimal list-inside space-y-1 text-xs text-slate-700">
-                      {q.tujuanPembelajaran?.map((tp: string, i: number) => (
-                        <li key={i}>{tp}</li>
-                      )) || <li className="italic text-slate-400">Tidak ada</li>}
-                    </ul>
-                  </div>
-
-                  {/* H. PEMAHAMAN BERMAKNA */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-violet-500 pl-3">H. PEMAHAMAN BERMAKNA</h4>
-                    <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">{q.pemahamanBermakna || '-'}</p>
-                  </div>
-
-                  {/* I. PERTANYAAN PEMANTIK */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-teal-500 pl-3">I. PERTANYAAN PEMANTIK</h4>
-                    <ul className="list-disc list-inside space-y-1 text-xs text-slate-700">
-                      {q.pertanyaanPemantik?.map((pp: string, i: number) => (
-                        <li key={i}>{pp}</li>
-                      )) || <li className="italic text-slate-400">Tidak ada</li>}
-                    </ul>
-                  </div>
-
-                  {/* J. PENGALAMAN BELAJAR MENDALAM & KEGIATAN PEMBELAJARAN */}
-                  <div className="space-y-4">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-amber-500 pl-3">J. PENGALAMAN BELAJAR MENDALAM &amp; KEGIATAN PEMBELAJARAN</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {prinsipList.map((pr: string) => (
-                        <span key={pr} className="px-2.5 py-1 bg-amber-50 text-amber-800 text-[10px] font-bold rounded-lg border border-amber-200">{pr}</span>
-                      ))}
-                    </div>
-                    {q.pengalamanBelajarMendalam && (
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                        <div className="p-3.5 bg-blue-50/70 rounded-xl border border-blue-200">
-                          <p className="font-bold text-blue-900 mb-1">1. Memahami</p>
-                          <p className="text-slate-700 whitespace-pre-wrap">{q.pengalamanBelajarMendalam.memahami || '-'}</p>
-                        </div>
-                        <div className="p-3.5 bg-emerald-50/70 rounded-xl border border-emerald-200">
-                          <p className="font-bold text-emerald-900 mb-1">2. Mengaplikasi</p>
-                          <p className="text-slate-700 whitespace-pre-wrap">{q.pengalamanBelajarMendalam.mengaplikasi || '-'}</p>
-                        </div>
-                        <div className="p-3.5 bg-purple-50/70 rounded-xl border border-purple-200">
-                          <p className="font-bold text-purple-900 mb-1">3. Merefleksi</p>
-                          <p className="text-slate-700 whitespace-pre-wrap">{q.pengalamanBelajarMendalam.merefleksi || '-'}</p>
-                        </div>
-                      </div>
-                    )}
-                    <div className="space-y-4 text-xs">
-                      <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-                        <p className="font-bold text-slate-800 mb-1">Pendahuluan ({q.kegiatanPembelajaran.pendahuluan.durasi})</p>
-                        <p className="text-slate-600 whitespace-pre-wrap">{q.kegiatanPembelajaran.pendahuluan.deskripsi}</p>
-                      </div>
-                      <div className="p-4 bg-emerald-50/30 rounded-xl border border-emerald-100">
-                        <p className="font-bold text-emerald-800 mb-1">Kegiatan Inti ({q.kegiatanPembelajaran.inti.durasi})</p>
-                        <p className="text-slate-600 whitespace-pre-wrap">{q.kegiatanPembelajaran.inti.deskripsi}</p>
-                      </div>
-                      <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-                        <p className="font-bold text-slate-800 mb-1">Penutup ({q.kegiatanPembelajaran.penutup.durasi})</p>
-                        <p className="text-slate-600 whitespace-pre-wrap">{q.kegiatanPembelajaran.penutup.deskripsi}</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* K. ASESMEN */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-red-500 pl-3">K. ASESMEN PEMBELAJARAN (AWAL, PROSES, AKHIR)</h4>
-                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 text-xs space-y-3">
-                      <p><span className="font-bold text-slate-700">Asesmen Awal (Diagnostik):</span> {q.asesmen.diagnostik || '-'}</p>
-                      <p><span className="font-bold text-slate-700">Asesmen Proses (Formatif):</span> {q.asesmen.formatif || '-'}</p>
-                      <p><span className="font-bold text-slate-700">Asesmen Akhir (Sumatif):</span> {q.asesmen.sumatif || '-'}</p>
-                      <p><span className="font-bold text-slate-700">Teknik:</span> {q.asesmen.teknik || '-'}</p>
-                      <p><span className="font-bold text-slate-700">Instrumen:</span> {q.asesmen.instrumen || '-'}</p>
-                      <p><span className="font-bold text-slate-700">Rubrik:</span> {q.asesmen.rubrik || '-'}</p>
-                      <p><span className="font-bold text-slate-700">Kriteria Penilaian:</span> {q.asesmen.kriteriaPenilaian || '-'}</p>
-                    </div>
-                  </div>
-
-                  {/* L. DIFERENSIASI PEMBELAJARAN */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-orange-500 pl-3">L. DIFERENSIASI &amp; INKLUSI PEMBELAJARAN</h4>
-                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 text-xs space-y-2">
-                      <p><span className="font-bold text-slate-700">Diferensiasi Konten:</span> {q.diferensiasi.konten || '-'}</p>
-                      <p><span className="font-bold text-slate-700">Diferensiasi Proses:</span> {q.diferensiasi.proses || '-'}</p>
-                      <p><span className="font-bold text-slate-700">Diferensiasi Produk:</span> {q.diferensiasi.produk || '-'}</p>
-                    </div>
-                  </div>
-
-                  {/* M. REMEDIAL */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-amber-600 pl-3">M. REMEDIAL</h4>
-                    <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">{q.remedial || '-'}</p>
-                  </div>
-
-                  {/* N. PENGAYAAN */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-green-600 pl-3">N. PENGAYAAN</h4>
-                    <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">{q.pengayaan || '-'}</p>
-                  </div>
-
-                  {/* O. REFLEKSI GURU */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-fuchsia-600 pl-3">O. REFLEKSI GURU</h4>
-                    <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">{q.refleksiGuru || '-'}</p>
-                  </div>
-
-                  {/* P. REFLEKSI PESERTA DIDIK */}
-                  <div className="space-y-3">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-emerald-600 pl-3">P. REFLEKSI PESERTA DIDIK</h4>
-                    <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">{q.refleksiPesertaDidik || '-'}</p>
-                  </div>
-
-                  {/* Q. LAMPIRAN */}
-                  <div className="space-y-3 pb-8">
-                    <h4 className="text-md font-bold text-slate-900 border-l-4 border-slate-600 pl-3">Q. LAMPIRAN</h4>
-                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 text-xs space-y-3">
-                      <p><span className="font-bold text-slate-700">LKPD (Lembar Kerja Peserta Didik):</span> {q.lampiran.lkpd || '-'}</p>
-                      <p><span className="font-bold text-slate-700">Bahan Bacaan Guru &amp; Peserta Didik:</span> {q.lampiran.bahanBacaan || '-'}</p>
-                      <p><span className="font-bold text-slate-700">Rubrik Penilaian Lampiran:</span> {q.lampiran.rubrik || '-'}</p>
-                      <p><span className="font-bold text-slate-700">Instrumen Asesmen Lampiran:</span> {q.lampiran.instrumenAsesmen || '-'}</p>
-                      <p><span className="font-bold text-slate-700">Daftar Pustaka:</span> {q.lampiran.daftarPustaka || '-'}</p>
-                    </div>
-                  </div>
-
-                  <p className="text-[10px] text-slate-400 italic text-center pt-4">--- Akhir Modul Ajar Pembelajaran Mendalam (Deep Learning) Terintegrasi Ayat Al-Qur&apos;an ---</p>
                 </div>
                 );
               })() : isEditingActiveDoc ? (

@@ -600,6 +600,74 @@ export interface ModulAjarContent {
     instrumenAsesmen: string;
     daftarPustaka: string;
   };
+  // --- FORMAT RESMI MODUL AJAR (A. IDENTITAS s.d. F. REFLEKSI) ---
+  dataPesertaDidikInklusi?: Array<{
+    nama: string;
+    jenisKebutuhanKhusus: string;
+    karakteristikBelajar: string;
+    akomodasi: string;
+    pendamping: string;
+  }>;
+  materiDetail?: string;
+  dimensiProfilDetail?: Array<{
+    dimensi: string;
+    deskripsi: string;
+  }>;
+  elemenCp?: string;
+  tujuanPembelajaranInklusi?: string;
+  kktpRegular?: Array<{
+    nomor?: number;
+    deskripsi: string;
+    levelSolo: string;
+  }>;
+  kktpInklusi?: Array<{
+    namaKebutuhan: string;
+    kktpDisesuaikan: string;
+    targetSolo: string;
+  }>;
+  kemitraanPembelajaran?: string;
+  integrasiIslamiList?: Array<{
+    sumber: string;
+    teksArab: string;
+    terjemahan: string;
+  }>;
+  pengalamanPerPertemuan?: Array<{
+    labelPertemuan: string;
+    pendahuluan: string[];
+    kegiatanAwalMemahami: string[];
+    proyekJudul?: string;
+    pertanyaanMendasar?: string[];
+    mendesainProyek?: string[];
+    menyusunJadwal?: string[];
+    memantauProyek?: string[];
+    menilaiHasilProyek?: string[];
+    penutupRefleksi?: string[];
+    tindakLanjut?: string;
+  }>;
+  tabelAsesmen?: Array<{
+    jenisAsesmen: string;
+    teknik: string;
+    bentuk: string;
+    contohInstrumen: string;
+    rubrik: string;
+    pedomanPenskoran: string;
+  }>;
+  rubrikSkorList?: Array<{
+    aspek: string;
+    skor4: string;
+    skor3: string;
+    skor2: string;
+    skor1: string;
+  }>;
+  rencanaRemedialPengayaan?: Array<{
+    komponen: string;
+    remedial: string;
+    pengayaan: string;
+  }>;
+  penyesuaianAsesmenInklusi?: string[];
+  refleksiGuruList?: string[];
+  refleksiSiswaRegulerList?: string[];
+  refleksiSiswaInklusi?: string;
 }
 
 export type TipeAdministrasi = 
